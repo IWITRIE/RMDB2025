@@ -1,0 +1,11 @@
+# 编译生成的文件和目录
+/build/
+
+
+# IDE和编辑器文件
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
