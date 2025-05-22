@@ -31,7 +31,21 @@ void DiskManager::write_page(int fd, page_id_t page_no, const char *offset, int 
     // 1.lseek()定位到文件头，通过(fd,page_no)可以定位指定页面及其在磁盘文件中的偏移量
     // 2.调用write()函数
     // 注意write返回值与num_bytes不等时 throw InternalError("DiskManager::write_page Error");
+    
+    // 这里页面数是从0开始吗？
+    // SEEK_SET参数是指从文件开头开始便宜，然后page_no
 
+    off_t offset_tmp = page_no * PAGE_SIZE;
+
+    if(lseek(fd, offset_tmp, SEEK_SET) == -1){
+        throw UnixError(); // 定位文件失败，抛出异常
+    }
+    
+    ssize_t bytes_write = write(fd, offset, num_bytes); // 写入数据到文件中
+    
+    if(bytes_write != num_bytes){
+        throw InternalError("DiskManager::write_page Error"); // 写入数据失败，抛出异常
+    }
 }
 
 /**
@@ -47,6 +61,17 @@ void DiskManager::read_page(int fd, page_id_t page_no, char *offset, int num_byt
     // 2.调用read()函数
     // 注意read返回值与num_bytes不等时，throw InternalError("DiskManager::read_page Error");
 
+    off_t offset_tmp = page_no * PAGE_SIZE;
+
+    if (lseek(fd, offset_tmp, SEEK_SET) == -1)
+    {
+      throw UnixError(); // 定位文件失败，抛出异常
+    }
+    
+    ssize_t bytes_read = read(fd, offset, num_bytes); // 从文件中读取数据到内存中
+    if (bytes_read != num_bytes) {
+        throw InternalError("DiskManager::read_page Error"); // 读取数据失败，抛出异常
+    }
 }
 
 /**
@@ -102,6 +127,19 @@ void DiskManager::create_file(const std::string &path) {
     // Todo:
     // 调用open()函数，使用O_CREAT模式
     // 注意不能重复创建相同文件
+    if (is_file(path))
+    {
+      throw FileExistsError(path); // 文件已存在，抛出异常
+      // return; // 文件已存在，直接返回
+    }
+
+    // int fd = open(path.c_str(), O_CREAT | O_RDWR, 0644);// 0644表示文件权限
+    int fd = open(path.c_str(), O_CREAT | O_RDWR);
+    
+    if (fd < 0) {
+        throw UnixError(); // 打开文件失败，抛出异常
+    }
+    close(fd); // 关闭文件描述符
 }
 
 /**
@@ -113,6 +151,21 @@ void DiskManager::destroy_file(const std::string &path) {
     // 调用unlink()函数
     // 注意不能删除未关闭的文件
     
+    //不能删除不存在的文件
+    if(!is_file(path)){
+        throw FileNotFoundError(path); // 文件不存在，抛出异常
+    }
+    
+    //不能删除打开的文件
+    if (path2fd_.find(path) != path2fd_.end()) {
+        throw FileNotClosedError(path); // 文件未关闭，抛出异常
+    }
+    
+    // 删除文件
+    if (unlink(path.c_str()) != 0) {
+        throw UnixError(); // 删除文件失败，抛出异常
+    }
+    return;
 }
 
 
@@ -125,6 +178,25 @@ int DiskManager::open_file(const std::string &path) {
     // Todo:
     // 调用open()函数，使用O_RDWR模式
     // 注意不能重复打开相同文件，并且需要更新文件打开列表
+    //这里不存在的打开了需要不要创建呢？，这里先假设不需要
+    
+    if(!is_file(path)){//不能打开不存在的文件
+        throw FileNotFoundError(path); // 文件不存在，抛出异常
+    }
+    
+    if(path2fd_.find(path) != path2fd_.end()){//不能重复打开相同文件
+      throw FileNotClosedError(path); // 文件已打开，抛出异常
+    }
+    
+    int fd = open(path.c_str(), O_RDWR); // 打开文件，返回文件描述符
+    if (fd < 0) {
+        throw UnixError(); // 打开文件失败，抛出异常
+    }
+    
+    fd2path_[fd] = path; // 更新文件打开列表
+    path2fd_[path] = fd; // 更新文件打开列表
+    
+    return fd;
 
 }
 
@@ -136,6 +208,17 @@ void DiskManager::close_file(int fd) {
     // Todo:
     // 调用close()函数
     // 注意不能关闭未打开的文件，并且需要更新文件打开列表
+    std::string path = get_file_name(fd); // 获取文件名,这里不报错说明就是已经打开的文件
+    
+    close(fd); // 关闭文件描述符
+    if(close(fd) < 0){
+        throw InternalError("File fail to close"); // 关闭文件失败，抛出异常
+    }
+    fd2path_.erase(fd); // 更新文件打开列表
+    path2fd_.erase(path); // 更新文件打开列表
+    fd2pageno_[fd] = 0; // 重置文件已分配页面个数
+    
+    return;
 
 }
 
