@@ -159,3 +159,39 @@ class PageNotExistError : public RMDBError {
     PageNotExistError(const std::string &table_name, int page_no)
         : RMDBError("Page " + std::to_string(page_no) + " in table " + table_name + "not exits") {}
 };
+
+/**
+ * 基础错误类
+RMDBError: 所有错误的基类，继承自std::exception
+InternalError: 表示数据库内部的一般性错误
+
+文件系统错误 (PF - Page File)
+UnixError: 封装Unix/Linux系统调用错误，使用errno
+FileNotOpenError: 尝试操作未打开的文件
+FileNotClosedError: 尝试对已打开的文件执行某些操作（如删除）
+FileExistsError: 尝试创建已存在的文件
+FileNotFoundError: 尝试访问不存在的文件
+
+记录管理错误 (RM - Record Management)
+RecordNotFoundError: 记录不存在
+InvalidRecordSizeError: 记录大小无效
+
+索引错误 (IX - Index)
+InvalidColLengthError: 列长度无效
+IndexEntryNotFoundError: 索引条目不存在
+
+系统管理错误 (SM - System Management)
+DatabaseNotFoundError/ExistsError: 数据库不存在/已存在
+TableNotFoundError/ExistsError: 表不存在/已存在
+ColumnNotFoundError: 列不存在
+IndexNotFoundError/ExistsError: 索引不存在/已存在
+
+查询语言错误 (QL - Query Language)
+InvalidValueCountError: 值数量不正确
+StringOverflowError: 字符串过长
+IncompatibleTypeError: 类型不兼容
+AmbiguousColumnError: 列名引用不明确
+
+页面错误
+PageNotExistError: 页面不存在
+ */
