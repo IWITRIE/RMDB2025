@@ -1,6 +1,14 @@
 {
     "files.associations": {
-        "*.py": "python",
+        "*.h": "cpp",
+        "*.cpp": "cpp",
+        "*.c": "c",
         "unordered_map": "cpp"
-    }
+    },
+    "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+    "cmake.sourceDirectory": "${workspaceFolder}/src",
+    "cmake.buildDirectory": "${workspaceFolder}/build",
+    "editor.formatOnSave": true,
+    "editor.tabSize": 4,
+    "C_Cpp.intelliSenseEngine": "Default"
 }
