@@ -45,6 +45,13 @@
             "dependsOn": [
                 "CMake: build test_parser"
             ]
+        },
+        {
+            "label": "build unit_test",
+            "type": "shell",
+            "command": "cd build && make unit_test",
+            "group": "build",
+            "problemMatcher": []
         }
     ]
 }

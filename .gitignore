@@ -1,6 +1,6 @@
 # 编译生成的文件和目录
 /build/
-.cache/
+/.cache/
 
 # IDE和编辑器文件
 .vscode/
@@ -9,3 +9,5 @@
 *.swo
 *~
 .DS_Store
+username.md
+

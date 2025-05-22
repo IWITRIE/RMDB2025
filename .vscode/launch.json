@@ -31,6 +31,19 @@
             "environment": [],
             "externalConsole": true,
             "MIMode": "gdb"
+        },
+        {
+            "name": "Debug Unit Test",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/bin/unit_test",
+            "args": [],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}/build",
+            "environment": [],
+            "externalConsole": true,
+            "MIMode": "gdb",
+            "preLaunchTask": "build unit_test"
         }
     ]
 }
