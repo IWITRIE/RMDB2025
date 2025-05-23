@@ -19,8 +19,8 @@ cmake --version
 ```bash
 mkdir build
 cd build
-cmake .. [-DCMAKE_BUILD_TYPE=Debug]|[-CMAKE_BUILD_TYPE=Release]
-make rmdb <-j4>|<-j8>  # 4或8线程编译
+cmake .. -DCMAKE_BUILD_TYPE=Debug
+make rmdb -j16
 ```
 
 ## 客户端编译
@@ -28,15 +28,15 @@ make rmdb <-j4>|<-j8>  # 4或8线程编译
 cd rmdb_client
 mkdir build
 cd build
-cmake .. [-DCMAKE_BUILD_TYPE=Debug]|[-CMAKE_BUILD_TYPE=Release]
-make rmdb_client <-j4>|<-j8>  # 4或8线程编译
+cmake .. -DCMAKE_BUILD_TYPE=Debug
+make rmdb_client -j16
 ```
 
 ## 运行
 ### 服务端
 ```bash
 cd build
-./bin/rmdb <database_name>  # 加载或创建数据库
+./bin/rmdb test  # 加载或创建数据库
 # 关闭服务端：Ctrl+C
 ```
 

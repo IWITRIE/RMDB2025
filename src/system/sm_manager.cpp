@@ -85,7 +85,14 @@ void SmManager::drop_db(const std::string& db_name) {
  * @param {string&} db_name 数据库名称，与文件夹同名
  */
 void SmManager::open_db(const std::string& db_name) {
-    
+    if (!is_dir(db_name)) throw DatabaseNotFoundError(db_name);
+    if (chdir(db_name.c_str()) < 0)throw UnixError();
+    std::ifstream ifs(DB_META_NAME);
+    ifs >> db_;
+    for(auto&relation:db_.tabs_){
+        fhs_.emplace(relation.first, rm_manager_->open_file(relation.first));
+        for(auto &idxs:relation.second.indexes)ihs_.emplace(ix_manager_->get_index_name(relation.first, idxs.cols), ix_manager_->open_index(relation.first, idxs.cols));
+    }
 }
 
 /**
@@ -101,6 +108,11 @@ void SmManager::flush_meta() {
  * @description: 关闭数据库并把数据落盘
  */
 void SmManager::close_db() {
+    flush_meta();
+    for(auto&rm:fhs_)rm_manager_->close_file(rm.second.get());
+    for(auto&ix:ihs_)ix_manager_->close_index(ix.second.get());
+    fhs_.clear(),ihs_.clear();
+    if(chdir("..") < 0) throw UnixError();
     
 }
 
