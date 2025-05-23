@@ -88,7 +88,7 @@ Page* BufferPoolManager::fetch_page(PageId page_id) {
         update_page(v_page,page_id,frame_id);
         disk_manager_->read_page(page_id.fd, page_id.page_no, v_page->get_data(), PAGE_SIZE);
         replacer_->pin(frame_id);
-        v_page->pin_count_=1;
+        v_page->pin_count_++;
         //page_table_[page_id]=frame_id;(在UPSATE实现后已经添加过了（如果需要，现在脏页是需要添加了，如果不是脏页就不需要重复添加）)
         return v_page;
     }
@@ -161,7 +161,7 @@ Page* BufferPoolManager::new_page(PageId* page_id) {
         page_id->page_no=this->disk_manager_->allocate_page(page_id->fd);
         update_page(v_page,*page_id,frame_id);
         replacer_->pin(frame_id);
-        v_page->pin_count_=1;
+        v_page->pin_count_++;
         return v_page;
     }
    return nullptr;
@@ -204,4 +204,31 @@ void BufferPoolManager::flush_all_pages(int fd) {
             page->is_dirty_ = false;
         }
     }
+}
+
+
+/*
+删除指定fd的所有页
+*/
+bool BufferPoolManager::delete_all_pages(int fd)
+{
+    std::scoped_lock lock{latch_};
+    std::vector<frame_id_t> frames_to_free;
+    for (auto it = page_table_.begin(); it != page_table_.end();) {
+        if (it->first.fd == fd) {
+            Page* page = &pages_[it->second];
+            if (page->pin_count_ != 0) return false;
+            if (page->is_dirty_) {
+                disk_manager_->write_page(page->id_.fd, page->id_.page_no, page->data_, PAGE_SIZE);
+                page->is_dirty_ = false;
+            }
+            page->reset_memory();
+            frames_to_free.push_back(it->second);
+            it = page_table_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    free_list_.insert(free_list_.end(), frames_to_free.begin(), frames_to_free.end());
+    return true;
 }

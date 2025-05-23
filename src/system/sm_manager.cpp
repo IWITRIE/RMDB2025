@@ -188,7 +188,16 @@ void SmManager::create_table(const std::string& tab_name, const std::vector<ColD
  * @param {Context*} context
  */
 void SmManager::drop_table(const std::string& tab_name, Context* context) {
-    
+    if (db_.is_table(tab_name))    throw TableExistsError(tab_name);
+    auto &rmfilehander=this->fhs_[tab_name];
+    auto indexs=this->db_.get_table(tab_name).indexes;
+    for(auto index:indexs)drop_index(tab_name,index.cols,context);
+    rmfilehander->delete_all_pages();
+    rm_manager_->close_file(rmfilehander.get());
+    rm_manager_->destroy_file(tab_name);
+    db_.tabs_.erase(tab_name);
+    fhs_.erase(tab_name);
+    flush_meta();
 }
 
 /**
