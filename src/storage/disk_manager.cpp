@@ -211,7 +211,7 @@ void DiskManager::close_file(int fd) {
     // 注意不能关闭未打开的文件，并且需要更新文件打开列表
     std::string path = get_file_name(fd); // 获取文件名,这里不报错说明就是已经打开的文件
     
-    close(fd); // 关闭文件描述符
+    // close(fd); // 关闭文件描述符
     if(close(fd) < 0){
         throw InternalError("File fail to close"); // 关闭文件失败，抛出异常
     }
