@@ -63,9 +63,9 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
     char *slot = page_handle.get_slot(slot_no);
     
     // 3. 将buf复制到空闲slot位置
-    if(strlen(buf) > file_hdr_.record_size){
-        throw InternalError("Record size exceeds the maximum size.");
-    }
+    // if(strlen(buf) > file_hdr_.record_size){
+    //     throw InternalError("Record size exceeds the maximum size.");
+    // }
     memcpy(slot, buf, file_hdr_.record_size); // 复制数据到slot中
     
     // 4. 更新page_handle.page_hdr中的数据结构
