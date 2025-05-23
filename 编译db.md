@@ -1,77 +1,69 @@
-## 编译 RMDB
+```markdown
+# RMDB编译指令总结
 
-### 环境配置
-
-RMDB 需要以下依赖环境库：
-
-- gcc 7.1及以上版本（需支持C++17）
-- cmake 3.16及以上版本
-- flex
-- bison
-- readline
-
-以 Debian/Ubuntu 为例，安装命令如下：
-
+## 环境配置
 ```bash
-sudo apt-get update
-sudo apt-get install build-essential cmake flex bison libreadline-dev
+sudo apt-get install build-essential  # 安装gcc、g++、make等
+sudo apt-get install cmake            # 安装cmake
+sudo apt-get install flex bison       # 安装flex和bison
+sudo apt-get install libreadline-dev  # 安装readline
+# 检查cmake版本
+cmake --version
+# 若cmake版本低于3.16，需从官网下载3.16以上版本并手动安装
 ```
 
-### 项目下载
+## 项目下载
+- RMDB位于DB2024仓库中
 
-请从 DB2024 仓库下载 RMDB 项目。
-
-### 编译服务端
-
+## 服务端编译
 ```bash
 mkdir build
 cd build
-cmake .. [-DCMAKE_BUILD_TYPE=Debug]  # 可选Debug或Release
-make rmdb -j4                        # -j4可根据CPU核数调整
+cmake .. [-DCMAKE_BUILD_TYPE=Debug]|[-CMAKE_BUILD_TYPE=Release]
+make rmdb <-j4>|<-j8>  # 4或8线程编译
 ```
 
-### 编译客户端
-
+## 客户端编译
 ```bash
 cd rmdb_client
 mkdir build
 cd build
-cmake .. [-DCMAKE_BUILD_TYPE=Debug]
-make rmdb_client -j4
+cmake .. [-DCMAKE_BUILD_TYPE=Debug]|[-CMAKE_BUILD_TYPE=Release]
+make rmdb_client <-j4>|<-j8>  # 4或8线程编译
 ```
 
-### 运行
-
-#### 启动服务端
-
+## 运行
+### 服务端
 ```bash
 cd build
-./bin/rmdb <database_name>
+./bin/rmdb <database_name>  # 加载或创建数据库
+# 关闭服务端：Ctrl+C
 ```
 
-#### 启动客户端
-
+### 客户端
 ```bash
 cd rmdb_client/build
 ./rmdb_client
+# 关闭客户端
+RMDB> exit;
 ```
 
-客户端输入 `exit` 退出，服务端用 `Ctrl+C` 关闭。
+### 删除数据库或表
+```bash
+# 删除数据库：在build文件夹下删除数据库同名目录
+# 删除表：在build文件夹下数据库同名目录中删除表文件
+```
 
-### 单元测试
-
+## 单元测试
 ```bash
 cd build
 make unit_test
 ./bin/unit_test
 ```
 
-### flex & bison 文件修改后重新生成
-
+## flex & bison文件修改
 ```bash
-cd parser
 flex --header-file=lex.yy.hpp -o lex.yy.cpp lex.l
 bison --defines=yacc.tab.hpp -o yacc.tab.cpp yacc.y
 ```
-
-> **注意**：如需删除数据库，请在 build 目录下删除对应数据库目录。删除表文件请进入数据库目录后手动删除表文件。
+```
