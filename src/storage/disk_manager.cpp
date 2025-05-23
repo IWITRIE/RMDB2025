@@ -217,7 +217,8 @@ void DiskManager::close_file(int fd) {
     }
     fd2path_.erase(fd); // 更新文件打开列表
     path2fd_.erase(path); // 更新文件打开列表
-    fd2pageno_[fd] = 0; // 重置文件已分配页面个数
+    //感觉这里不需要重制，打开的时候无法获取到fd2pageno_的值
+    // fd2pageno_[fd].fetch_and(0); // 重置文件已分配页面个数
     
     return;
 
