@@ -200,7 +200,6 @@ void SmManager::create_table(const std::string& tab_name, const std::vector<ColD
  * @param {Context*} context
  */
 void SmManager::drop_table(const std::string& tab_name, Context* context) {
-    if (db_.is_table(tab_name))    throw TableExistsError(tab_name);
     auto &rmfilehander=this->fhs_[tab_name];
     auto indexs=this->db_.get_table(tab_name).indexes;
     for(auto index:indexs)drop_index(tab_name,index.cols,context);
