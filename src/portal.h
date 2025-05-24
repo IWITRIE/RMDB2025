@@ -38,7 +38,7 @@ struct PortalStmt {
     portalTag tag;
     
     std::vector<TabCol> sel_cols;
-    std::unique_ptr<AbstractExecutor> root;
+    std::unique_ptr<AbstractExecutor> root;// 根执行器
     std::shared_ptr<Plan> plan;
     
     PortalStmt(portalTag tag_, std::vector<TabCol> sel_cols_, std::unique_ptr<AbstractExecutor> root_, std::shared_ptr<Plan> plan_) :

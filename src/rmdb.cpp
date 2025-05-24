@@ -71,7 +71,7 @@ void *client_handler(void *sock_fd) {
     pthread_mutex_unlock(sockfd_mutex);
 
     int i_recvBytes;
-    // 接收客户端发送的请求
+    // 接收客户端发送的请求，也就是输入的sql语句
     char data_recv[BUFFER_LENGTH];
     // 需要返回给客户端的结果
     char *data_send = new char[BUFFER_LENGTH];
@@ -100,10 +100,12 @@ void *client_handler(void *sock_fd) {
         
         printf("i_recvBytes: %d \n ", i_recvBytes);
 
+        // 退出数据库
         if (strcmp(data_recv, "exit") == 0) {
             std::cout << "Client exit." << std::endl;
             break;
         }
+        // 用于测试恢复机制？
         if (strcmp(data_recv, "crash") == 0) {
             std::cout << "Server crash" << std::endl;
             exit(1);
@@ -121,6 +123,7 @@ void *client_handler(void *sock_fd) {
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
         bool finish_analyze = false;
         pthread_mutex_lock(buffer_mutex);
+        // 用语法解析树分析sql语句
         YY_BUFFER_STATE buf = yy_scan_string(data_recv);
         if (yyparse() == 0) {
             if (ast::parse_tree != nullptr) {

@@ -148,7 +148,7 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
                             Context *context) {
     std::vector<std::string> captions;
     captions.reserve(sel_cols.size());
-    for (auto &sel_col : sel_cols) {
+    for (auto &sel_col : sel_cols) {// 记录列名
         captions.push_back(sel_col.col_name);
     }
 
