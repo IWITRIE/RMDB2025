@@ -289,5 +289,25 @@ void SmManager::drop_index(const std::string& tab_name, const std::vector<ColMet
     std::vector<std::string> col_names;
     for (auto &col : cols)col_names.push_back(col.name);
     drop_index(tab_name, col_names, context);
+}
 
+void SmManager::show_index(const std::string& tab_name, Context* context){
+    TabMeta &tab = db_.get_table(tab_name);
+    if(tab.indexes.empty())return;
+    std::fstream outfile;
+    outfile.open("output.txt", std::ios::out | std::ios::app);
+    RecordPrinter printer(1);
+    printer.print_separator(context);
+    for(auto &index: tab.indexes) {
+        std::string col_str = "(";
+        for(auto &col: index.cols) {
+            col_str += col.name + ",";
+        }
+        col_str.pop_back();
+        col_str += ")";
+        printer.print_record({tab_name, "unique", col_str}, context);
+        outfile << "| " << tab.name << " | unique | " << col_str << " |\n";
+        printer.print_separator(context);
+    }
+    outfile.close();
 }
