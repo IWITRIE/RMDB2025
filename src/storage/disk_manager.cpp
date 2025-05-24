@@ -141,6 +141,7 @@ void DiskManager::create_file(const std::string &path) {
         throw UnixError(); // 打开文件失败，抛出异常
     }
     close(fd); // 关闭文件描述符
+    //close_file(fd);
 }
 
 /**

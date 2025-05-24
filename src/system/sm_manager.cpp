@@ -219,7 +219,7 @@ void SmManager::drop_table(const std::string& tab_name, Context* context) {
  */
 void SmManager::create_index(const std::string& tab_name, const std::vector<std::string>& col_names, Context* context) {
     TabMeta &tab = db_.get_table(tab_name);
-    if (ix_manager_->exists(tab_name, col_names))throw IndexExistsError(tab_name, col_names);
+    //if (ix_manager_->exists(tab_name, col_names))throw IndexExistsError(tab_name, col_names);
     
 
     std::vector<ColMeta> cols(col_names.size());
@@ -235,7 +235,7 @@ void SmManager::create_index(const std::string& tab_name, const std::vector<std:
     ix_manager_->create_index(tab_name, cols);
     auto index_handle = ix_manager_->open_index(tab_name, cols);
     tab.indexes.push_back({tab_name, col_tot_len,(int)cols.size(), cols});
-    ihs_.emplace(ix_manager_->get_index_name(tab_name, col_names), std::move(ix_manager_->open_index(tab_name, col_names)));
+    ihs_.emplace(ix_manager_->get_index_name(tab_name, col_names), std::move(index_handle));
     flush_meta();
     auto rm_handle = fhs_.at(tab_name).get();
     char * key =new char[col_tot_len];
