@@ -16,6 +16,7 @@ See the Mulan PSL v2 for more details. */
 #include "index/ix.h"
 #include "system/sm.h"
 
+#include "common/condition.h"
 class SeqScanExecutor : public AbstractExecutor {
    private:
     std::string tab_name_;              // 表的名称
@@ -54,14 +55,14 @@ class SeqScanExecutor : public AbstractExecutor {
         // 现在是没条件过滤的版本
 
         // 找到符合过滤条件的第一个记录
-        // while (!scan_->is_end())
-        // {
-        //     //获取第一个记录
-        //     rec = fh_->get_record(scan_->rid(), context_);
-        //     if (ConditionCheck::check_conditions(fed_conds_, rec))
-        //         break;
-        //     scan_->next();
-        // }
+        while (!scan_->is_end())
+        {
+            //获取第一个记录
+            rec = fh_->get_record(scan_->rid(), context_);
+            if (check_conditions(fed_conds_, rec))
+                break;
+            scan_->next();
+        }
         
         rid_ = scan_->rid();
     }
