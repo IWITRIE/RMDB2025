@@ -51,8 +51,9 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
                 sel_col = check_column(all_cols, sel_col);  // 列元数据校验
             }
         }
-        //处理where条件
+        //处理where条件,获取where条件
         get_clause(x->conds, query->conds);
+        //这里检查type是不是一样的
         check_clause(query->tables, query->conds);
     } else if (auto x = std::dynamic_pointer_cast<ast::UpdateStmt>(parse)) {
         /** TODO: 这里要实现update语句*/
@@ -91,8 +92,13 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol target
         }
         target.tab_name = tab_name;
     } else {
-        /** TODO: Make sure target column exists */
-        
+        /** TODO: Make sure target column exists 保证这个列存在*/
+        for(auto &col : all_cols){
+            if(col.tab_name == target.tab_name && col.name == target.col_name){
+                return target;
+            }
+        }
+        throw ColumnNotFoundError(target.col_name);
     }
     return target;
 }
