@@ -251,8 +251,8 @@ void SmManager::create_index(const std::string& tab_name, const std::vector<std:
         index_handle->insert_entry(key, rm_scan.rid(), context == nullptr? nullptr : context->txn_);
         rm_scan.next();
     }
-    tab.indexes.push_back(IndexMeta{tab_name, col_tot_len, (int)cols.size(), cols});
-    ihs_.emplace(ix_manager_->get_index_name(tab_name, col_names), std::move(index_handle));
+    //tab.indexes.push_back(IndexMeta{tab_name, col_tot_len, (int)cols.size(), cols});
+    //ihs_.emplace(ix_manager_->get_index_name(tab_name, col_names), std::move(index_handle));
     delete [] key;
 }
 
@@ -296,7 +296,7 @@ void SmManager::show_index(const std::string& tab_name, Context* context){
     if(tab.indexes.empty())return;
     std::fstream outfile;
     outfile.open("output.txt", std::ios::out | std::ios::app);
-    RecordPrinter printer(1);
+    RecordPrinter printer(3);
     printer.print_separator(context);
     for(auto &index: tab.indexes) {
         std::string col_str = "(";
