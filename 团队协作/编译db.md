@@ -66,4 +66,22 @@ make unit_test
 flex --header-file=lex.yy.hpp -o lex.yy.cpp lex.l
 bison --defines=yacc.tab.hpp -o yacc.tab.cpp yacc.y
 ```
+
+
+
+
+## 启动客户端加服务端
+1. 先启动服务端
+用调试启动服务端
+
+如果不跑调试，直接运行
+```bash
+cd build
+./bin/rmdb test
+```
+
+2. 再启动客户端
+```bash
+cd rmdb_client/build
+./rmdb_client
 ```

@@ -51,9 +51,9 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
                 sel_col = check_column(all_cols, sel_col);  // 列元数据校验
             }
         }
-        //处理where条件,获取where条件
+        // 处理where条件,获取where条件，然后放进query->conds中
         get_clause(x->conds, query->conds);
-        //这里检查type是不是一样的
+        //这里检查type是不是一样的，并且自动推断没有表名的列的表名
         check_clause(query->tables, query->conds);
     } else if (auto x = std::dynamic_pointer_cast<ast::UpdateStmt>(parse)) {
         /** TODO: 这里要实现update语句*/
@@ -74,25 +74,26 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
     return query;
 }
 
-
+// 检查target是否在all_cols中存在
 TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol target) {
+    // 如果目标属性列在SQL中没有标所属表
     if (target.tab_name.empty()) {
         // Table name not specified, infer table name from column name
         std::string tab_name;
         for (auto &col : all_cols) {
             if (col.name == target.col_name) {
-                if (!tab_name.empty()) {
+                if (!tab_name.empty()) {//如果不是空的，说明有两个表有相同的列名，报错
                     throw AmbiguousColumnError(target.col_name);
                 }
                 tab_name = col.tab_name;
             }
         }
-        if (tab_name.empty()) {
+        if (tab_name.empty()) {//没找到对应列名
             throw ColumnNotFoundError(target.col_name);
         }
         target.tab_name = tab_name;
     } else {
-        /** TODO: Make sure target column exists 保证这个列存在*/
+        /** TODO: Make sure target column exists 保证这个列存在，已完成*/
         for(auto &col : all_cols){
             if(col.tab_name == target.tab_name && col.name == target.col_name){
                 return target;
@@ -111,6 +112,7 @@ void Analyze::get_all_cols(const std::vector<std::string> &tab_names, std::vecto
     }
 }
 
+//这个函数用来把where里面的条件判断拆分成一个个的条件，赋值，然后放进conds里面
 void Analyze::get_clause(const std::vector<std::shared_ptr<ast::BinaryExpr>> &sv_conds, std::vector<Condition> &conds) {
     conds.clear();
     for (auto &expr : sv_conds) {
@@ -131,14 +133,17 @@ void Analyze::get_clause(const std::vector<std::shared_ptr<ast::BinaryExpr>> &sv
 void Analyze::check_clause(const std::vector<std::string> &tab_names, std::vector<Condition> &conds) {
     // auto all_cols = get_all_cols(tab_names);
     std::vector<ColMeta> all_cols;
-    get_all_cols(tab_names, all_cols);
+    get_all_cols(tab_names, all_cols);//获取所有表里面的属性列
     // Get raw values in where clause
     for (auto &cond : conds) {
         // Infer table name from column name
+        //检查属性列是否存在，如果没有表名，则在检查的时候自动推断表名
         cond.lhs_col = check_column(all_cols, cond.lhs_col);
         if (!cond.is_rhs_val) {
             cond.rhs_col = check_column(all_cols, cond.rhs_col);
         }
+        
+        //检查两边的类型是否一致
         TabMeta &lhs_tab = sm_manager_->db_.get_table(cond.lhs_col.tab_name);
         auto lhs_col = lhs_tab.get_col(cond.lhs_col.col_name);
         ColType lhs_type = lhs_col->type;

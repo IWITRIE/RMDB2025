@@ -16,7 +16,15 @@ See the Mulan PSL v2 for more details. */
 #include "index/ix.h"
 #include "system/sm.h"
 
-#include "common/condition.h"
+// #include "common/condition.h"
+
+/**
+ * HP小帅
+ * 这个是顺序扫描的执行器
+ * 这个执行器会扫描整个表，返回符合条件的记录
+ */
+
+
 class SeqScanExecutor : public AbstractExecutor {
    private:
     std::string tab_name_;              // 表的名称
@@ -59,8 +67,8 @@ class SeqScanExecutor : public AbstractExecutor {
         {
             //获取第一个记录
             rec = fh_->get_record(scan_->rid(), context_);
-            if (check_conditions(fed_conds_, rec))
-                break;
+            // if (check_Conditions(fed_conds_, rec))
+            //     break;
             scan_->next();
         }
         

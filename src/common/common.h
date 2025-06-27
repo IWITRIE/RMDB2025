@@ -20,9 +20,11 @@ See the Mulan PSL v2 for more details. */
 
 
 struct TabCol {
+    // 表名
     std::string tab_name;
+    // 列名
     std::string col_name;
-
+    //这里比的啥？？？HP疑问
     friend bool operator<(const TabCol &x, const TabCol &y) {
         return std::make_pair(x.tab_name, x.col_name) < std::make_pair(y.tab_name, y.col_name);
     }
@@ -72,14 +74,26 @@ struct Value {
     }
 };
 
+/**
+ * OP_EQ: 等于 (Equal) 操作符，相当于 =
+ * OP_NE: 不等于 (Not Equal) 操作符，相当于 != 或 <>
+ * OP_LT: 小于 (Less Than) 操作符，相当于 <
+ * OP_GT: 大于 (Greater Than) 操作符，相当于 >
+ * OP_LE: 小于等于 (Less than or Equal) 操作符，相当于 <=
+ * OP_GE: 大于等于 (Greater than or Equal) 操作符，相当于 >=
+ */
 enum CompOp { OP_EQ, OP_NE, OP_LT, OP_GT, OP_LE, OP_GE };
 
+
+/**
+ * 这个是条件表达式
+ */
 struct Condition {
-    TabCol lhs_col;   // left-hand side column
+    TabCol lhs_col;   // left-hand side column，左边的元素只能为属性
     CompOp op;        // comparison operator
-    bool is_rhs_val;  // true if right-hand side is a value (not a column)
-    TabCol rhs_col;   // right-hand side column
-    Value rhs_val;    // right-hand side value
+    bool is_rhs_val;  // true if right-hand side is a value (not a column)，右边可能是属性也可能是常量值
+    TabCol rhs_col;   // right-hand side column，如果右边是属性的话，这里存储属性信息
+    Value rhs_val;    // right-hand side value，如果右边是常量值的话，这里存储常量值信息
 };
 
 struct SetClause {

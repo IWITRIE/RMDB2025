@@ -39,10 +39,12 @@ struct Rid {
     friend bool operator!=(const Rid &x, const Rid &y) { return !(x == y); }
 };
 
+//属性列的元信息，属于什么类型，现在只支持三种类型：INT, FLOAT, STRING
 enum ColType {
     TYPE_INT, TYPE_FLOAT, TYPE_STRING
 };
 
+// 打印ColType的字符串表示
 inline std::string coltype2str(ColType type) {
     std::map<ColType, std::string> m = {
             {TYPE_INT,    "INT"},
