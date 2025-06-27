@@ -96,6 +96,7 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol target
         /** TODO: Make sure target column exists 保证这个列存在，已完成*/
         for(auto &col : all_cols){
             if(col.tab_name == target.tab_name && col.name == target.col_name){
+                
                 return target;
             }
         }
@@ -150,6 +151,9 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, std::vecto
         ColType rhs_type;
         if (cond.is_rhs_val) {
             cond.rhs_val.init_raw(lhs_col->len);
+            if(lhs_type != cond.rhs_val.type) {
+                cond.rhs_val.tocast(lhs_type); // 强制转换类型
+            }
             rhs_type = cond.rhs_val.type;
         } else {
             TabMeta &rhs_tab = sm_manager_->db_.get_table(cond.rhs_col.tab_name);

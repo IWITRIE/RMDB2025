@@ -8,6 +8,13 @@ EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
 MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
+/**
+ * HP小帅
+ * 增加：
+ * check_Conditions函数用于检查条件表达式是否满足
+ * check_Condition函数用于检查单个条件表达式是否满足
+ */
+
 #pragma once
 
 #include <cassert>
@@ -15,9 +22,10 @@ See the Mulan PSL v2 for more details. */
 #include <memory>
 #include <string>
 #include <vector>
+
 #include "defs.h"
 #include "record/rm_defs.h"
-
+#include "parser/ast.h"
 
 struct TabCol {
     // 表名
@@ -37,6 +45,7 @@ struct Value {
         float float_val;  // float value
     };
     std::string str_val;  // string value
+    int str_len;          // string的长度
 
     std::shared_ptr<RmRecord> raw;  // raw record buffer
 
@@ -53,6 +62,7 @@ struct Value {
     void set_str(std::string str_val_) {
         type = TYPE_STRING;
         str_val = std::move(str_val_);
+        str_len = str_val.size();
     }
 
     void init_raw(int len) {
@@ -72,6 +82,90 @@ struct Value {
             memcpy(raw->data, str_val.c_str(), str_val.size());
         }
     }
+    
+    //强制转换
+    void tocast(ColType new_type) {
+        if (type == new_type) return;  // no need to cast
+        if (new_type == TYPE_INT) {
+            if (type == TYPE_FLOAT) {
+                set_int(static_cast<int>(float_val));
+            } else if (type == TYPE_STRING) {
+                set_int(std::stoi(str_val));
+            }
+        } else if (new_type == TYPE_FLOAT) {
+            if (type == TYPE_INT) {
+                set_float(static_cast<float>(int_val));
+            } else if (type == TYPE_STRING) {
+                set_float(std::stof(str_val));
+            }
+        } else if (new_type == TYPE_STRING) {
+            // if (type == TYPE_INT) {
+            //     set_str(std::to_string(int_val));
+            // } else if (type == TYPE_FLOAT) {
+            //     set_str(std::to_string(float_val));
+            // }
+            throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
+        }
+        else {
+            throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
+        }
+        type = new_type;  // update type after casting
+        return;
+    }
+    // 重载各种运算符
+    bool operator==(const Value &other) const {
+        if (type != other.type) return false;
+        switch (type) {
+            case TYPE_INT:
+                return int_val == other.int_val;
+            case TYPE_FLOAT:
+                return float_val == other.float_val;
+            case TYPE_STRING:
+                return str_val == other.str_val;
+            default:
+                throw InternalError("Unknown value type");
+        }
+    }
+    bool operator!=(const Value &other) const {
+        return !(*this == other);
+    }
+    bool operator<(const Value &other) const {
+        if (type != other.type) {
+            throw IncompatibleTypeError(coltype2str(type), coltype2str(other.type));
+        }
+        switch (type) {
+            case TYPE_INT:
+                return int_val < other.int_val;
+            case TYPE_FLOAT:
+                return float_val < other.float_val;
+            case TYPE_STRING:
+                throw InternalError("string cannt be compared with < operator");
+            default:
+                throw InternalError("Unknown value type");
+        }
+    }
+    bool operator>(const Value &other) const {
+        if (type != other.type) {
+            throw IncompatibleTypeError(coltype2str(type), coltype2str(other.type));
+        }
+        switch (type) {
+            case TYPE_INT:
+                return int_val > other.int_val;
+            case TYPE_FLOAT:
+                return float_val > other.float_val;
+            case TYPE_STRING:
+                throw InternalError("string cannt be compared with > operator");
+            default:
+                throw InternalError("Unknown value type");
+        }
+    }
+    bool operator<=(const Value &other) const {
+        return !(*this > other);
+    }
+    bool operator>=(const Value &other) const {
+        return !(*this < other);
+    }
+    
 };
 
 /**
@@ -83,7 +177,7 @@ struct Value {
  * OP_GE: 大于等于 (Greater than or Equal) 操作符，相当于 >=
  */
 enum CompOp { OP_EQ, OP_NE, OP_LT, OP_GT, OP_LE, OP_GE };
-
+struct ColMeta;
 
 /**
  * 这个是条件表达式
@@ -94,9 +188,40 @@ struct Condition {
     bool is_rhs_val;  // true if right-hand side is a value (not a column)，右边可能是属性也可能是常量值
     TabCol rhs_col;   // right-hand side column，如果右边是属性的话，这里存储属性信息
     Value rhs_val;    // right-hand side value，如果右边是常量值的话，这里存储常量值信息
+    
+    //HP：这里放表的元信息的迭代器，用来保存并查询Meta信息，不直接存Meta是因为Meta可能会被修改，而且比较大
+    std::vector<ColMeta>::const_iterator lhs_colmeta_iter;
+    // HP：这里放表的元信息的迭代器，用来保存并查询Meta信息，不直接存Meta是因为Meta可能会被修改，而且比较大
+    std::vector<ColMeta>::const_iterator rhs_colmeta_iter;
+    
+    bool check(const Value &lhs_val, const Value &rhs_val) const {
+        if(lhs_val.type != rhs_val.type) {
+            // 如果类型不一致，直接返回false
+            throw IncompatibleTypeError(coltype2str(lhs_val.type), coltype2str(rhs_val.type));
+        }
+        switch (op) {
+            case OP_EQ:
+                return lhs_val == rhs_val;
+            case OP_NE:
+                return lhs_val != rhs_val;
+            case OP_LT:
+                return lhs_val < rhs_val;
+            case OP_GT:
+                return lhs_val > rhs_val;
+            case OP_LE:
+                return lhs_val <= rhs_val;
+            case OP_GE:
+                return lhs_val >= rhs_val;
+            default:
+                throw InternalError("Unknown comparison operator");
+        }
+        return false;  //不应该到这
+    }
 };
 
+// update 的set 值
 struct SetClause {
     TabCol lhs;
     Value rhs;
 };
+

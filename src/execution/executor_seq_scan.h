@@ -16,7 +16,7 @@ See the Mulan PSL v2 for more details. */
 #include "index/ix.h"
 #include "system/sm.h"
 
-// #include "common/condition.h"
+#include "common/condition.h"
 
 /**
  * HP小帅
@@ -50,11 +50,25 @@ class SeqScanExecutor : public AbstractExecutor {
         len_ = cols_.back().offset + cols_.back().len;
 
         context_ = context;
-
+        
+        //TODO：HP：这里应该是对条件进行处理，减少一些死条件
         fed_conds_ = conds_;
+        
+        //TODO：HP：小小优化可以做tabmeta的保存，防止多次获取同一个表的元数据，但是感觉优化力度很小
+        // 遍历所有的条件，获取元数据的迭代器
+        for(auto&cond : fed_conds_) {
+            TabMeta &lhs_tab = sm_manager_->db_.get_table(cond.lhs_col.tab_name);
+            cond.lhs_colmeta_iter = lhs_tab.get_col(cond.lhs_col.col_name);
+            if(!cond.is_rhs_val) {
+                // 如果是列，则需要获取元数据
+                TabMeta &rhs_tab = sm_manager_->db_.get_table(cond.rhs_col.tab_name);
+                cond.rhs_colmeta_iter = rhs_tab.get_col(cond.rhs_col.col_name);
+            }
+        }
     }
 
     void beginTuple() override {
+        //创建扫描迭代器
         scan_ = std::make_unique<RmScan>(fh_);
 
         std::unique_ptr<RmRecord> rec;
@@ -67,8 +81,9 @@ class SeqScanExecutor : public AbstractExecutor {
         {
             //获取第一个记录
             rec = fh_->get_record(scan_->rid(), context_);
-            // if (check_Conditions(fed_conds_, rec))
-            //     break;
+            // 检查记录是否符合条件
+            if (check_Conditions(fed_conds_, rec))
+                break;
             scan_->next();
         }
         
@@ -77,6 +92,18 @@ class SeqScanExecutor : public AbstractExecutor {
 
     void nextTuple() override {
         scan_->next();
+
+        std::unique_ptr<RmRecord> rec;
+        while (!scan_->is_end())
+        {
+            // 获取第一个记录
+            rec = fh_->get_record(scan_->rid(), context_);
+            // 检查记录是否符合条件
+            if (check_Conditions(fed_conds_, rec))
+                break;
+            scan_->next();
+        }
+
         rid_ = scan_->rid();
     }
 

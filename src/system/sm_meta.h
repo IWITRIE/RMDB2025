@@ -8,6 +8,12 @@ EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
 MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
+/**
+ * HP小帅
+ * 增加：
+ * ColMeta：：to_value函数用于将记录指针转换为对应的值
+ */
+
 #pragma once
 
 #include <algorithm>
@@ -15,9 +21,12 @@ See the Mulan PSL v2 for more details. */
 #include <map>
 #include <string>
 #include <vector>
-
+#include <unordered_map>
+#include "common/common.h"
 #include "errors.h"
 #include "sm_defs.h"
+#include "parser/ast.h"
+// #include "parser/ast.h"
 
 /* 字段元数据 */
 struct ColMeta {
@@ -36,6 +45,23 @@ struct ColMeta {
 
     friend std::istream &operator>>(std::istream &is, ColMeta &col) {
         return is >> col.tab_name >> col.name >> col.type >> col.len >> col.offset >> col.index;
+    }
+    
+    // 根据记录指针返回对应位置的值
+    Value to_value(const std::shared_ptr<RmRecord> &rec) const {
+        Value val;
+        val.raw = rec;
+        if (type == TYPE_INT) {
+            val.set_int(*(int *)(rec->data + offset));
+        } else if (type == TYPE_FLOAT) {
+            val.set_float(*(float *)(rec->data + offset));
+        } else if (type == TYPE_STRING) {
+            std::string str = std::string((char *)(rec->data + offset), len);
+            // 考虑无tailing-zero的情况,这里要去掉后面的/0
+            str.resize(std::min(str.find('\0'), (size_t)len));
+            val.set_str(str);
+        }
+        return val;
     }
 };
 

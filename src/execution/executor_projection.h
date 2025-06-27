@@ -20,7 +20,9 @@ class ProjectionExecutor : public AbstractExecutor {
     std::unique_ptr<AbstractExecutor> prev_;        // 投影节点的儿子节点
     std::vector<ColMeta> cols_;                     // 需要投影的字段
     size_t len_;                                    // 字段总长度
-    std::vector<size_t> sel_idxs_;                  
+    std::vector<size_t> sel_idxs_;      
+    
+    bool is_sel_all_; // 是否是全选投影，如果是全选投影，则不需要进行投影操作，直接返回原记录即可            
 
    public:
     ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols) {
@@ -37,6 +39,22 @@ class ProjectionExecutor : public AbstractExecutor {
             cols_.push_back(col);
         }
         len_ = curr_offset;
+
+        if (sel_cols.size() != prev_cols.size())
+        {
+            is_sel_all_ = false;
+        }
+        else
+        {
+            for (size_t i = 0; i < sel_idxs_.size(); i++)
+            {
+                if (sel_idxs_[i] != i)
+                {
+                    is_sel_all_ = false;
+                    break;
+                }
+            }
+        }
     }
 
     void beginTuple() override { prev_->beginTuple(); }
@@ -45,11 +63,20 @@ class ProjectionExecutor : public AbstractExecutor {
 
     std::unique_ptr<RmRecord> Next() override {
         auto rec = prev_->Next();
-        return rec;
-        // if (prev_->is_end()) {
-        //     return nullptr;
-        // }
-        // return nullptr;
+        if (is_sel_all_)
+        {
+            return rec;
+        }
+        auto &prev_cols = prev_->cols();
+        std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(len_);
+        int curr_offset = 0;
+        for (size_t i = 0; i < cols_.size(); i++)
+        {
+            size_t col_offset = prev_cols[sel_idxs_[i]].offset;
+            memcpy(new_rec->data + curr_offset, rec->data + col_offset, cols_[i].len);
+            curr_offset += cols_[i].len;
+        }
+        return new_rec;
     }
     
     bool is_end() const override { return prev_->is_end(); }

@@ -2,17 +2,61 @@
  * 新加文件--HP小帅
  * 这个文件定义了对条件类的相关函数实现
  */
+
 #include "condition.h"
+#include "system/sm_meta.h" // 添加这一行，引入 ColMeta 的完整定义
+
+static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmRecord>& rec, int len){
+    Value val;
+    switch (col_type)
+    {
+    case ColType::TYPE_INT:
+        val.set_int(*(int *)(uintptr_t)(rec->data + offset));
+        break;
+    case ColType::TYPE_FLOAT:
+        val.set_float(*(float *)(uintptr_t)(rec->data + offset));
+        break;
+    case ColType::TYPE_STRING:{
+        std::string str((char *)(rec->data + offset), len);
+        // 去掉末尾的'\0'
+        str.resize(std::min(str.find('\0'), (size_t)len));
+        val.set_str(str);
+        break;}
+    default:
+        break;
+    }
+    return val;
+}
 
 bool check_Condition(Condition cond, std::unique_ptr<RmRecord> &record)
 {
     // TODO
-    return true;
+    auto &lhs_colmeta_iter = cond.lhs_colmeta_iter;
+    Value lhs_val = build_value(lhs_colmeta_iter->type, lhs_colmeta_iter->offset, record, lhs_colmeta_iter->len);
+
+    Value rhs_val;
+    //如果右边是常量值
+    if (cond.is_rhs_val)
+    {
+        rhs_val = cond.rhs_val;
+        //强制转换
+        if (rhs_val.type != lhs_colmeta_iter->type)
+        {
+            rhs_val.tocast(lhs_colmeta_iter->type);
+        }
+    }
+    //如果右边是属性列
+    else{
+        auto &rhs_colmeta_iter = cond.rhs_colmeta_iter;
+        rhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset, record, rhs_colmeta_iter->len);
+    }
+
+    return cond.check(lhs_val, rhs_val);
 }
 
-auto check_Conditions(std::vector<Condition> conds, std::unique_ptr<RmRecord> &record) -> bool
+bool check_Conditions(const std::vector<Condition> &conds, std::unique_ptr<RmRecord> &record)
 {
-    for (auto &cond : conds)
+    for (const auto &cond : conds)
     {
         if (!check_Condition(cond, record))
         {

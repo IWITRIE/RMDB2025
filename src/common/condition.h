@@ -14,4 +14,4 @@
 
 bool check_Condition(Condition cond, std::unique_ptr<RmRecord>& record);
 
-auto check_Conditions(std::vector<Condition>  conds, std::unique_ptr<RmRecord>& record) -> bool;
+bool check_Conditions(const std::vector<Condition> &conds, std::unique_ptr<RmRecord> &record);
