@@ -148,7 +148,7 @@ void DiskManager::create_file(const std::string &path)
     }
 
     // int fd = open(path.c_str(), O_CREAT | O_RDWR, 0644);// 0644表示文件权限
-    int fd = open(path.c_str(), O_CREAT | O_RDWR, 0755);
+    int fd = open(path.c_str(), O_CREAT | O_RDWR, 0644);
 
     if (fd < 0)
     {
@@ -210,7 +210,7 @@ int DiskManager::open_file(const std::string &path)
         throw FileNotClosedError(path); // 文件已打开，抛出异常
     }
 
-    int fd = open(path.c_str(), O_RDWR, 0755); // 打开文件，返回文件描述符
+    int fd = open(path.c_str(), O_RDWR, 0644); // 打开文件，返回文件描述符
     if (fd < 0)
     {
         throw UnixError(); // 打开文件失败，抛出异常
