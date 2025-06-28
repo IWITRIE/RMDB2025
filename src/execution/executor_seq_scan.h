@@ -129,4 +129,6 @@ public:
     {
         return scan_->is_end();
     };
+
+    size_t tupleLen() const override { return len_; }
 };
