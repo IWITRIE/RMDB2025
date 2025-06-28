@@ -74,7 +74,7 @@ bison --defines=yacc.tab.hpp -o yacc.tab.cpp yacc.y
 1. 先启动服务端
 用调试启动服务端
 
-如果不跑调试，直接运行
+如果不跑调试，直接运行,注意这个是**无编译**的
 ```bash
 cd build
 ./bin/rmdb test

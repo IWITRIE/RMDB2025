@@ -111,6 +111,7 @@ struct TabMeta {
     }
 
     /* 判断当前表上是否建有指定索引，索引包含的字段为col_names */
+    /* 判断col_names是不是当前表上的索引，索引包含的字段为col_names，顺序匹配注意！ */
     bool is_index(const std::vector<std::string>& col_names) const {
         for(auto& index: indexes) {
             if(index.col_num == col_names.size()) {
@@ -148,6 +149,13 @@ struct TabMeta {
             throw ColumnNotFoundError(col_name);
         }
         return pos;
+    }
+    
+    /* 获取schema的总长度 */
+    int get_col_total_len() const
+    {
+        //取最后一个字段偏移量加上最后一个字段的长度
+        return cols.back().offset + cols.back().len;
     }
 
     friend std::ostream &operator<<(std::ostream &os, const TabMeta &tab) {

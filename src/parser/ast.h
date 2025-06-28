@@ -198,7 +198,9 @@ struct DeleteStmt : public TreeNode {
 
 struct UpdateStmt : public TreeNode {
     std::string tab_name;
+    //set的位置
     std::vector<std::shared_ptr<SetClause>> set_clauses;
+    //where
     std::vector<std::shared_ptr<BinaryExpr>> conds;
 
     UpdateStmt(std::string tab_name_,
