@@ -21,32 +21,32 @@ See the Mulan PSL v2 for more details. */
 
 class NestedLoopJoinExecutor : public AbstractExecutor {
    private:
-    std::unique_ptr<AbstractExecutor> left_;    // 左儿子节点（需要join的表）
-    std::unique_ptr<AbstractExecutor> right_;   // 右儿子节点（需要join的表）
-    size_t len_;                                // join后获得的每条记录的长度
+    std::unique_ptr<AbstractExecutor> left_executor_;    // 左儿子节点（需要join的表）
+    std::unique_ptr<AbstractExecutor> right_executor_;   // 右儿子节点（需要join的表）
+    size_t tuple_len_;                                // join后获得的每条记录的长度
     std::vector<ColMeta> cols_;                 // join后获得的记录的字段
 
-    std::vector<Condition> fed_conds_;          // join条件
-    bool isend;
+    std::vector<Condition> conditions_;          // join条件
+    bool is_end_;
 
    public:
     NestedLoopJoinExecutor(std::unique_ptr<AbstractExecutor> left, std::unique_ptr<AbstractExecutor> right, 
                             std::vector<Condition> conds) {
-        left_ = std::move(left);
-        right_ = std::move(right);
-        len_ = left_->tupleLen() + right_->tupleLen();
-        cols_ = left_->cols();
-        auto right_cols = right_->cols();
+        left_executor_ = std::move(left);
+        right_executor_ = std::move(right);
+        tuple_len_ = left_executor_->tupleLen() + right_executor_->tupleLen();
+        cols_ = left_executor_->cols();
+        auto right_cols = right_executor_->cols();
         for (auto &col : right_cols) {
-            col.offset += left_->tupleLen();
+            col.offset += left_executor_->tupleLen();
         }
 
         cols_.insert(cols_.end(), right_cols.begin(), right_cols.end());
-        isend = false;
-        fed_conds_ = std::move(conds);
+        is_end_ = false;
+        conditions_ = std::move(conds);
         
         // 处理条件中的列匹配信息
-        for(auto &cond : fed_conds_) {
+        for(auto &cond : conditions_) {
             auto lhs_pos = get_col(cols_, cond.lhs_col);
             cond.lhs_colmeta_iter = lhs_pos;
             if(!cond.is_rhs_val) {
@@ -63,44 +63,44 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
         HQZ：这个是进行初始化，是为了找到第一个满足条件连接的组合   
     */
     void beginTuple() override {
-        isend=false;
-        left_->beginTuple();
-        while(!left_->is_end()){
-            right_->beginTuple();
-            while(!right_->is_end()){
-                auto rec_left = left_->Next();
-                auto rec_right = right_->Next();
-                std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(len_);
-                memcpy(new_rec->data, rec_left->data, left_->tupleLen());
-                memcpy(new_rec->data + left_->tupleLen(), rec_right->data, right_->tupleLen());
-                if(check_Conditions(fed_conds_, new_rec)) {
+        is_end_=false;
+        left_executor_->beginTuple();
+        while(!left_executor_->is_end()){
+            right_executor_->beginTuple();
+            while(!right_executor_->is_end()){
+                auto rec_left = left_executor_->Next();
+                auto rec_right = right_executor_->Next();
+                std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
+                memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
+                memcpy(new_rec->data + left_executor_->tupleLen(), rec_right->data, right_executor_->tupleLen());
+                if(check_Conditions(conditions_, new_rec)) {
                     return;
                 }
-                right_->nextTuple();
+                right_executor_->nextTuple();
             }
-            left_->nextTuple();
+            left_executor_->nextTuple();
         }
-        isend=true;
+        is_end_=true;
     }
 
     void nextTuple() override {
-        right_->nextTuple();
-        while(!left_->is_end()){
-            while(!right_->is_end()){
-                auto rec_left = left_->Next();
-                auto rec_right = right_->Next();
-                std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(len_);
-                memcpy(new_rec->data, rec_left->data, left_->tupleLen());
-                memcpy(new_rec->data + left_->tupleLen(), rec_right->data, right_->tupleLen());
-                if(check_Conditions(fed_conds_, new_rec)) {
+        right_executor_->nextTuple();
+        while(!left_executor_->is_end()){
+            while(!right_executor_->is_end()){
+                auto rec_left = left_executor_->Next();
+                auto rec_right = right_executor_->Next();
+                std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
+                memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
+                memcpy(new_rec->data + left_executor_->tupleLen(), rec_right->data, right_executor_->tupleLen());
+                if(check_Conditions(conditions_, new_rec)) {
                     return;
                 }
-                right_->nextTuple();
+                right_executor_->nextTuple();
             }
-            right_->beginTuple();
-            left_->nextTuple();
+            right_executor_->beginTuple();
+            left_executor_->nextTuple();
         }
-        isend=true;
+        is_end_=true;
     }
 
     
@@ -108,20 +108,20 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
     std::unique_ptr<RmRecord> Next() override {
       
         // 直接获取当前位置的记录
-        auto left_rec = left_->Next();
-        auto right_rec = right_->Next();
+        auto left_rec = left_executor_->Next();
+        auto right_rec = right_executor_->Next();
         
-        std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(len_);
-        memcpy(new_rec->data, left_rec->data, left_->tupleLen());
-        memcpy(new_rec->data + left_->tupleLen(), right_rec->data, right_->tupleLen());
+        std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
+        memcpy(new_rec->data, left_rec->data, left_executor_->tupleLen());
+        memcpy(new_rec->data + left_executor_->tupleLen(), right_rec->data, right_executor_->tupleLen());
         return new_rec;
     }
 
-    bool is_end() const override { return isend; }
+    bool is_end() const override { return is_end_; }
 
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
-    size_t tupleLen() const override { return len_; }
+    size_t tupleLen() const override { return tuple_len_; }
 
     Rid &rid() override { return _abstract_rid; }
 };
