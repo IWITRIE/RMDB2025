@@ -79,6 +79,7 @@ class Portal
                     std::unique_ptr<AbstractExecutor> scan= convert_plan_executor(x->subplan_, context);
                     std::vector<Rid> rids;
                     for (scan->beginTuple(); !scan->is_end(); scan->nextTuple()) {
+                        //这些是待更新的行的rid
                         rids.push_back(scan->rid());
                     }
                     std::unique_ptr<AbstractExecutor> root =std::make_unique<UpdateExecutor>(sm_manager_, 
@@ -152,7 +153,7 @@ class Portal
     // 清空资源
     void drop(){}
 
-
+    //计划转执行器
     std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context)
     {
         if(auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)){

@@ -64,7 +64,7 @@ struct Value {
         str_val = std::move(str_val_);
         str_len = str_val.size();
     }
-
+    // 初始化raw,就是初始化数据，不太懂意义是啥
     void init_raw(int len) {
         assert(raw == nullptr);
         raw = std::make_shared<RmRecord>(len);
@@ -121,6 +121,7 @@ struct Value {
             case TYPE_FLOAT:
                 return float_val == other.float_val;
             case TYPE_STRING:
+                // return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
                 return str_val == other.str_val;
             default:
                 throw InternalError("Unknown value type");
@@ -139,7 +140,9 @@ struct Value {
             case TYPE_FLOAT:
                 return float_val < other.float_val;
             case TYPE_STRING:
-                throw InternalError("string cannt be compared with < operator");
+            //？？？这里有什么区别需要注意吗
+                // return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
+                return str_val < other.str_val;
             default:
                 throw InternalError("Unknown value type");
         }
@@ -154,7 +157,7 @@ struct Value {
             case TYPE_FLOAT:
                 return float_val > other.float_val;
             case TYPE_STRING:
-                throw InternalError("string cannt be compared with > operator");
+                return str_val > other.str_val;
             default:
                 throw InternalError("Unknown value type");
         }
