@@ -39,6 +39,7 @@ enum SetKnobType {
 // Base class for tree nodes
 struct TreeNode {
     virtual ~TreeNode() = default;  // enable polymorphism
+
 };
 
 struct Help : public TreeNode {
@@ -241,6 +242,14 @@ struct SelectStmt : public TreeNode {
             }
 };
 
+/**
+ * HQZ: 添加的EXPLAIN 的相应的类
+ */
+struct ExplainStmt : public TreeNode {
+    std::shared_ptr<TreeNode> stmt;
+    ExplainStmt(std::shared_ptr<TreeNode> s) : stmt(std::move(s)) {}
+};
+
 // set enable_nestloop
 struct SetStmt : public TreeNode {
     SetKnobType set_knob_type_;
@@ -251,6 +260,7 @@ struct SetStmt : public TreeNode {
 };
 
 // Semantic value
+
 struct SemValue {
     int sv_int;
     float sv_float;

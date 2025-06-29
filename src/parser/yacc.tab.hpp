@@ -87,20 +87,56 @@ extern int yydebug;
     ORDER_BY = 288,                /* ORDER_BY  */
     ENABLE_NESTLOOP = 289,         /* ENABLE_NESTLOOP  */
     ENABLE_SORTMERGE = 290,        /* ENABLE_SORTMERGE  */
-    LEQ = 291,                     /* LEQ  */
-    NEQ = 292,                     /* NEQ  */
-    GEQ = 293,                     /* GEQ  */
-    T_EOF = 294,                   /* T_EOF  */
-    IDENTIFIER = 295,              /* IDENTIFIER  */
-    VALUE_STRING = 296,            /* VALUE_STRING  */
-    VALUE_INT = 297,               /* VALUE_INT  */
-    VALUE_FLOAT = 298,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 299               /* VALUE_BOOL  */
+    EXPLAIN = 291,                 /* EXPLAIN  */
+    LEQ = 292,                     /* LEQ  */
+    NEQ = 293,                     /* NEQ  */
+    GEQ = 294,                     /* GEQ  */
+    T_EOF = 295,                   /* T_EOF  */
+    IDENTIFIER = 296,              /* IDENTIFIER  */
+    VALUE_STRING = 297,            /* VALUE_STRING  */
+    VALUE_INT = 298,               /* VALUE_INT  */
+    VALUE_FLOAT = 299,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 300               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
 
 /* Value type.  */
+#if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
+union YYSTYPE
+{
+#line 16 "yacc.y"
+
+    std::string* sv_str;
+    int sv_int;
+    float sv_float;
+    bool sv_bool;
+    std::shared_ptr<ast::Node> sv_node;
+    std::shared_ptr<ast::Field> sv_field;
+    std::vector<std::shared_ptr<ast::Field>>* sv_fields;
+    std::shared_ptr<ast::TypeLen> sv_type_len;
+    int sv_comp_op;
+    std::shared_ptr<ast::Expr> sv_expr;
+    std::shared_ptr<ast::Value> sv_val;
+    std::vector<std::shared_ptr<ast::Value>>* sv_vals;
+    std::vector<std::string>* sv_strs;
+    std::shared_ptr<ast::Col> sv_col;
+    std::vector<std::shared_ptr<ast::Col>>* sv_cols;
+    std::shared_ptr<ast::SetClause> sv_set_clause;
+    std::vector<std::shared_ptr<ast::SetClause>>* sv_set_clauses;
+    std::shared_ptr<ast::BinaryExpr> sv_cond;
+    std::vector<std::shared_ptr<ast::BinaryExpr>>* sv_conds;
+    std::shared_ptr<ast::OrderBy> sv_orderby;
+    int sv_orderby_dir;
+    int sv_setKnobType;
+
+#line 134 "yacc.tab.hpp"
+
+};
+typedef union YYSTYPE YYSTYPE;
+# define YYSTYPE_IS_TRIVIAL 1
+# define YYSTYPE_IS_DECLARED 1
+#endif
 
 /* Location type.  */
 #if ! defined YYLTYPE && ! defined YYLTYPE_IS_DECLARED

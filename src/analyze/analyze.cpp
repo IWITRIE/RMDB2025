@@ -76,7 +76,15 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         for (auto &sv_val : x->vals) {
             query->values.push_back(convert_sv_value(sv_val));
         }
-    } else {
+    } else if(auto x = std::dynamic_pointer_cast<ast::ExplainStmt>(parse)){
+        /**
+         * HQZ:在这里添加了对EXPLAIN 语句的解析，首先递归的分析其子语句 
+         * */        
+        auto sub_query = do_analyze(x->stmt);
+        query->is_explain_=true;
+        query->explain_subquery_=sub_query;
+
+    }else {
         // do nothing
     }
     query->parse = std::move(parse);

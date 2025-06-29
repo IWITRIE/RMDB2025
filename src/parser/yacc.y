@@ -13,6 +13,31 @@ void yyerror(YYLTYPE *locp, const char* s) {
 using namespace ast;
 %}
 
+%union {
+    std::string* sv_str;
+    int sv_int;
+    float sv_float;
+    bool sv_bool;
+    std::shared_ptr<ast::Node> sv_node;
+    std::shared_ptr<ast::Field> sv_field;
+    std::vector<std::shared_ptr<ast::Field>>* sv_fields;
+    std::shared_ptr<ast::TypeLen> sv_type_len;
+    int sv_comp_op;
+    std::shared_ptr<ast::Expr> sv_expr;
+    std::shared_ptr<ast::Value> sv_val;
+    std::vector<std::shared_ptr<ast::Value>>* sv_vals;
+    std::vector<std::string>* sv_strs;
+    std::shared_ptr<ast::Col> sv_col;
+    std::vector<std::shared_ptr<ast::Col>>* sv_cols;
+    std::shared_ptr<ast::SetClause> sv_set_clause;
+    std::vector<std::shared_ptr<ast::SetClause>>* sv_set_clauses;
+    std::shared_ptr<ast::BinaryExpr> sv_cond;
+    std::vector<std::shared_ptr<ast::BinaryExpr>>* sv_conds;
+    std::shared_ptr<ast::OrderBy> sv_orderby;
+    int sv_orderby_dir;
+    int sv_setKnobType;
+}
+
 // request a pure (reentrant) parser
 %define api.pure full
 // enable location in error handler
@@ -22,7 +47,7 @@ using namespace ast;
 
 // keywords
 %token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY
-WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE
+WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN
 // non-keywords
 %token LEQ NEQ GEQ T_EOF
 
@@ -83,6 +108,10 @@ stmt:
     |   dml
     |   txnStmt
     |   setStmt
+    |   EXPLAIN dml
+    {
+        $$ = std::make_shared<ExplainStmt>($2);
+    }
     ;
 
 txnStmt:

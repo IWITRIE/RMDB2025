@@ -43,7 +43,8 @@ typedef enum PlanTag{
     T_NestLoop,
     T_SortMerge,    // sort merge join
     T_Sort,
-    T_Projection
+    T_Projection,
+    T_Explain // 添加对Explain的支持 BY：HQZ
 } PlanTag;
 
 // 查询执行计划
@@ -198,6 +199,22 @@ class SetKnobPlan : public Plan
         }
     ast::SetKnobType set_knob_type_;
     bool bool_value_;
+};
+
+/**
+ * HQZ: 添加ExplainPlan 
+ */
+
+class ExplainPlan : public Plan
+{
+    public:
+        ExplainPlan(std::shared_ptr<Plan> subplan)
+        {
+            Plan::tag = T_Explain;
+            subplan_ = std::move(subplan);
+        }
+        ~ExplainPlan(){}
+        std::shared_ptr<Plan> subplan_;
 };
 
 class plannerInfo{

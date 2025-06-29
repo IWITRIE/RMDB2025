@@ -386,7 +386,16 @@ std::shared_ptr<Plan> Planner::do_planner(std::shared_ptr<Query> query, Context 
         std::shared_ptr<Plan> projection = generate_select_plan(std::move(query), context);
         plannerRoot = std::make_shared<DMLPlan>(T_select, projection, std::string(), std::vector<Value>(),
                                                     std::vector<Condition>(), std::vector<SetClause>());
-    } else {
+    }else if(auto x = std::dynamic_pointer_cast<ast::ExplainStmt>(query->parse)) {
+        /**
+         * HQZ: 在这里添加对EXPLAIN的解析
+         */
+        auto sub_plan = do_planner(query->explain_subquery_, context);
+        // 创建 EXPLAIN 计划
+        plannerRoot = std::make_shared<ExplainPlan>(sub_plan);
+        
+
+    }else {
         throw InternalError("Unexpected AST root");
     }
     return plannerRoot;

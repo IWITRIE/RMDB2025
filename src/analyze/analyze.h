@@ -35,6 +35,12 @@ class Query{
     //insert 的values值
     std::vector<Value> values;
 
+    /**
+     * HQZ: 添加对Explain语句的支持
+     */
+    bool is_explain_=false;
+    std::shared_ptr<Query> explain_subquery_;
+
     Query(){}
 
 };

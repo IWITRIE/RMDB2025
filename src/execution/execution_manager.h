@@ -44,4 +44,13 @@ class QlManager {
                         Context *context);
 
     void run_dml(std::unique_ptr<AbstractExecutor> exec);
+
+
+    /**
+     * HQZ: 实现了相关Explain的工具函数
+     */
+    void print_plan(std::shared_ptr<Plan> plan, Context *context);
+    std::string get_plan_string(std::shared_ptr<Plan> plan, int depth);
+    std::string get_tag_name(PlanTag tag);
+    std::string condition_to_string(const Condition& cond);  
 };

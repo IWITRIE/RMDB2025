@@ -145,6 +145,9 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
             break;
         }
         }
+    } else if(auto x = std::dynamic_pointer_cast<ExplainPlan>(plan)) {
+        // 处理 EXPLAIN 计划
+        print_plan(x->subplan_, context);
     }
 }
 
@@ -210,4 +213,156 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
 // 执行DML语句
 void QlManager::run_dml(std::unique_ptr<AbstractExecutor> exec){
     exec->Next();
+}
+
+/**
+ * HQZ: 这里是添加了PrintPlan的实现，递归的打印查询计划
+ */
+void QlManager::print_plan(std::shared_ptr<Plan> plan, Context *context) {
+    std::string plan_str = "EXPLAIN:\n";
+    plan_str += get_plan_string(plan, 0);
+    
+    // 输出到客户端
+    memcpy(context->data_send_ + *(context->offset_), plan_str.c_str(), plan_str.length());
+    *(context->offset_) = plan_str.length();
+}
+
+std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
+    std::string indent(depth, '\t');  // 使用 \t 作为缩进
+    std::string result;
+    /**
+     * HQZ: 这里是实现节点的输出，好像现在还不要求打印出查询计划节点的具体名称，比如INDEX_SCAN 和SCAN_SCAN 
+     * 目前的处理是都默认输出 大类 SCAN Filter Projection Join 
+     */
+    if (auto x = std::dynamic_pointer_cast<ScanPlan>(plan)) {
+        /**
+         * HQZ: 这里实现的是对SCAN 类型的输出，目前根据题目，不输出SCAN节点的具体类型
+         */
+        std::string scan_type = (x->tag == T_SeqScan) ? "SeqScan" : "IndexScan";
+        result += indent + scan_type + " [" + x->tab_name_ + "]\n";
+        
+        // 如果有条件，添加 Filter 节点
+        if (!x->fed_conds_.empty()) {
+            result += indent + "\t" + "Filter [";
+            for (size_t i = 0; i < x->fed_conds_.size(); ++i) {
+                if (i > 0) result += " AND ";
+                result += condition_to_string(x->fed_conds_[i]);
+            }
+            result += "]\n";
+        }
+        
+    } else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
+        // Project 节点
+        result += indent + "Project [";
+        for (size_t i = 0; i < x->sel_cols_.size(); ++i) {
+            if (i > 0) result += ", ";
+            result += x->sel_cols_[i].tab_name + "." + x->sel_cols_[i].col_name;
+        }
+        result += "]\n";
+        
+        // 递归处理子计划
+        if (x->subplan_) {
+            result += get_plan_string(x->subplan_, depth + 1);
+        }
+        
+    } else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
+        // Join 节点
+        result += indent + "Join [";
+        for (size_t i = 0; i < x->conds_.size(); ++i) {
+            if (i > 0) result += " AND ";
+            result += condition_to_string(x->conds_[i]);
+        }
+        result += "]\n";
+        
+        // 递归处理左右子计划
+        if (x->left_) {
+            result += get_plan_string(x->left_, depth + 1);
+        }
+        if (x->right_) {
+            result += get_plan_string(x->right_, depth + 1);
+        }
+        
+    } 
+    // else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
+    //     // SortMergeJoin 节点
+    //     result += indent + "SortMergeJoin [";
+    //     for (size_t i = 0; i < x->conds_.size(); ++i) {
+    //         if (i > 0) result += " AND ";
+    //         result += condition_to_string(x->conds_[i]);
+    //     }
+    //     result += "]\n";
+        
+    //     // 递归处理左右子计划
+    //     if (x->left_) {
+    //         result += get_plan_string(x->left_, depth + 1);
+    //     }
+    //     if (x->left_) {
+    //         result += get_plan_string(x->left_, depth + 1);
+    //     }
+        
+    // } 
+    else if (auto x = std::dynamic_pointer_cast<DMLPlan>(plan)) {
+        // DML 节点
+        result += indent + get_tag_name(x->tag) + "\n";
+        
+        // 递归处理子计划
+        if (x->subplan_) {
+            result += get_plan_string(x->subplan_, depth + 1);
+        }
+    }
+    
+    return result;
+}
+
+// 添加辅助函数来格式化条件
+std::string QlManager::condition_to_string(const Condition& cond) {
+    std::string result;
+    
+    // 左操作数
+    if (cond.lhs_col.tab_name.empty()) {
+        result += cond.lhs_col.col_name;
+    } else {
+        result += cond.lhs_col.tab_name + "." + cond.lhs_col.col_name;
+    }
+    
+    // 操作符
+    switch (cond.op) {
+        case OP_EQ: result += " = "; break;
+        case OP_NE: result += " <> "; break;
+        case OP_LT: result += " < "; break;
+        case OP_GT: result += " > "; break;
+        case OP_LE: result += " <= "; break;
+        case OP_GE: result += " >= "; break;
+        default: result += " ? "; break;
+    }
+    
+    // 右操作数
+    if (cond.is_rhs_val) {
+        // 常量值
+        if (cond.rhs_val.type == TYPE_INT) {
+            result += std::to_string(cond.rhs_val.int_val);
+        } else if (cond.rhs_val.type == TYPE_FLOAT) {
+            result += std::to_string(cond.rhs_val.float_val);
+        } else if (cond.rhs_val.type == TYPE_STRING) {
+            result += "'" + std::string(cond.rhs_val.str_val) + "'";
+        }
+    } else {
+        // 列名
+        if (cond.rhs_col.tab_name.empty()) {
+            result += cond.rhs_col.col_name;
+        } else {
+            result += cond.rhs_col.tab_name + "." + cond.rhs_col.col_name;
+        }
+    }
+    
+    return result;
+}
+std::string QlManager::get_tag_name(PlanTag tag) {
+    switch(tag) {
+        case T_select: return "Select";
+        case T_Insert: return "Insert";
+        case T_Update: return "Update";
+        case T_Delete: return "Delete";
+        default: return "Unknown";
+    }
 }
