@@ -238,27 +238,28 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         /**
          * HQZ: 这里实现的是对SCAN 类型的输出，目前根据题目，不输出SCAN节点的具体类型
          */
-        std::string scan_type = (x->tag == T_SeqScan) ? "SeqScan" : "IndexScan";
-        result += indent + scan_type + " [" + x->tab_name_ + "]\n";
+        //std::string scan_type = (x->tag == T_SeqScan) ? "SeqScan" : "IndexScan";
+        auto scan_type="Scan";
+        result += indent + scan_type + "(table=" + x->tab_name_ + ")\n";
         
         // 如果有条件，添加 Filter 节点
         if (!x->fed_conds_.empty()) {
-            result += indent + "\t" + "Filter [";
+            result += indent + "\t" + "Filter(condition=[";
             for (size_t i = 0; i < x->fed_conds_.size(); ++i) {
                 if (i > 0) result += " AND ";
                 result += condition_to_string(x->fed_conds_[i]);
             }
-            result += "]\n";
+            result += "])\n";
         }
         
     } else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
         // Project 节点
-        result += indent + "Project [";
+        result += indent + "Project(columns=[";
         for (size_t i = 0; i < x->sel_cols_.size(); ++i) {
             if (i > 0) result += ", ";
             result += x->sel_cols_[i].tab_name + "." + x->sel_cols_[i].col_name;
         }
-        result += "]\n";
+        result += "])\n";
         
         // 递归处理子计划
         if (x->subplan_) {
@@ -267,12 +268,12 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         
     } else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
         // Join 节点
-        result += indent + "Join [";
+        result += indent + "Join(condition=[";
         for (size_t i = 0; i < x->conds_.size(); ++i) {
             if (i > 0) result += " AND ";
             result += condition_to_string(x->conds_[i]);
         }
-        result += "]\n";
+        result += "])\n";
         
         // 递归处理左右子计划
         if (x->left_) {
