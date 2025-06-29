@@ -41,6 +41,10 @@ class Query{
     bool is_explain_=false;
     std::shared_ptr<Query> explain_subquery_;
 
+    /**
+     * HQZ: 添加对 选择所有的支持，以实现EXPLAIN的*
+     */
+    bool is_select_all = false;
     Query(){}
 
 };

@@ -254,10 +254,17 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         
     } else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
         // Project 节点
+        /**
+         * HQZ: 这里如果是选择所有的话，应该在最后输出 *
+         */
         result += indent + "Project(columns=[";
-        for (size_t i = 0; i < x->sel_cols_.size(); ++i) {
-            if (i > 0) result += ", ";
-            result += x->sel_cols_[i].tab_name + "." + x->sel_cols_[i].col_name;
+        if(x->is_select_all_){
+            result+="*";
+        }else{
+            for (size_t i = 0; i < x->sel_cols_.size(); ++i) {
+                if (i > 0) result += ",";
+                result += x->sel_cols_[i].tab_name + "." + x->sel_cols_[i].col_name;
+            }
         }
         result += "])\n";
         
