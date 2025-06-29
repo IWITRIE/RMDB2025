@@ -24,23 +24,24 @@ See the Mulan PSL v2 for more details. */
  * 这个执行器会扫描整个表，返回符合条件的记录
  */
 
+class SeqScanExecutor : public AbstractExecutor
+{
+private:
+    std::string tab_name_;             // 表的名称
+    std::vector<Condition> conds_;     // scan的条件，原始条件
+    RmFileHandle *fh_;                 // 表的数据文件句柄
+    std::vector<ColMeta> cols_;        // scan后生成的记录的字段
+    size_t len_;                       // scan后生成的每条记录的长度
+    std::vector<Condition> fed_conds_; // 同conds_，两个字段相同，这个是处理后的条件，比如减少一些死条件什么的
 
-class SeqScanExecutor : public AbstractExecutor {
-   private:
-    std::string tab_name_;              // 表的名称
-    std::vector<Condition> conds_;      // scan的条件，原始条件
-    RmFileHandle *fh_;                  // 表的数据文件句柄
-    std::vector<ColMeta> cols_;         // scan后生成的记录的字段
-    size_t len_;                        // scan后生成的每条记录的长度
-    std::vector<Condition> fed_conds_;  // 同conds_，两个字段相同，这个是处理后的条件，比如减少一些死条件什么的
-
-    Rid rid_;                           // 当前迭代器所指记录的rid
-    std::unique_ptr<RecScan> scan_;     // table_iterator迭代器
+    Rid rid_;                       // 当前迭代器所指记录的rid
+    std::unique_ptr<RecScan> scan_; // table_iterator迭代器
 
     SmManager *sm_manager_;
 
-   public:
-    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context) {
+public:
+    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context)
+    {
         sm_manager_ = sm_manager;
         tab_name_ = std::move(tab_name);
         conds_ = std::move(conds);
@@ -50,16 +51,18 @@ class SeqScanExecutor : public AbstractExecutor {
         len_ = cols_.back().offset + cols_.back().len;
 
         context_ = context;
-        
-        //TODO：HP：这里应该是对条件进行处理，减少一些死条件
+
+        // TODO：HP：这里应该是对条件进行处理，减少一些死条件
         fed_conds_ = conds_;
-        
-        //TODO：HP：小小优化可以做tabmeta的保存，防止多次获取同一个表的元数据，但是感觉优化力度很小
-        // 遍历所有的条件，获取元数据的迭代器
-        for(auto&cond : fed_conds_) {
+
+        // TODO：HP：小小优化可以做tabmeta的保存，防止多次获取同一个表的元数据，但是感觉优化力度很小
+        //  遍历所有的条件，获取元数据的迭代器
+        for (auto &cond : fed_conds_)
+        {
             TabMeta &lhs_tab = sm_manager_->db_.get_table(cond.lhs_col.tab_name);
             cond.lhs_colmeta_iter = lhs_tab.get_col(cond.lhs_col.col_name);
-            if(!cond.is_rhs_val) {
+            if (!cond.is_rhs_val)
+            {
                 // 如果是列，则需要获取元数据
                 TabMeta &rhs_tab = sm_manager_->db_.get_table(cond.rhs_col.tab_name);
                 cond.rhs_colmeta_iter = rhs_tab.get_col(cond.rhs_col.col_name);
@@ -67,30 +70,32 @@ class SeqScanExecutor : public AbstractExecutor {
         }
     }
 
-    void beginTuple() override {
-        //创建扫描迭代器
+    void beginTuple() override
+    {
+        // 创建扫描迭代器
         scan_ = std::make_unique<RmScan>(fh_);
 
         std::unique_ptr<RmRecord> rec;
-        
-        // TODO: 这里需要加上条件的判断，判断是否符合条件
+
+        // Done: 这里需要加上条件的判断，判断是否符合条件
         // 现在是没条件过滤的版本
 
         // 找到符合过滤条件的第一个记录
         while (!scan_->is_end())
         {
-            //获取第一个记录
+            // 获取第一个记录
             rec = fh_->get_record(scan_->rid(), context_);
             // 检查记录是否符合条件
             if (check_Conditions(fed_conds_, rec))
                 break;
             scan_->next();
         }
-        
+
         rid_ = scan_->rid();
     }
 
-    void nextTuple() override {
+    void nextTuple() override
+    {
         scan_->next();
 
         std::unique_ptr<RmRecord> rec;
@@ -107,7 +112,8 @@ class SeqScanExecutor : public AbstractExecutor {
         rid_ = scan_->rid();
     }
 
-    std::unique_ptr<RmRecord> Next() override {
+    std::unique_ptr<RmRecord> Next() override
+    {
         return fh_->get_record(rid_, context_);
         // return nullptr;
     }
@@ -119,7 +125,8 @@ class SeqScanExecutor : public AbstractExecutor {
         return cols_;
     };
 
-    bool is_end() const override {
+    bool is_end() const override
+    {
         return scan_->is_end();
     };
 
