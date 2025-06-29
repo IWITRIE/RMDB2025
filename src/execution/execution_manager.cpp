@@ -219,7 +219,8 @@ void QlManager::run_dml(std::unique_ptr<AbstractExecutor> exec){
  * HQZ: 这里是添加了PrintPlan的实现，递归的打印查询计划
  */
 void QlManager::print_plan(std::shared_ptr<Plan> plan, Context *context) {
-    std::string plan_str = "EXPLAIN:\n";
+    //std::string plan_str = "EXPLAIN:\n";
+    std::string plan_str="";
     plan_str += get_plan_string(plan, 0);
     
     // 输出到客户端
@@ -291,32 +292,19 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         }
         
     } 
-    // else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
-    //     // SortMergeJoin 节点
-    //     result += indent + "SortMergeJoin [";
-    //     for (size_t i = 0; i < x->conds_.size(); ++i) {
-    //         if (i > 0) result += " AND ";
-    //         result += condition_to_string(x->conds_[i]);
-    //     }
-    //     result += "]\n";
-        
-    //     // 递归处理左右子计划
-    //     if (x->left_) {
-    //         result += get_plan_string(x->left_, depth + 1);
-    //     }
-    //     if (x->left_) {
-    //         result += get_plan_string(x->left_, depth + 1);
-    //     }
-        
-    // } 
     else if (auto x = std::dynamic_pointer_cast<DMLPlan>(plan)) {
         // DML 节点
-        result += indent + get_tag_name(x->tag) + "\n";
+
+        /**
+         * 这里是输出四种类型的，但是我看样例上也没有要求要输出，所有目前没有输出
+         */
+        // result += indent + get_tag_name(x->tag) + "\n";
         
-        // 递归处理子计划
-        if (x->subplan_) {
-            result += get_plan_string(x->subplan_, depth + 1);
-        }
+        // // 递归处理子计划
+        // if (x->subplan_) {
+        //     result += get_plan_string(x->subplan_, depth + 1);
+        // }
+        if (x->subplan_) result += get_plan_string(x->subplan_, depth);
     }
     
     return result;
