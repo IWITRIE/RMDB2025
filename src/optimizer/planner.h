@@ -62,4 +62,16 @@ class Planner {
             {ast::SV_TYPE_INT, TYPE_INT}, {ast::SV_TYPE_FLOAT, TYPE_FLOAT}, {ast::SV_TYPE_STRING, TYPE_STRING}};
         return m.at(sv_type);
     }
+    /**
+     * HQZ: 添加辅助工具函数
+     */
+    std::shared_ptr<Plan> build_join_plan_from_ast(std::shared_ptr<Query> query, 
+                                                  std::vector<std::shared_ptr<Plan>>& table_plans);
+    std::shared_ptr<Plan> convert_join_expr_to_plan(std::shared_ptr<ast::JoinExpr> join_expr,
+                                                   std::map<std::string, std::shared_ptr<Plan>>& table_map,
+                                                   std::shared_ptr<Query> query);
+    std::shared_ptr<Plan> build_join_plan_from_where(std::shared_ptr<Query> query,
+                                                    std::vector<std::shared_ptr<Plan>>& table_plans);
+    Value convert_sv_value(const std::shared_ptr<ast::Value> &sv_val);
+    CompOp convert_sv_comp_op(ast::SvCompOp op);
 };

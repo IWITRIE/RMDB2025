@@ -69,35 +69,39 @@ extern int yydebug;
     ORDER = 270,                   /* ORDER  */
     BY = 271,                      /* BY  */
     AS = 272,                      /* AS  */
-    WHERE = 273,                   /* WHERE  */
-    UPDATE = 274,                  /* UPDATE  */
-    SET = 275,                     /* SET  */
-    SELECT = 276,                  /* SELECT  */
-    INT = 277,                     /* INT  */
-    CHAR = 278,                    /* CHAR  */
-    FLOAT = 279,                   /* FLOAT  */
-    INDEX = 280,                   /* INDEX  */
-    AND = 281,                     /* AND  */
-    JOIN = 282,                    /* JOIN  */
-    EXIT = 283,                    /* EXIT  */
-    HELP = 284,                    /* HELP  */
-    TXN_BEGIN = 285,               /* TXN_BEGIN  */
-    TXN_COMMIT = 286,              /* TXN_COMMIT  */
-    TXN_ABORT = 287,               /* TXN_ABORT  */
-    TXN_ROLLBACK = 288,            /* TXN_ROLLBACK  */
-    ORDER_BY = 289,                /* ORDER_BY  */
-    ENABLE_NESTLOOP = 290,         /* ENABLE_NESTLOOP  */
-    ENABLE_SORTMERGE = 291,        /* ENABLE_SORTMERGE  */
-    EXPLAIN = 292,                 /* EXPLAIN  */
-    LEQ = 293,                     /* LEQ  */
-    NEQ = 294,                     /* NEQ  */
-    GEQ = 295,                     /* GEQ  */
-    T_EOF = 296,                   /* T_EOF  */
-    IDENTIFIER = 297,              /* IDENTIFIER  */
-    VALUE_STRING = 298,            /* VALUE_STRING  */
-    VALUE_INT = 299,               /* VALUE_INT  */
-    VALUE_FLOAT = 300,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 301               /* VALUE_BOOL  */
+    ON = 273,                      /* ON  */
+    LEFT = 274,                    /* LEFT  */
+    RIGHT = 275,                   /* RIGHT  */
+    INNER = 276,                   /* INNER  */
+    WHERE = 277,                   /* WHERE  */
+    UPDATE = 278,                  /* UPDATE  */
+    SET = 279,                     /* SET  */
+    SELECT = 280,                  /* SELECT  */
+    INT = 281,                     /* INT  */
+    CHAR = 282,                    /* CHAR  */
+    FLOAT = 283,                   /* FLOAT  */
+    INDEX = 284,                   /* INDEX  */
+    AND = 285,                     /* AND  */
+    JOIN = 286,                    /* JOIN  */
+    EXIT = 287,                    /* EXIT  */
+    HELP = 288,                    /* HELP  */
+    TXN_BEGIN = 289,               /* TXN_BEGIN  */
+    TXN_COMMIT = 290,              /* TXN_COMMIT  */
+    TXN_ABORT = 291,               /* TXN_ABORT  */
+    TXN_ROLLBACK = 292,            /* TXN_ROLLBACK  */
+    ORDER_BY = 293,                /* ORDER_BY  */
+    ENABLE_NESTLOOP = 294,         /* ENABLE_NESTLOOP  */
+    ENABLE_SORTMERGE = 295,        /* ENABLE_SORTMERGE  */
+    EXPLAIN = 296,                 /* EXPLAIN  */
+    LEQ = 297,                     /* LEQ  */
+    NEQ = 298,                     /* NEQ  */
+    GEQ = 299,                     /* GEQ  */
+    T_EOF = 300,                   /* T_EOF  */
+    IDENTIFIER = 301,              /* IDENTIFIER  */
+    VALUE_STRING = 302,            /* VALUE_STRING  */
+    VALUE_INT = 303,               /* VALUE_INT  */
+    VALUE_FLOAT = 304,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 305               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -124,7 +128,10 @@ union YYSTYPE
     //别名
     std::shared_ptr<ast::TableRef> sv_table_ref;
     std::vector<std::shared_ptr<ast::TableRef>>* sv_table_refs;
+    //JOIN expr
     
+    std::shared_ptr<ast::JoinExpr> sv_join_expr;
+
     std::shared_ptr<ast::Col> sv_col;
     std::vector<std::shared_ptr<ast::Col>>* sv_cols;
     std::shared_ptr<ast::SetClause> sv_set_clause;
@@ -135,7 +142,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 139 "yacc.tab.hpp"
+#line 146 "yacc.tab.hpp"
 
 };
 typedef union YYSTYPE YYSTYPE;

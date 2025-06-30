@@ -12,7 +12,7 @@
 
 %{
 #include "ast.h"
-#include "yacc.tab.h"
+#include "yacc.tab.hpp"
 #include <iostream>
 
 // automatically update location
@@ -87,6 +87,9 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "ASC" { return ASC; }
 "AS" {return AS; }
 "ON" { return ON; }
+"LEFT"      { return LEFT; }
+"RIGHT"     { return RIGHT; }
+"INNER"     { return INNER; }
 "ENABLE_NESTLOOP" { return ENABLE_NESTLOOP; }
 "ENABLE_SORTMERGE" { return ENABLE_SORTMERGE; }
 "TRUE" { 

@@ -14,18 +14,11 @@ See the Mulan PSL v2 for more details. */
 #include <memory>
 
 enum JoinType {
-    INNER_JOIN, LEFT_JOIN, RIGHT_JOIN, FULL_JOIN
+    INNER_JOIN, LEFT_JOIN, RIGHT_JOIN, FULL_JOIN, SEMI_JOIN
 };
 namespace ast {
 
-// HP:表引用结构体，包含表名和别名
-struct TableRef
-{
-    std::string tab_name;
-    std::string alias; // 别名，为空表示没有使用别名
 
-    TableRef(std::string tab_name_, std::string alias_ = "") : tab_name(std::move(tab_name_)), alias(std::move(alias_)) {}
-};
 
 enum SvType {
     SV_TYPE_INT, SV_TYPE_FLOAT, SV_TYPE_STRING, SV_TYPE_BOOL
@@ -49,6 +42,14 @@ enum SetKnobType {
 struct TreeNode {
     virtual ~TreeNode() = default;  // enable polymorphism
 
+};
+// HP:表引用结构体，包含表名和别名
+struct TableRef: public TreeNode
+{
+    std::string tab_name;
+    std::string alias; // 别名，为空表示没有使用别名
+
+    TableRef(std::string tab_name_, std::string alias_ = "") : tab_name(std::move(tab_name_)), alias(std::move(alias_)) {}
 };
 
 struct Help : public TreeNode {
@@ -251,48 +252,75 @@ struct UpdateStmt : public TreeNode {
         }
     }
 };
-
+/**
+ * HQZ: 这里对JoinExpr 进行修改，使其支持递归处理
+ */
 struct JoinExpr : public TreeNode {
-    std::string left;
-    std::string right;
-    std::vector<std::shared_ptr<BinaryExpr>> conds;
+    std::shared_ptr<TreeNode> left;   // 可以是 TableRef 或另一个 JoinExpr
+    std::shared_ptr<TreeNode> right;  // 可以是 TableRef 或另一个 JoinExpr
+    std::vector<std::shared_ptr<BinaryExpr>> on_conds;  // ON 条件
     JoinType type;
 
-    JoinExpr(std::string left_, std::string right_,
-               std::vector<std::shared_ptr<BinaryExpr>> conds_, JoinType type_) :
-            left(std::move(left_)), right(std::move(right_)), conds(std::move(conds_)), type(type_) {}
+    JoinExpr(std::shared_ptr<TreeNode> left_, std::shared_ptr<TreeNode> right_,
+             std::vector<std::shared_ptr<BinaryExpr>> on_conds_, JoinType type_) :
+            left(std::move(left_)), right(std::move(right_)), 
+            on_conds(std::move(on_conds_)), type(type_) {}
 };
+
+/**
+ * HQZ: 在这里添加一个结构保存加入的表
+ */
 
 struct SelectStmt : public TreeNode {
     std::vector<std::shared_ptr<Col>> cols;
+    /**
+     * HQZ: 添加 FROM table
+     */
+    std::shared_ptr<TreeNode> from_clause;  // 可以是单个 TableRef 或 JoinExpr
     std::vector<std::shared_ptr<TableRef>> tbName_alias_List; // HP: 添加一个字段来存储所有的表名和别名
     std::vector<std::string> tabs;
     /**
-     * HP：添加表的别名
+     * HP:添加表的别名
      */
     std::vector<std::string> alias; 
     std::vector<std::shared_ptr<BinaryExpr>> conds;
     std::vector<std::shared_ptr<JoinExpr>> jointree;
-
+    std::vector<std::shared_ptr<BinaryExpr>> join_conds;
     
     bool has_sort;
     std::shared_ptr<OrderBy> order;
 
     SelectStmt(std::vector<std::shared_ptr<Col>> cols_,
-               std::vector<std::shared_ptr<TableRef>> tbName_alias_List_,
+               std::shared_ptr<TreeNode> from_clause_,
                std::vector<std::shared_ptr<BinaryExpr>> conds_,
-               std::shared_ptr<OrderBy> order_,
-               std::vector<std::string> alias_ = std::vector<std::string>()) : cols(std::move(cols_)), tbName_alias_List(std::move(tbName_alias_List_)), conds(std::move(conds_)),
-                                                                               order(std::move(order_))
+               std::shared_ptr<OrderBy> order_) : 
+               cols(std::move(cols_)), 
+               from_clause(std::move(from_clause_)),
+               conds(std::move(conds_)),
+               order(std::move(order_))
     {
         has_sort = (bool)order;
-        for (auto &tb : tbName_alias_List) {
-            tabs.push_back(tb->tab_name);
-            if(!tb->alias.empty()) {
-                alias.push_back(tb->alias);
+        extractTablesFromClause();
+    }
+    void extractTablesFromClause() {
+        extractTablesRecursive(from_clause);
+    }
+    void extractTablesRecursive(std::shared_ptr<TreeNode> node) {
+        if (auto table_ref = std::dynamic_pointer_cast<TableRef>(node)) {
+            // 单表情况
+            tbName_alias_List.push_back(table_ref);
+            tabs.push_back(table_ref->tab_name);
+            if (!table_ref->alias.empty()) {
+                alias.push_back(table_ref->alias);
             } else {
-                alias.push_back(tb->tab_name); // 如果没有别名，则使用表名作为别名
+                alias.push_back(table_ref->tab_name); // 如果没有别名，则使用表名作为别名
             }
+        } else if (auto join_expr = std::dynamic_pointer_cast<JoinExpr>(node)) {
+            // JOIN 情况，递归处理左右子树
+            jointree.push_back(join_expr);
+            join_conds.insert(join_conds.end(), join_expr->on_conds.begin(), join_expr->on_conds.end());
+            extractTablesRecursive(join_expr->left);
+            extractTablesRecursive(join_expr->right);
         }
     }
 };
@@ -333,6 +361,11 @@ struct SemValue {
 
     std::shared_ptr<TreeNode> sv_node;
 
+    /**
+     * HQZ: 添加JOINEXPR的支持
+     */
+    std::shared_ptr<JoinExpr> sv_join_expr;  // 添加 JoinExpr 支持
+    
     SvCompOp sv_comp_op;
 
     std::shared_ptr<TypeLen> sv_type_len;
