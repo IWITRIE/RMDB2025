@@ -249,21 +249,36 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         // 如果有条件，添加 Filter 节点
         if (!x->fed_conds_.empty()) {
             // 对条件进行排序
-            std::vector<Condition> sorted_conds = x->fed_conds_;
-            std::sort(sorted_conds.begin(), sorted_conds.end(), 
-                [this](const Condition& a, const Condition& b) {
-                    return condition_to_string(a) < condition_to_string(b);
-                });
+            // std::vector<Condition> sorted_conds = x->fed_conds_;
+            // std::sort(sorted_conds.begin(), sorted_conds.end(), 
+            //     [this](const Condition& a, const Condition& b) {
+            //         return condition_to_string(a) < condition_to_string(b);
+            //     });
             
             result += indent + "\t" + "Filter(condition=[";
-            for (size_t i = 0; i < sorted_conds.size(); ++i) {
-                if (i > 0) result += " AND ";
+
+            std::vector<std::string> sorted_conds_str(x->fed_conds_.size());
+
+            for (size_t i = 0; i < x->fed_conds_.size(); ++i)
+            {
+                std::string tmp;
+                // if (i > 0) result += " AND ";
                 //获取别名
                 //scan节点里面的where条件肯定是自己表名，所以别名都是自己的名字
                 std::string left_alias = x->alias_;
                 std::string right_alias = x->alias_;
 
-                result += condition_to_string(x->fed_conds_[i], left_alias, right_alias);
+                tmp = condition_to_string(x->fed_conds_[i], left_alias, right_alias);
+                sorted_conds_str[i] = tmp;
+            }
+            std::sort(sorted_conds_str.begin(), sorted_conds_str.end(),
+                      [this](const std::string &a, const std::string &b)
+                      {
+                          return a < b;
+                      });
+            for(int i = 0; i < sorted_conds_str.size(); ++i) {
+                if (i > 0) result += " AND ";
+                result += sorted_conds_str[i];
             }
             result += "])\n";
         }
@@ -303,12 +318,12 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         // 收集所有表名并排序
         std::set<std::string> table_names = collect_table_names(plan);
         
-        // 对条件进行排序
-        std::vector<Condition> sorted_conds = x->conds_;
-        std::sort(sorted_conds.begin(), sorted_conds.end(), 
-            [this](const Condition& a, const Condition& b) {
-                return condition_to_string(a) < condition_to_string(b);
-            });
+        // // 对条件进行排序
+        
+        // std::sort(sorted_conds.begin(), sorted_conds.end(), 
+        //     [this](const Condition& a, const Condition& b) {
+        //         return condition_to_string(a) < condition_to_string(b);
+        //     });
         
         result += indent + "Join(tables=[";
         bool first_table = true;
@@ -318,8 +333,14 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
             first_table = false;
         }
         result += "],condition=[";
-        for (size_t i = 0; i < sorted_conds.size(); ++i) {
-            if (i > 0) result += " AND ";
+
+        std::vector<std::string> sorted_conds(x->conds_.size());
+
+        for (size_t i = 0; i < x->conds_.size(); ++i)
+        {
+            std::string tmp;
+            
+            // if (i > 0) result += " AND ";
             
             // 获取别名
             std::string left_alias;
@@ -343,8 +364,19 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
                 right_alias = "";
             }
 
-            result += condition_to_string(x->conds_[i], left_alias,right_alias);
+            tmp = condition_to_string(x->conds_[i], left_alias, right_alias);
+            sorted_conds[i] = tmp;
         }
+        std::sort(sorted_conds.begin(), sorted_conds.end(),
+                  [this](const std::string &a, const std::string &b)
+                  {
+                      return a < b;
+                  });
+        for(int i = 0; i < sorted_conds.size(); ++i) {
+            if (i > 0) result += " AND ";
+            result += sorted_conds[i];
+        }
+
         result += "])\n";
         
         // 递归处理左右子计划
@@ -354,8 +386,7 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         if (x->right_) {
             result += get_plan_string(x->right_, depth + 1);
         }
-        
-    }
+        }
     else if (auto x = std::dynamic_pointer_cast<DMLPlan>(plan)) {
         // DML 节点
 
