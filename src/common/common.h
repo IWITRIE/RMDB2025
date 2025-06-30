@@ -27,78 +27,105 @@ See the Mulan PSL v2 for more details. */
 #include "record/rm_defs.h"
 #include "parser/ast.h"
 
-struct TabCol {
+struct TabCol
+{
     // 表名
     std::string tab_name;
     // 列名
     std::string col_name;
-    //这里比的啥？？？HP疑问
-    friend bool operator<(const TabCol &x, const TabCol &y) {
+    // 这里比的啥？？？HP疑问
+    friend bool operator<(const TabCol &x, const TabCol &y)
+    {
         return std::make_pair(x.tab_name, x.col_name) < std::make_pair(y.tab_name, y.col_name);
     }
 };
 
-struct Value {
-    ColType type;  // type of value
-    union {
-        int int_val;      // int value
-        float float_val;  // float value
+struct Value
+{
+    ColType type; // type of value
+    union
+    {
+        int int_val;     // int value
+        float float_val; // float value
     };
-    std::string str_val;  // string value
-    int str_len;          // string的长度
+    std::string str_val; // string value
+    int str_len;         // string的长度
 
-    std::shared_ptr<RmRecord> raw;  // raw record buffer
+    std::shared_ptr<RmRecord> raw; // raw record buffer
 
-    void set_int(int int_val_) {
+    void set_int(int int_val_)
+    {
         type = TYPE_INT;
         int_val = int_val_;
     }
 
-    void set_float(float float_val_) {
+    void set_float(float float_val_)
+    {
         type = TYPE_FLOAT;
         float_val = float_val_;
     }
 
-    void set_str(std::string str_val_) {
+    void set_str(std::string str_val_)
+    {
         type = TYPE_STRING;
         str_val = std::move(str_val_);
         str_len = str_val.size();
     }
     // 初始化raw,就是初始化数据，不太懂意义是啥
-    void init_raw(int len) {
+    void init_raw(int len)
+    {
         assert(raw == nullptr);
         raw = std::make_shared<RmRecord>(len);
-        if (type == TYPE_INT) {
+        if (type == TYPE_INT)
+        {
             assert(len == sizeof(int));
             *(int *)(raw->data) = int_val;
-        } else if (type == TYPE_FLOAT) {
+        }
+        else if (type == TYPE_FLOAT)
+        {
             assert(len == sizeof(float));
             *(float *)(raw->data) = float_val;
-        } else if (type == TYPE_STRING) {
-            if (len < (int)str_val.size()) {
+        }
+        else if (type == TYPE_STRING)
+        {
+            if (len < (int)str_val.size())
+            {
                 throw StringOverflowError();
             }
             memset(raw->data, 0, len);
             memcpy(raw->data, str_val.c_str(), str_val.size());
         }
     }
-    
-    //强制转换
-    void tocast(ColType new_type) {
-        if (type == new_type) return;  // no need to cast
-        if (new_type == TYPE_INT) {
-            if (type == TYPE_FLOAT) {
+
+    // 强制转换
+    void tocast(ColType new_type)
+    {
+        if (type == new_type)
+            return; // no need to cast
+        if (new_type == TYPE_INT)
+        {
+            if (type == TYPE_FLOAT)
+            {
                 set_int(static_cast<int>(float_val));
-            } else if (type == TYPE_STRING) {
+            }
+            else if (type == TYPE_STRING)
+            {
                 set_int(std::stoi(str_val));
             }
-        } else if (new_type == TYPE_FLOAT) {
-            if (type == TYPE_INT) {
+        }
+        else if (new_type == TYPE_FLOAT)
+        {
+            if (type == TYPE_INT)
+            {
                 set_float(static_cast<float>(int_val));
-            } else if (type == TYPE_STRING) {
+            }
+            else if (type == TYPE_STRING)
+            {
                 set_float(std::stof(str_val));
             }
-        } else if (new_type == TYPE_STRING) {
+        }
+        else if (new_type == TYPE_STRING)
+        {
             // if (type == TYPE_INT) {
             //     set_str(std::to_string(int_val));
             // } else if (type == TYPE_FLOAT) {
@@ -106,69 +133,81 @@ struct Value {
             // }
             throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
         }
-        else {
+        else
+        {
             throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
         }
-        type = new_type;  // update type after casting
+        type = new_type; // update type after casting
         return;
     }
     // 重载各种运算符
-    bool operator==(const Value &other) const {
-        if (type != other.type) return false;
-        switch (type) {
-            case TYPE_INT:
-                return int_val == other.int_val;
-            case TYPE_FLOAT:
-                return float_val == other.float_val;
-            case TYPE_STRING:
-                // return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
-                return str_val == other.str_val;
-            default:
-                throw InternalError("Unknown value type");
+    bool operator==(const Value &other) const
+    {
+        if (type != other.type)
+            return false;
+        switch (type)
+        {
+        case TYPE_INT:
+            return int_val == other.int_val;
+        case TYPE_FLOAT:
+            return float_val == other.float_val;
+        case TYPE_STRING:
+            // return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
+            return str_val == other.str_val;
+        default:
+            throw InternalError("Unknown value type");
         }
     }
-    bool operator!=(const Value &other) const {
+    bool operator!=(const Value &other) const
+    {
         return !(*this == other);
     }
-    bool operator<(const Value &other) const {
-        if (type != other.type) {
+    bool operator<(const Value &other) const
+    {
+        if (type != other.type)
+        {
             throw IncompatibleTypeError(coltype2str(type), coltype2str(other.type));
         }
-        switch (type) {
-            case TYPE_INT:
-                return int_val < other.int_val;
-            case TYPE_FLOAT:
-                return float_val < other.float_val;
-            case TYPE_STRING:
-            //？？？这里有什么区别需要注意吗
-                // return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
-                return str_val < other.str_val;
-            default:
-                throw InternalError("Unknown value type");
+        switch (type)
+        {
+        case TYPE_INT:
+            return int_val < other.int_val;
+        case TYPE_FLOAT:
+            return float_val < other.float_val;
+        case TYPE_STRING:
+            // ？？？这里有什么区别需要注意吗
+            //  return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
+            return str_val < other.str_val;
+        default:
+            throw InternalError("Unknown value type");
         }
     }
-    bool operator>(const Value &other) const {
-        if (type != other.type) {
+    bool operator>(const Value &other) const
+    {
+        if (type != other.type)
+        {
             throw IncompatibleTypeError(coltype2str(type), coltype2str(other.type));
         }
-        switch (type) {
-            case TYPE_INT:
-                return int_val > other.int_val;
-            case TYPE_FLOAT:
-                return float_val > other.float_val;
-            case TYPE_STRING:
-                return str_val > other.str_val;
-            default:
-                throw InternalError("Unknown value type");
+        switch (type)
+        {
+        case TYPE_INT:
+            return int_val > other.int_val;
+        case TYPE_FLOAT:
+            return float_val > other.float_val;
+        case TYPE_STRING:
+            return str_val > other.str_val;
+        default:
+            throw InternalError("Unknown value type");
         }
     }
-    bool operator<=(const Value &other) const {
+    bool operator<=(const Value &other) const
+    {
         return !(*this > other);
     }
-    bool operator>=(const Value &other) const {
+    bool operator>=(const Value &other) const
+    {
         return !(*this < other);
     }
-    
 };
 
 /**
@@ -179,52 +218,64 @@ struct Value {
  * OP_LE: 小于等于 (Less than or Equal) 操作符，相当于 <=
  * OP_GE: 大于等于 (Greater than or Equal) 操作符，相当于 >=
  */
-enum CompOp { OP_EQ, OP_NE, OP_LT, OP_GT, OP_LE, OP_GE };
+enum CompOp
+{
+    OP_EQ,
+    OP_NE,
+    OP_LT,
+    OP_GT,
+    OP_LE,
+    OP_GE
+};
 struct ColMeta;
 
 /**
  * 这个是条件表达式
  */
-struct Condition {
-    TabCol lhs_col;   // left-hand side column，左边的元素只能为属性
-    CompOp op;        // comparison operator
-    bool is_rhs_val;  // true if right-hand side is a value (not a column)，右边可能是属性也可能是常量值
-    TabCol rhs_col;   // right-hand side column，如果右边是属性的话，这里存储属性信息
-    Value rhs_val;    // right-hand side value，如果右边是常量值的话，这里存储常量值信息
-    
-    //HP：这里放表的元信息的迭代器，用来保存并查询Meta信息，不直接存Meta是因为Meta可能会被修改，而且比较大
+struct Condition
+{
+    TabCol lhs_col;  // left-hand side column，左边的元素只能为属性
+    CompOp op;       // comparison operator
+    bool is_rhs_val; // true if right-hand side is a value (not a column)，右边可能是属性也可能是常量值
+    TabCol rhs_col;  // right-hand side column，如果右边是属性的话，这里存储属性信息
+    Value rhs_val;   // right-hand side value，如果右边是常量值的话，这里存储常量值信息
+
+    // HP：这里放表的元信息的迭代器，用来保存并查询Meta信息，不直接存Meta是因为Meta可能会被修改，而且比较大
     std::vector<ColMeta>::const_iterator lhs_colmeta_iter;
     // HP：这里放表的元信息的迭代器，用来保存并查询Meta信息，不直接存Meta是因为Meta可能会被修改，而且比较大
     std::vector<ColMeta>::const_iterator rhs_colmeta_iter;
-    
-    bool check(const Value &lhs_val, const Value &rhs_val) const {
-        if(lhs_val.type != rhs_val.type) {
+
+    bool check(const Value &lhs_val, const Value &rhs_val) const
+    {
+        if (lhs_val.type != rhs_val.type)
+        {
             // 如果类型不一致，直接返回false
             throw IncompatibleTypeError(coltype2str(lhs_val.type), coltype2str(rhs_val.type));
         }
-        switch (op) {
-            case OP_EQ:
-                return lhs_val == rhs_val;
-            case OP_NE:
-                return lhs_val != rhs_val;
-            case OP_LT:
-                return lhs_val < rhs_val;
-            case OP_GT:
-                return lhs_val > rhs_val;
-            case OP_LE:
-                return lhs_val <= rhs_val;
-            case OP_GE:
-                return lhs_val >= rhs_val;
-            default:
-                throw InternalError("Unknown comparison operator");
+        switch (op)
+        {
+        case OP_EQ:
+            return lhs_val == rhs_val;
+        case OP_NE:
+            return lhs_val != rhs_val;
+        case OP_LT:
+            return lhs_val < rhs_val;
+        case OP_GT:
+            return lhs_val > rhs_val;
+        case OP_LE:
+            return lhs_val <= rhs_val;
+        case OP_GE:
+            return lhs_val >= rhs_val;
+        default:
+            throw InternalError("Unknown comparison operator");
         }
-        return false;  //不应该到这
+        return false; // 不应该到这
     }
 };
 
 // update 的set 值
-struct SetClause {
+struct SetClause
+{
     TabCol lhs;
     Value rhs;
 };
-

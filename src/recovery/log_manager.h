@@ -103,6 +103,7 @@ public:
  * 
 */
 class CommitLogRecord: public LogRecord {
+public:
     CommitLogRecord() {
         log_type_ = LogType::commit;
         lsn_ = INVALID_LSN;
@@ -131,8 +132,9 @@ class CommitLogRecord: public LogRecord {
  * HQZ: abort操作的日志记录
 */
 class AbortLogRecord: public LogRecord {
+public:
     AbortLogRecord() {
-        log_type_ = LogType::commit;
+        log_type_ = LogType::ABORT;
         lsn_ = INVALID_LSN;
         log_tot_len_ = LOG_HEADER_SIZE;
         log_tid_ = INVALID_TXN_ID;
