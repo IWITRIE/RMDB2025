@@ -23,7 +23,9 @@ See the Mulan PSL v2 for more details. */
 class Query{
     public:
     std::shared_ptr<ast::TreeNode> parse;
-    // TODO jointree
+     // 添加 JOIN 相关字段
+    std::vector<std::shared_ptr<ast::JoinExpr>> jointree;
+    std::vector<Condition> join_conds;  // JOIN ON 条件
     // where条件
     std::vector<Condition> conds;
     // 投影列
@@ -68,5 +70,16 @@ private:
     void check_clause(const std::vector<std::string> &tab_names, const std::vector<std::string> &alias, std::vector<Condition> &conds);
     Value convert_sv_value(const std::shared_ptr<ast::Value> &sv_val);
     CompOp convert_sv_comp_op(ast::SvCompOp op);
+
+    /**
+     * HQZ:     添加：JOIN 相关的分析函数
+     */
+    void analyze_join_tree(const std::vector<std::shared_ptr<ast::JoinExpr>>& jointree, 
+                          const std::vector<std::string>& tables, 
+                          const std::vector<std::string>& alias);
+    
+    void validate_join_conditions(const std::vector<Condition>& join_conds, 
+                                 const std::vector<std::string>& tables, 
+                                 const std::vector<std::string>& alias);
 };
 

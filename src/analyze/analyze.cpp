@@ -23,6 +23,11 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         // 处理表名
         query->tables = std::move(x->tabs);
         query->alias = std::move(x->alias);
+        /**
+         * HQZ: 添加实现JOINTREE
+         */
+        query->jointree = std::move(x->jointree);
+
         /** TODO: 检查表是否存在 */
         for (auto &tab_name : query->tables)
         {
@@ -65,6 +70,18 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         // 这里检查type是不是一样的，并且自动推断没有表名的列的表名
         // 这里直接把别名映射回表名了
         check_clause(query->tables, query->alias, query->conds);
+        /**
+         * HQZ: 添加对JOINTREE的解析
+         */
+
+        get_clause(x->join_conds, query->join_conds);
+        check_clause(query->tables, query->alias, query->join_conds);
+
+        if (!query->jointree.empty()) {
+            analyze_join_tree(query->jointree, query->tables, query->alias);
+            validate_join_conditions(query->join_conds, query->tables, query->alias);
+        }
+
     }
     else if (auto x = std::dynamic_pointer_cast<ast::UpdateStmt>(parse))
     {
@@ -277,4 +294,51 @@ CompOp Analyze::convert_sv_comp_op(ast::SvCompOp op)
         {ast::SV_OP_GE, OP_GE},
     };
     return m.at(op);
+}
+
+/**
+ * HQZ: 在这里添加辅助函数的处理
+ */
+// 分析 JOIN 树结构
+void Analyze::analyze_join_tree(const std::vector<std::shared_ptr<ast::JoinExpr>>& jointree, 
+                               const std::vector<std::string>& tables, 
+                               const std::vector<std::string>& alias)
+{
+    for (const auto& join_expr : jointree) {
+        // 验证 JOIN 类型是否支持
+        switch (join_expr->type) {
+            case INNER_JOIN:
+            case LEFT_JOIN:
+            case RIGHT_JOIN:
+                // 支持的 JOIN 类型
+                break;
+            case FULL_JOIN:
+            case SEMI_JOIN:
+                // 如果不支持这些类型，可以抛出异常
+                throw InternalError("Unsupported JOIN type");
+                break;
+        }
+        
+        // 可以在这里添加更多的 JOIN 特定验证逻辑
+        // 例如：检查 JOIN 条件是否合理，表之间的关系等
+    }
+}
+
+// 验证 JOIN 条件
+void Analyze::validate_join_conditions(const std::vector<Condition>& join_conds, 
+                                      const std::vector<std::string>& tables, 
+                                      const std::vector<std::string>& alias)
+{
+    // JOIN 条件的验证已经在 check_clause 中完成
+    // 这里可以添加 JOIN 特定的验证逻辑
+    
+    for (const auto& cond : join_conds) {
+        // 检查 JOIN 条件是否连接了不同的表
+        if (!cond.is_rhs_val) {  // 如果右侧是列
+            if (cond.lhs_col.tab_name == cond.rhs_col.tab_name) {
+                // 警告：同一表的列之间的 JOIN 条件可能不合理
+                // 可以选择是否抛出警告或错误
+            }
+        }
+    }
 }

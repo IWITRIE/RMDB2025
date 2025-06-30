@@ -30,7 +30,10 @@ using namespace ast;
     //别名
     std::shared_ptr<ast::TableRef> sv_table_ref;
     std::vector<std::shared_ptr<ast::TableRef>>* sv_table_refs;
+    //JOIN expr
     
+    std::shared_ptr<ast::JoinExpr> sv_join_expr;
+
     std::shared_ptr<ast::Col> sv_col;
     std::vector<std::shared_ptr<ast::Col>>* sv_cols;
     std::shared_ptr<ast::SetClause> sv_set_clause;
@@ -50,7 +53,7 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON LEFT RIGHT INNER
 WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN
 // non-keywords
 %token LEQ NEQ GEQ T_EOF
@@ -60,6 +63,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_CO
 %token <sv_int> VALUE_INT
 %token <sv_float> VALUE_FLOAT
 %token <sv_bool> VALUE_BOOL
+
 
 // specify types for non-terminal symbol
 // 一些变量的类型，对应ast.h里面
@@ -87,6 +91,8 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_CO
 %type <sv_orderby_dir> opt_asc_desc
 %type <sv_setKnobType> set_knob_type
 
+%type<sv_join_expr> joinExpr
+%type<sv_node> fromClause tableSource
 %%
 start:
         stmt ';'
@@ -196,11 +202,86 @@ dml:
     {
         $$ = std::make_shared<UpdateStmt>($2, $4, $5);
     }
-    |   SELECT selector FROM tableList optWhereClause opt_order_clause
+    |   SELECT selector FROM fromClause optWhereClause opt_order_clause
     {
         $$ = std::make_shared<SelectStmt>($2, $4, $5, $6);
     }
     ;
+
+fromClause: 
+        tableSource 
+    {
+        $$ = $1;
+    }
+tableSource:
+      tbName_alias 
+      {
+          $$ = std::static_pointer_cast<TreeNode>($1);
+      }
+    | joinExpr 
+      {
+          $$ = std::static_pointer_cast<TreeNode>($1);
+      }
+    ;
+
+joinExpr:
+    tableSource JOIN tbName_alias 
+        {
+        // 没有 ON 条件的 JOIN，创建空的条件列表
+            std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
+            $$ = std::make_shared<JoinExpr>($1, std::static_pointer_cast<TreeNode>($3), empty_conds, INNER_JOIN);
+        }
+    |  tableSource JOIN tbName_alias ON condition 
+      {
+          std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $5 };
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($3), on_conds, INNER_JOIN
+          );
+      }
+    | tableSource LEFT JOIN tbName_alias ON condition 
+      {
+          std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $6 };
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), on_conds, LEFT_JOIN
+          );
+      }
+    | tableSource RIGHT JOIN tbName_alias ON condition 
+      {
+          std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $6 };
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), on_conds, RIGHT_JOIN
+          );
+      }
+    | tableSource INNER JOIN tbName_alias ON condition 
+      {
+          std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $6 };
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), on_conds, INNER_JOIN
+          );
+      }
+
+    // 支持多个 ON 条件（即 whereClause）
+    | tableSource JOIN tbName_alias ON whereClause 
+      {
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($3), $5, INNER_JOIN
+          );
+      }
+    | tableSource LEFT JOIN tbName_alias ON whereClause 
+      {
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), $6, LEFT_JOIN
+          );
+      }
+    | tableSource RIGHT JOIN tbName_alias ON whereClause 
+      {
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), $6, RIGHT_JOIN
+          );
+      }
+    ;
+
+
 
 fieldList:
         field
