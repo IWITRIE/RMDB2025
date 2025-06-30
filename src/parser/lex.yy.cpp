@@ -1,6 +1,6 @@
-#line 2 "lex.yy.cpp"
+#line 1 "lex.yy.cpp"
 
-#line 4 "lex.yy.cpp"
+#line 3 "lex.yy.cpp"
 
 #define  YY_INT_ALIGNED short int
 
@@ -71,6 +71,7 @@ typedef int16_t flex_int16_t;
 typedef uint16_t flex_uint16_t;
 typedef int32_t flex_int32_t;
 typedef uint32_t flex_uint32_t;
+typedef uint64_t flex_uint64_t;
 #else
 typedef signed char flex_int8_t;
 typedef short int flex_int16_t;
@@ -179,7 +180,7 @@ typedef struct yy_buffer_state *YY_BUFFER_STATE;
 typedef size_t yy_size_t;
 #endif
 
-extern int yyleng;
+extern yy_size_t yyleng;
 
 extern FILE *yyin, *yyout;
 
@@ -222,7 +223,7 @@ struct yy_buffer_state
 	/* Number of characters read into yy_ch_buf, not including EOB
 	 * characters.
 	 */
-	int yy_n_chars;
+	yy_size_t yy_n_chars;
 
 	/* Whether we "own" the buffer - i.e., we know we created it,
 	 * and can realloc() it to grow it, and should free() it to
@@ -291,8 +292,8 @@ static YY_BUFFER_STATE * yy_buffer_stack = NULL; /**< Stack as an array. */
 
 /* yy_hold_char holds the character lost when yytext is formed. */
 static char yy_hold_char;
-static int yy_n_chars;		/* number of characters read into yy_ch_buf */
-int yyleng;
+static yy_size_t yy_n_chars;		/* number of characters read into yy_ch_buf */
+yy_size_t yyleng;
 
 /* Points to current character in buffer. */
 static char *yy_c_buf_p = NULL;
@@ -319,7 +320,7 @@ static void yy_init_buffer ( YY_BUFFER_STATE b, FILE *file  );
 
 YY_BUFFER_STATE yy_scan_buffer ( char *base, yy_size_t size  );
 YY_BUFFER_STATE yy_scan_string ( const char *yy_str  );
-YY_BUFFER_STATE yy_scan_bytes ( const char *bytes, int len  );
+YY_BUFFER_STATE yy_scan_bytes ( const char *bytes, yy_size_t len  );
 
 void *yyalloc ( yy_size_t  );
 void *yyrealloc ( void *, yy_size_t  );
@@ -375,12 +376,12 @@ static void yynoreturn yy_fatal_error ( const char* msg  );
  */
 #define YY_DO_BEFORE_ACTION \
 	(yytext_ptr) = yy_bp; \
-	yyleng = (int) (yy_cp - yy_bp); \
+	yyleng = (yy_size_t) (yy_cp - yy_bp); \
 	(yy_hold_char) = *yy_cp; \
 	*yy_cp = '\0'; \
 	(yy_c_buf_p) = yy_cp;
-#define YY_NUM_RULES 52
-#define YY_END_OF_BUFFER 53
+#define YY_NUM_RULES 53
+#define YY_END_OF_BUFFER 54
 /* This struct is not used in this scanner,
    but its presence is necessary. */
 struct yy_trans_info
@@ -390,26 +391,26 @@ struct yy_trans_info
 	};
 static const flex_int16_t yy_accept[189] =
     {   0,
-        0,    0,    0,    0,   53,   51,    6,    7,    7,   51,
-       46,   51,   51,   51,   48,   46,   46,   47,   47,   47,
-       47,   47,   47,   47,   47,   47,   47,   47,   47,   47,
-       47,   47,   47,   47,    3,    4,    6,    7,    0,   50,
-       48,    5,    1,   49,   44,   45,   43,   47,   47,   47,
-       47,   47,   36,   47,   47,   47,   47,   47,   47,   47,
-       47,   47,   47,   47,   47,   47,   47,   47,   47,   47,
-       47,   47,   47,   47,   47,    2,    5,   49,   47,   31,
-       37,   47,   47,   47,   47,   47,   47,   47,   47,   47,
-       47,   47,   47,   47,   47,   47,   47,   27,   47,   47,
+        0,    0,    0,    0,   54,   52,    6,    7,    7,   52,
+       47,   52,   52,   52,   49,   47,   47,   48,   48,   48,
+       48,   48,   48,   48,   48,   48,   48,   48,   48,   48,
+       48,   48,   48,   48,    3,    4,    6,    7,    0,   51,
+       49,    5,    1,   50,   45,   46,   44,   48,   48,   48,
+       38,   48,   36,   48,   48,   48,   48,   48,   48,   48,
+       48,   48,   48,   48,   48,   48,   48,   48,   48,   48,
+       48,   48,   48,   48,   48,    2,    5,   50,   48,   31,
+       37,   48,   48,   48,   48,   48,   48,   48,   48,   48,
+       48,   48,   48,   48,   48,   48,   48,   27,   48,   48,
 
-       47,   47,   25,   47,   47,   47,   47,   47,   47,   47,
-       47,   28,   47,   47,   47,   17,   16,   47,   33,   47,
-       47,   47,   22,   34,   47,   47,   19,   32,   47,   47,
-       47,    8,   47,   40,   47,   47,   47,   11,    9,   47,
-       47,   47,   47,   47,   41,   29,   30,   47,   35,   47,
-       47,   15,   47,   47,   23,   10,   14,   21,   47,   47,
-       18,   47,   26,   13,   24,   20,   47,   42,   47,   47,
-       47,   12,   47,   47,   47,   47,   47,   47,   47,   47,
-       47,   47,   47,   47,   38,   47,   39,    0
+       48,   48,   25,   48,   48,   48,   48,   48,   48,   48,
+       48,   28,   48,   48,   48,   17,   16,   48,   33,   48,
+       48,   48,   22,   34,   48,   48,   19,   32,   48,   48,
+       48,    8,   48,   41,   48,   48,   48,   11,    9,   48,
+       48,   48,   48,   48,   42,   29,   30,   48,   35,   48,
+       48,   15,   48,   48,   23,   10,   14,   21,   48,   48,
+       18,   48,   26,   13,   24,   20,   48,   43,   48,   48,
+       48,   12,   48,   48,   48,   48,   48,   48,   48,   48,
+       48,   48,   48,   48,   39,   48,   40,    0
     } ;
 
 static const YY_CHAR yy_ec[256] =
@@ -694,7 +695,7 @@ FILE *yyget_out ( void );
 
 void yyset_out  ( FILE * _out_str  );
 
-			int yyget_leng ( void );
+			yy_size_t yyget_leng ( void );
 
 char *yyget_text ( void );
 
@@ -769,7 +770,7 @@ static int input ( void );
 	if ( YY_CURRENT_BUFFER_LVALUE->yy_is_interactive ) \
 		{ \
 		int c = '*'; \
-		int n; \
+		yy_size_t n; \
 		for ( n = 0; n < max_size && \
 			     (c = getc( yyin )) != EOF && c != '\n'; ++n ) \
 			buf[n] = (char) c; \
@@ -1142,85 +1143,90 @@ YY_RULE_SETUP
 case 38:
 YY_RULE_SETUP
 #line 89 "lex.l"
-{ return ENABLE_NESTLOOP; }
+{return AS; }
 	YY_BREAK
 case 39:
 YY_RULE_SETUP
 #line 90 "lex.l"
-{ return ENABLE_SORTMERGE; }
+{ return ENABLE_NESTLOOP; }
 	YY_BREAK
 case 40:
 YY_RULE_SETUP
 #line 91 "lex.l"
+{ return ENABLE_SORTMERGE; }
+	YY_BREAK
+case 41:
+YY_RULE_SETUP
+#line 92 "lex.l"
 { 
     yylval->sv_bool = true;
     return VALUE_BOOL; 
 }
 	YY_BREAK
-case 41:
+case 42:
 YY_RULE_SETUP
-#line 95 "lex.l"
+#line 96 "lex.l"
 {
     yylval->sv_bool = false;
     return VALUE_BOOL;
 }
 	YY_BREAK
-case 42:
+case 43:
 YY_RULE_SETUP
-#line 99 "lex.l"
+#line 100 "lex.l"
 { return EXPLAIN; }
 	YY_BREAK
 /* operators */
-case 43:
-YY_RULE_SETUP
-#line 101 "lex.l"
-{ return GEQ; }
-	YY_BREAK
 case 44:
 YY_RULE_SETUP
 #line 102 "lex.l"
-{ return LEQ; }
+{ return GEQ; }
 	YY_BREAK
 case 45:
 YY_RULE_SETUP
 #line 103 "lex.l"
-{ return NEQ; }
+{ return LEQ; }
 	YY_BREAK
 case 46:
 YY_RULE_SETUP
 #line 104 "lex.l"
+{ return NEQ; }
+	YY_BREAK
+case 47:
+YY_RULE_SETUP
+#line 105 "lex.l"
 { return yytext[0]; }
 	YY_BREAK
 /* id */
-case 47:
+case 48:
 YY_RULE_SETUP
-#line 106 "lex.l"
+#line 107 "lex.l"
 {
     yylval->sv_str = yytext;
     return IDENTIFIER;
 }
 	YY_BREAK
 /* literals */
-case 48:
+case 49:
 YY_RULE_SETUP
-#line 111 "lex.l"
+#line 112 "lex.l"
 {
     yylval->sv_int = atoi(yytext);
     return VALUE_INT;
 }
 	YY_BREAK
-case 49:
+case 50:
 YY_RULE_SETUP
-#line 115 "lex.l"
+#line 116 "lex.l"
 {
     yylval->sv_float = atof(yytext);
     return VALUE_FLOAT;
 }
 	YY_BREAK
-case 50:
-/* rule 50 can match eol */
+case 51:
+/* rule 51 can match eol */
 YY_RULE_SETUP
-#line 119 "lex.l"
+#line 120 "lex.l"
 {
     yylval->sv_str = std::string(yytext + 1, strlen(yytext) - 2);
     return VALUE_STRING;
@@ -1229,21 +1235,21 @@ YY_RULE_SETUP
 /* EOF */
 case YY_STATE_EOF(INITIAL):
 case YY_STATE_EOF(STATE_COMMENT):
-#line 124 "lex.l"
+#line 125 "lex.l"
 { return T_EOF; }
 	YY_BREAK
 /* unexpected char */
-case 51:
-YY_RULE_SETUP
-#line 126 "lex.l"
-{ std::cerr << "Lexer Error: unexpected character " << yytext[0] << std::endl; }
-	YY_BREAK
 case 52:
 YY_RULE_SETUP
 #line 127 "lex.l"
+{ std::cerr << "Lexer Error: unexpected character " << yytext[0] << std::endl; }
+	YY_BREAK
+case 53:
+YY_RULE_SETUP
+#line 128 "lex.l"
 ECHO;
 	YY_BREAK
-#line 1247 "lex.yy.cpp"
+#line 1252 "lex.yy.cpp"
 
 	case YY_END_OF_BUFFER:
 		{
@@ -1428,7 +1434,7 @@ static int yy_get_next_buffer (void)
 
 	else
 		{
-			int num_to_read =
+			yy_size_t num_to_read =
 			YY_CURRENT_BUFFER_LVALUE->yy_buf_size - number_to_move - 1;
 
 		while ( num_to_read <= 0 )
@@ -1442,7 +1448,7 @@ static int yy_get_next_buffer (void)
 
 			if ( b->yy_is_our_buffer )
 				{
-				int new_size = b->yy_buf_size * 2;
+				yy_size_t new_size = b->yy_buf_size * 2;
 
 				if ( new_size <= 0 )
 					b->yy_buf_size += b->yy_buf_size / 8;
@@ -1500,7 +1506,7 @@ static int yy_get_next_buffer (void)
 
 	if (((yy_n_chars) + number_to_move) > YY_CURRENT_BUFFER_LVALUE->yy_buf_size) {
 		/* Extend the array by 50%, plus the number we really need. */
-		int new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
+		yy_size_t new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
 		YY_CURRENT_BUFFER_LVALUE->yy_ch_buf = (char *) yyrealloc(
 			(void *) YY_CURRENT_BUFFER_LVALUE->yy_ch_buf, (yy_size_t) new_size  );
 		if ( ! YY_CURRENT_BUFFER_LVALUE->yy_ch_buf )
@@ -1603,7 +1609,7 @@ static int yy_get_next_buffer (void)
 
 		else
 			{ /* need more input */
-			int offset = (int) ((yy_c_buf_p) - (yytext_ptr));
+			yy_size_t offset = (yy_c_buf_p) - (yytext_ptr);
 			++(yy_c_buf_p);
 
 			switch ( yy_get_next_buffer(  ) )
@@ -1972,12 +1978,12 @@ YY_BUFFER_STATE yy_scan_string (const char * yystr )
  * 
  * @return the newly allocated buffer state object.
  */
-YY_BUFFER_STATE yy_scan_bytes  (const char * yybytes, int  _yybytes_len )
+YY_BUFFER_STATE yy_scan_bytes  (const char * yybytes, yy_size_t  _yybytes_len )
 {
 	YY_BUFFER_STATE b;
 	char *buf;
 	yy_size_t n;
-	int i;
+	yy_size_t i;
     
 	/* Get memory for full buffer, including space for trailing EOB's. */
 	n = (yy_size_t) (_yybytes_len + 2);
@@ -2019,7 +2025,7 @@ static void yynoreturn yy_fatal_error (const char* msg )
 	do \
 		{ \
 		/* Undo effects of setting up yytext. */ \
-        int yyless_macro_arg = (n); \
+        yy_size_t yyless_macro_arg = (n); \
         YY_LESS_LINENO(yyless_macro_arg);\
 		yytext[yyleng] = (yy_hold_char); \
 		(yy_c_buf_p) = yytext + yyless_macro_arg; \
@@ -2059,7 +2065,7 @@ FILE *yyget_out  (void)
 /** Get the length of the current token.
  * 
  */
-int yyget_leng  (void)
+yy_size_t yyget_leng  (void)
 {
         return yyleng;
 }
@@ -2209,6 +2215,6 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 127 "lex.l"
+#line 128 "lex.l"
 
 
