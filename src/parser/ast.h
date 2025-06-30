@@ -18,6 +18,15 @@ enum JoinType {
 };
 namespace ast {
 
+// HP:表引用结构体，包含表名和别名
+struct TableRef
+{
+    std::string tab_name;
+    std::string alias; // 别名，为空表示没有使用别名
+
+    TableRef(std::string tab_name_, std::string alias_ = "") : tab_name(std::move(tab_name_)), alias(std::move(alias_)) {}
+};
+
 enum SvType {
     SV_TYPE_INT, SV_TYPE_FLOAT, SV_TYPE_STRING, SV_TYPE_BOOL
 };
@@ -223,7 +232,12 @@ struct JoinExpr : public TreeNode {
 
 struct SelectStmt : public TreeNode {
     std::vector<std::shared_ptr<Col>> cols;
+    std::vector<std::shared_ptr<TableRef>> tbName_alias_List; // HP: 添加一个字段来存储所有的表名和别名
     std::vector<std::string> tabs;
+    /**
+     * HP：添加表的别名
+     */
+    std::vector<std::string> alias; 
     std::vector<std::shared_ptr<BinaryExpr>> conds;
     std::vector<std::shared_ptr<JoinExpr>> jointree;
 
@@ -231,15 +245,23 @@ struct SelectStmt : public TreeNode {
     bool has_sort;
     std::shared_ptr<OrderBy> order;
 
-
     SelectStmt(std::vector<std::shared_ptr<Col>> cols_,
-               std::vector<std::string> tabs_,
+               std::vector<std::shared_ptr<TableRef>> tbName_alias_List_,
                std::vector<std::shared_ptr<BinaryExpr>> conds_,
-               std::shared_ptr<OrderBy> order_) :
-            cols(std::move(cols_)), tabs(std::move(tabs_)), conds(std::move(conds_)), 
-            order(std::move(order_)) {
-                has_sort = (bool)order;
+               std::shared_ptr<OrderBy> order_,
+               std::vector<std::string> alias_ = std::vector<std::string>()) : cols(std::move(cols_)), tbName_alias_List(std::move(tbName_alias_List_)), conds(std::move(conds_)),
+                                                                               order(std::move(order_))
+    {
+        has_sort = (bool)order;
+        for (auto &tb : tbName_alias_List) {
+            tabs.push_back(tb->tab_name);
+            if(!tb->alias.empty()) {
+                alias.push_back(tb->alias);
+            } else {
+                alias.push_back(tb->tab_name); // 如果没有别名，则使用表名作为别名
             }
+        }
+    }
 };
 
 /**
@@ -259,6 +281,8 @@ struct SetStmt : public TreeNode {
         set_knob_type_(type), bool_val_(bool_value) { }
 };
 
+
+
 // Semantic value
 
 struct SemValue {
@@ -268,6 +292,10 @@ struct SemValue {
     bool sv_bool;
     OrderByDir sv_orderby_dir;
     std::vector<std::string> sv_strs;
+    /**
+     * HP: 添加一个结构体来存储别名
+     */
+    std::vector<TableRef> sv_table_refs;
 
     std::shared_ptr<TreeNode> sv_node;
 

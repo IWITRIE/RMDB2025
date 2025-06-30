@@ -27,6 +27,10 @@ using namespace ast;
     std::shared_ptr<ast::Value> sv_val;
     std::vector<std::shared_ptr<ast::Value>>* sv_vals;
     std::vector<std::string>* sv_strs;
+    //别名
+    std::shared_ptr<ast::TableRef> sv_table_ref;
+    std::vector<std::shared_ptr<ast::TableRef>>* sv_table_refs;
+    
     std::shared_ptr<ast::Col> sv_col;
     std::vector<std::shared_ptr<ast::Col>>* sv_cols;
     std::shared_ptr<ast::SetClause> sv_set_clause;
@@ -46,7 +50,7 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS
 WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN
 // non-keywords
 %token LEQ NEQ GEQ T_EOF
@@ -58,6 +62,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_CO
 %token <sv_bool> VALUE_BOOL
 
 // specify types for non-terminal symbol
+// 一些变量的类型，对应ast.h里面
 %type <sv_node> stmt dbStmt ddl dml txnStmt setStmt
 %type <sv_field> field
 %type <sv_fields> fieldList
@@ -67,7 +72,11 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_CO
 %type <sv_val> value
 %type <sv_vals> valueList
 %type <sv_str> tbName colName
-%type <sv_strs> tableList colNameList
+%type <sv_strs>  colNameList
+//别名
+%type <sv_table_ref> tbName_alias
+%type <sv_table_refs> tableList
+
 %type <sv_col> col
 %type <sv_cols> colList selector
 %type <sv_set_clause> setClause
@@ -380,15 +389,15 @@ selector:
     ;
 
 tableList:
-        tbName
+        tbName_alias
     {
-        $$ = std::vector<std::string>{$1};
+        $$ = std::vector<std::shared_ptr<ast::TableRef>>{$1};
     }
-    |   tableList ',' tbName
+    |   tableList ',' tbName_alias
     {
         $$.push_back($3);
     }
-    |   tableList JOIN tbName
+    |   tableList JOIN tbName_alias
     {
         $$.push_back($3);
     }
@@ -420,7 +429,24 @@ set_knob_type:
     |   ENABLE_SORTMERGE { $$ = EnableSortMerge; }
     ;
 
+//表+别名
+tbName_alias:
+    tbName
+    {
+        $$ = std::make_shared<TableRef>($1, "");
+    }
+    |   tbName AS IDENTIFIER
+    {
+        $$ = std::make_shared<TableRef>($1, $3);
+        delete $3;  // 避免内存泄漏？？？为什么需要
+    }
+    | tbName IDENTIFIER  // 添加不带AS关键字的形式
+    {
+        $$ = std::make_shared<TableRef>($1, *$2);
+        delete $2;  // 避免内存泄漏
+    }
+    ;
+    
 tbName: IDENTIFIER;
-
 colName: IDENTIFIER;
 %%
