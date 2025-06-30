@@ -307,7 +307,7 @@ struct SelectStmt : public TreeNode {
     }
     void extractTablesRecursive(std::shared_ptr<TreeNode> node) {
         if (auto table_ref = std::dynamic_pointer_cast<TableRef>(node)) {
-            // 单表情况
+            // 单表情况，叶节点
             tbName_alias_List.push_back(table_ref);
             tabs.push_back(table_ref->tab_name);
             if (!table_ref->alias.empty()) {

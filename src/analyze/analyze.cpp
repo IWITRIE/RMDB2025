@@ -128,11 +128,11 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
 }
 
 // 检查target是否在all_cols中存在
-TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol target, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias)
+TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &target, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias)
 {
     // 先映射回表名
     if (!target.tab_name.empty())
-    { // 如果有名字，可能是表名
+    { // 如果有名字，可能是别名
         for (int i = 0; i < alias.size(); i++)
         {
             if (alias[i] == target.tab_name)

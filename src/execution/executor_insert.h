@@ -41,8 +41,24 @@ public:
     };
 
     std::unique_ptr<RmRecord> Next() override
-    {
+    {   
         RmRecord rec(fh_->get_file_hdr().record_size);
+
+        // Make record buffer先构建数据
+        for (size_t i = 0; i < values_.size(); i++)
+        {
+            auto &col = tab_.cols[i];
+            auto &val = values_[i];
+            if (col.type != val.type)
+            {
+                throw IncompatibleTypeError(coltype2str(col.type), coltype2str(val.type));
+            }
+            val.init_raw(col.len);
+            memcpy(rec.data + col.offset, val.raw->data, col.len);
+        }
+        //先写日志
+      
+
         // Done: 这边已经随着插入更新了insert的索引
         for (size_t i = 0; i < tab_.indexes.size(); ++i)
         {
@@ -67,18 +83,7 @@ public:
                 ih->insert_entry(key, rid_, context_->txn_);
             }
         }
-        // Make record buffer
-        for (size_t i = 0; i < values_.size(); i++)
-        {
-            auto &col = tab_.cols[i];
-            auto &val = values_[i];
-            if (col.type != val.type)
-            {
-                throw IncompatibleTypeError(coltype2str(col.type), coltype2str(val.type));
-            }
-            val.init_raw(col.len);
-            memcpy(rec.data + col.offset, val.raw->data, col.len);
-        }
+        
         // Insert into record file
         rid_ = fh_->insert_record(rec.data, context_);
         return nullptr;

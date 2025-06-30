@@ -523,11 +523,23 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
         right_plan = convert_join_expr_to_plan(right_join, table_map, query);
     }
     
+    std::vector<std::string> tbNames = query->tables;
+    std::vector<std::string> tbAlias = query->alias;
+    
     // 转换 JOIN 条件 - 从 AST 的 BinaryExpr 转换为 Condition
     std::vector<Condition> join_conditions;
     for (const auto& ast_cond : join_expr->on_conds) {
         Condition cond;
         cond.lhs_col = {.tab_name = ast_cond->lhs->tab_name, .col_name = ast_cond->lhs->col_name};
+        // //转换成表名
+        for(int i = 0; i < tbNames.size(); i++) {
+            if (tbAlias[i] == cond.lhs_col.tab_name)
+            {
+                cond.lhs_col.tab_name = tbNames[i];
+                break;
+            }
+        }
+        
         cond.op = convert_sv_comp_op(ast_cond->op);
         
         if (auto rhs_val = std::dynamic_pointer_cast<ast::Value>(ast_cond->rhs)) {
@@ -536,6 +548,14 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
         } else if (auto rhs_col = std::dynamic_pointer_cast<ast::Col>(ast_cond->rhs)) {
             cond.is_rhs_val = false;
             cond.rhs_col = {.tab_name = rhs_col->tab_name, .col_name = rhs_col->col_name};
+            
+            for(int i = 0; i < tbNames.size(); i++) {
+                if (tbAlias[i] == cond.rhs_col.tab_name)
+                {
+                    cond.rhs_col.tab_name = tbNames[i];
+                    break;
+                }
+            }
         }
         join_conditions.push_back(cond);
     }

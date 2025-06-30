@@ -244,7 +244,8 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         //std::string scan_type = (x->tag == T_SeqScan) ? "SeqScan" : "IndexScan";
         auto scan_type="Scan";
         //HP:这里统一全部用别名了
-        result += indent + scan_type + "(table=" + x->alias_ + ")\n";
+        //HP2:现在改成用表名
+        result += indent + scan_type + "(table=" + x->tab_name_ + ")\n";
         
         // 如果有条件，添加 Filter 节点
         if (!x->fed_conds_.empty()) {
@@ -315,8 +316,11 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         
     } else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
         // Join 节点
-        // 收集所有表名并排序
+        // 收集所有表名
         std::set<std::string> table_names = collect_table_names(plan);
+        
+        // 对表名排序(生序),这里是setTAT
+        // std::sort(table_names.begin(), table_names.end());
         
         // // 对条件进行排序
         
@@ -332,19 +336,17 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
             result += table_name;
             first_table = false;
         }
+        //输出condition
         result += "],condition=[";
-
+        // Condition的输出格式和原始的SQL语句保持一致！！！这里其实不用排序了
         std::vector<std::string> sorted_conds(x->conds_.size());
-
+        //先对
         for (size_t i = 0; i < x->conds_.size(); ++i)
         {
             std::string tmp;
-            
-            // if (i > 0) result += " AND ";
-            
             // 获取别名
             std::string left_alias;
-            std::string right_alias;
+            std::string right_alias="";
             
             for(int j=0 ; j < x->tbName_.size();j++){
                 if (x->conds_[i].lhs_col.tab_name == x->tbName_[j]){
@@ -361,7 +363,6 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
                         break;
                     }
                 }
-                right_alias = "";
             }
 
             tmp = condition_to_string(x->conds_[i], left_alias, right_alias);
