@@ -15,7 +15,7 @@ See the Mulan PSL v2 for more details. */
 #include <memory>
 #include <string>
 #include <vector>
-
+#include <set>
 #include "execution_defs.h"
 #include "record/rm.h"
 #include "system/sm.h"
@@ -53,4 +53,5 @@ class QlManager {
     std::string get_plan_string(std::shared_ptr<Plan> plan, int depth);
     std::string get_tag_name(PlanTag tag);
     std::string condition_to_string(const Condition& cond);  
+    std::set<std::string> collect_table_names(std::shared_ptr<Plan> plan);  
 };

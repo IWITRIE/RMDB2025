@@ -247,10 +247,17 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         
         // 如果有条件，添加 Filter 节点
         if (!x->fed_conds_.empty()) {
+            // 对条件进行排序
+            std::vector<Condition> sorted_conds = x->fed_conds_;
+            std::sort(sorted_conds.begin(), sorted_conds.end(), 
+                [this](const Condition& a, const Condition& b) {
+                    return condition_to_string(a) < condition_to_string(b);
+                });
+            
             result += indent + "\t" + "Filter(condition=[";
-            for (size_t i = 0; i < x->fed_conds_.size(); ++i) {
+            for (size_t i = 0; i < sorted_conds.size(); ++i) {
                 if (i > 0) result += " AND ";
-                result += condition_to_string(x->fed_conds_[i]);
+                result += condition_to_string(sorted_conds[i]);
             }
             result += "])\n";
         }
@@ -278,10 +285,27 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         
     } else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
         // Join 节点
-        result += indent + "Join(condition=[";
-        for (size_t i = 0; i < x->conds_.size(); ++i) {
+        // 收集所有表名并排序
+        std::set<std::string> table_names = collect_table_names(plan);
+        
+        // 对条件进行排序
+        std::vector<Condition> sorted_conds = x->conds_;
+        std::sort(sorted_conds.begin(), sorted_conds.end(), 
+            [this](const Condition& a, const Condition& b) {
+                return condition_to_string(a) < condition_to_string(b);
+            });
+        
+        result += indent + "Join(tables=[";
+        bool first_table = true;
+        for (const auto& table_name : table_names) {
+            if (!first_table) result += ",";
+            result += table_name;
+            first_table = false;
+        }
+        result += "],condition=[";
+        for (size_t i = 0; i < sorted_conds.size(); ++i) {
             if (i > 0) result += " AND ";
-            result += condition_to_string(x->conds_[i]);
+            result += condition_to_string(sorted_conds[i]);
         }
         result += "])\n";
         
@@ -293,7 +317,7 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
             result += get_plan_string(x->right_, depth + 1);
         }
         
-    } 
+    }
     else if (auto x = std::dynamic_pointer_cast<DMLPlan>(plan)) {
         // DML 节点
 
@@ -363,4 +387,33 @@ std::string QlManager::get_tag_name(PlanTag tag) {
         case T_Delete: return "Delete";
         default: return "Unknown";
     }
+}
+
+std::set<std::string> QlManager::collect_table_names(std::shared_ptr<Plan> plan) {
+    std::set<std::string> table_names;
+    
+    if (auto x = std::dynamic_pointer_cast<ScanPlan>(plan)) {
+        table_names.insert(x->tab_name_);
+    } else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
+        if (x->subplan_) {
+            auto sub_tables = collect_table_names(x->subplan_);
+            table_names.insert(sub_tables.begin(), sub_tables.end());
+        }
+    } else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
+        if (x->left_) {
+            auto left_tables = collect_table_names(x->left_);
+            table_names.insert(left_tables.begin(), left_tables.end());
+        }
+        if (x->right_) {
+            auto right_tables = collect_table_names(x->right_);
+            table_names.insert(right_tables.begin(), right_tables.end());
+        }
+    } else if (auto x = std::dynamic_pointer_cast<DMLPlan>(plan)) {
+        if (x->subplan_) {
+            auto sub_tables = collect_table_names(x->subplan_);
+            table_names.insert(sub_tables.begin(), sub_tables.end());
+        }
+    }
+    
+    return table_names;
 }
