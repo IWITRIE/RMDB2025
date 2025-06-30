@@ -35,8 +35,8 @@
    especially those whose name start with YY_ or yy_.  They are
    private implementation details that can be changed or removed.  */
 
-#ifndef YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
-# define YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+#ifndef YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+# define YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
 /* Debug traces.  */
 #ifndef YYDEBUG
 # define YYDEBUG 0
@@ -69,35 +69,36 @@ extern int yydebug;
     ORDER = 270,                   /* ORDER  */
     BY = 271,                      /* BY  */
     AS = 272,                      /* AS  */
-    WHERE = 273,                   /* WHERE  */
-    UPDATE = 274,                  /* UPDATE  */
-    SET = 275,                     /* SET  */
-    SELECT = 276,                  /* SELECT  */
-    INT = 277,                     /* INT  */
-    CHAR = 278,                    /* CHAR  */
-    FLOAT = 279,                   /* FLOAT  */
-    INDEX = 280,                   /* INDEX  */
-    AND = 281,                     /* AND  */
-    JOIN = 282,                    /* JOIN  */
-    EXIT = 283,                    /* EXIT  */
-    HELP = 284,                    /* HELP  */
-    TXN_BEGIN = 285,               /* TXN_BEGIN  */
-    TXN_COMMIT = 286,              /* TXN_COMMIT  */
-    TXN_ABORT = 287,               /* TXN_ABORT  */
-    TXN_ROLLBACK = 288,            /* TXN_ROLLBACK  */
-    ORDER_BY = 289,                /* ORDER_BY  */
-    ENABLE_NESTLOOP = 290,         /* ENABLE_NESTLOOP  */
-    ENABLE_SORTMERGE = 291,        /* ENABLE_SORTMERGE  */
-    EXPLAIN = 292,                 /* EXPLAIN  */
-    LEQ = 293,                     /* LEQ  */
-    NEQ = 294,                     /* NEQ  */
-    GEQ = 295,                     /* GEQ  */
-    T_EOF = 296,                   /* T_EOF  */
-    IDENTIFIER = 297,              /* IDENTIFIER  */
-    VALUE_STRING = 298,            /* VALUE_STRING  */
-    VALUE_INT = 299,               /* VALUE_INT  */
-    VALUE_FLOAT = 300,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 301               /* VALUE_BOOL  */
+    ON = 273,                      /* ON  */
+    WHERE = 274,                   /* WHERE  */
+    UPDATE = 275,                  /* UPDATE  */
+    SET = 276,                     /* SET  */
+    SELECT = 277,                  /* SELECT  */
+    INT = 278,                     /* INT  */
+    CHAR = 279,                    /* CHAR  */
+    FLOAT = 280,                   /* FLOAT  */
+    INDEX = 281,                   /* INDEX  */
+    AND = 282,                     /* AND  */
+    JOIN = 283,                    /* JOIN  */
+    EXIT = 284,                    /* EXIT  */
+    HELP = 285,                    /* HELP  */
+    TXN_BEGIN = 286,               /* TXN_BEGIN  */
+    TXN_COMMIT = 287,              /* TXN_COMMIT  */
+    TXN_ABORT = 288,               /* TXN_ABORT  */
+    TXN_ROLLBACK = 289,            /* TXN_ROLLBACK  */
+    ORDER_BY = 290,                /* ORDER_BY  */
+    ENABLE_NESTLOOP = 291,         /* ENABLE_NESTLOOP  */
+    ENABLE_SORTMERGE = 292,        /* ENABLE_SORTMERGE  */
+    EXPLAIN = 293,                 /* EXPLAIN  */
+    LEQ = 294,                     /* LEQ  */
+    NEQ = 295,                     /* NEQ  */
+    GEQ = 296,                     /* GEQ  */
+    T_EOF = 297,                   /* T_EOF  */
+    IDENTIFIER = 298,              /* IDENTIFIER  */
+    VALUE_STRING = 299,            /* VALUE_STRING  */
+    VALUE_INT = 300,               /* VALUE_INT  */
+    VALUE_FLOAT = 301,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 302               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -106,7 +107,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 16 "/Users/linshangjin/db/src/parser/yacc.y"
+#line 16 "/Users/wangyumeng/db/src/parser/yacc.y"
 
     std::string* sv_str;
     int sv_int;
@@ -135,7 +136,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 139 "/Users/linshangjin/db/src/parser/yacc.tab.h"
+#line 140 "/Users/wangyumeng/db/src/parser/yacc.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -163,4 +164,4 @@ struct YYLTYPE
 int yyparse (void);
 
 
-#endif /* !YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */
+#endif /* !YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */

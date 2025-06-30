@@ -744,6 +744,7 @@ static const yytype_int16 yytable[] =
 };
 
 static const yytype_int16 yycheck[] =
+static const yytype_int16 yycheck[] =
 {
        9,     4,    22,    57,     7,    33,    34,     4,    46,    63,
        6,    65,    66,    67,     6,    17,    46,   145,    26,    27,

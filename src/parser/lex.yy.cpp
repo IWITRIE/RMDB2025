@@ -1158,6 +1158,7 @@ case 39:
 YY_RULE_SETUP
 #line 90 "lex.l"
 { return ON; }
+{ return ON; }
 	YY_BREAK
 case 40:
 YY_RULE_SETUP
