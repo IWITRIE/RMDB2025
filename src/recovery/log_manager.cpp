@@ -10,19 +10,35 @@ See the Mulan PSL v2 for more details. */
 
 #include <cstring>
 #include "log_manager.h"
-
+/**
+ * HQZ: 在此实现将log加入到buffer中以及将buffer刷到磁盘上，在实际调用这两个函数即可
+ */
 /**
  * @description: 添加日志记录到日志缓冲区中，并返回日志记录号
  * @param {LogRecord*} log_record 要写入缓冲区的日志记录
  * @return {lsn_t} 返回该日志的日志记录号
  */
+
 lsn_t LogManager::add_log_to_buffer(LogRecord* log_record) {
-  return 0;
+  std::unique_lock<std::mutex> lock(latch_);
+  log_record->lsn_ = global_lsn_.load();
+  global_lsn_.fetch_add(1);
+  if(log_buffer_.is_full(log_record->log_tot_len_))  {
+      disk_manager_->write_log(log_buffer_.buffer_, log_buffer_.offset_);
+      log_buffer_.offset_ = 0;
+      persist_lsn_ = global_lsn_ - 1;
+  }
+  log_record->serialize(log_buffer_.buffer_ + log_buffer_.offset_);
+  log_buffer_.offset_ += log_record->log_tot_len_;
+  return log_record->lsn_;
 }
 
 /**
  * @description: 把日志缓冲区的内容刷到磁盘中，由于目前只设置了一个缓冲区，因此需要阻塞其他日志操作
  */
 void LogManager::flush_log_to_disk() {
-
+  std::unique_lock<std::mutex> lock(latch_);
+  disk_manager_->write_log(log_buffer_.buffer_, log_buffer_.offset_);
+  log_buffer_.offset_ = 0;
+  persist_lsn_ = global_lsn_.load() - 1;
 }
