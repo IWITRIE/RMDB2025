@@ -15,8 +15,9 @@ See the Mulan PSL v2 for more details. */
 #include "index/ix.h"
 #include "system/sm.h"
 
-class UpdateExecutor : public AbstractExecutor {
-   private:
+class UpdateExecutor : public AbstractExecutor
+{
+private:
     TabMeta tab_;
     std::vector<Condition> conds_;
     RmFileHandle *fh_;
@@ -24,44 +25,50 @@ class UpdateExecutor : public AbstractExecutor {
     std::string tab_name_;
     std::vector<SetClause> set_clauses_;
     SmManager *sm_manager_;
-    //用来记录要set的列offset位置，方便后续更新记录
+    // 用来记录要set的列offset位置，方便后续更新记录
     std::vector<size_t> set_idxs_;
-    //用来记录要修改的索引，与set有关的
+    // 用来记录要修改的索引，与set有关的
     std::vector<IndexMeta> update_indexes_;
 
 public:
     UpdateExecutor(SmManager *sm_manager, const std::string &tab_name, std::vector<SetClause> set_clauses,
-                   std::vector<Condition> conds, std::vector<Rid> rids, Context *context) {
+                   std::vector<Condition> conds, std::vector<Rid> rids, Context *context)
+    {
         sm_manager_ = sm_manager;
         tab_name_ = tab_name;
         set_clauses_ = set_clauses;
         tab_ = sm_manager_->db_.get_table(tab_name);
         fh_ = sm_manager_->fhs_.at(tab_name).get();
         conds_ = conds;
-        rids_ = rids;// 这里的rids是已经处理好的，包含了所有满足条件的记录的rid
+        rids_ = rids; // 这里的rids是已经处理好的，包含了所有满足条件的记录的rid
         context_ = context;
-        
+
         // 先检查set的信息
-        for(auto & set_clause : set_clauses_) {
-            //获取列的元数据的迭代器（指针）
+        for (auto &set_clause : set_clauses_)
+        {
+            // 获取列的元数据的迭代器（指针）
             auto col_meta_iter = get_col(tab_.cols, set_clause.lhs);
-            //检查类型
-            if (col_meta_iter->type != set_clause.rhs.type) {
+            // 检查类型
+            if (col_meta_iter->type != set_clause.rhs.type)
+            {
                 // 类型转换
                 set_clause.rhs.tocast(col_meta_iter->type);
             }
             set_clause.rhs.init_raw(col_meta_iter->len);
-            //将set的列的下标位置存储起来
+            // 将set的列的下标位置存储起来
             set_idxs_.push_back(col_meta_iter - tab_.cols.begin());
         }
         // TODO：HP：这里无法一下子跳出两层循环，待优化
         // 检查索引信息
         for (const auto &index : tab_.indexes)
         {
-            for(auto &col : index.cols){
-                for(auto &set_clause : set_clauses_) {
-                    //如果set的列在索引中
-                    if (col.tab_name == set_clause.lhs.tab_name && col.name == set_clause.lhs.col_name) {
+            for (auto &col : index.cols)
+            {
+                for (auto &set_clause : set_clauses_)
+                {
+                    // 如果set的列在索引中
+                    if (col.tab_name == set_clause.lhs.tab_name && col.name == set_clause.lhs.col_name)
+                    {
                         update_indexes_.push_back(index);
                         break; // 找到一个就可以了
                     }
@@ -69,10 +76,25 @@ public:
             }
         }
     }
-    std::unique_ptr<RmRecord> Next() override {
-        //键值
+    std::unique_ptr<RmRecord> Next() override
+    {
+        // 键值
         char *key = new char[tab_.get_col_total_len()];
-        for(auto & rid : rids_){
+        // Done： 唯一性检查
+        // for (auto &index : update_indexes_)
+        // {
+        //     // 获取索引管理
+        //     std::vector<Rid> result;
+        //     auto ih_tmp = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
+        //     if (ih_tmp->get_value(key, &result, context_->txn_))
+        //     {
+        //         throw IndexDuplicateKeyError();
+        //         break;
+        //     }
+        // }
+
+        for (auto &rid : rids_)
+        {
             auto rec = fh_->get_record(rid, context_);
             // 检查记录是否存在
             if (rec == nullptr)
@@ -92,28 +114,51 @@ public:
 
             // 更新记录
             fh_->update_record(rid, rec_new->data, context_);
-            
+
             // 先删除旧索引，在插入新索引
-            for(auto& index : update_indexes_){
+            for (auto &index : update_indexes_)
+            {
                 // 获取索引管理
                 auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-                //生成新key
+                // 生成新key
                 int offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
                     memcpy(key + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                //？？？这个是不是应该要记录是否插入成功？不然的话终断了怎么办？
+                // 插入新索引之前检查存不存在
+                std::vector<Rid> tmp_result2;
+                bool success = ih->get_value(key, &tmp_result2, context_->txn_);
+                if (success && tmp_result2.size() == 1 && tmp_result2[0] == rid)
+                {
+                    throw RMDBError("has the same index entry");
+                }
+                else
+                {
+                    ih->delete_entry(key, context_->txn_);
+                }
+
+                // ？？？这个是不是应该要记录是否插入成功？不然的话终断了怎么办？
                 ih->insert_entry(key, rid, context_->txn_);
-                //生成旧key，并删除
+                // 生成旧key，并删除
                 offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
                     memcpy(key + offset, rec->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                ih->delete_entry(key, context_->txn_);
+                // 删除之前检查存不存在
+                std::vector<Rid> tmp_result;
+                bool success2 = ih->get_value(key, &tmp_result, context_->txn_);
+                if (success2 && tmp_result.size() == 1 && tmp_result[0] == rid)
+                {
+                    ih->delete_entry(key, context_->txn_);
+                }
+                else
+                {
+                    throw RMDBError("don't find the old index entry");
+                }
             }
         }
         delete[] key;
