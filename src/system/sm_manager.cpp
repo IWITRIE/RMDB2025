@@ -218,11 +218,14 @@ void SmManager::drop_table(const std::string& tab_name, Context* context) {
  * @param {Context*} context
  */
 void SmManager::create_index(const std::string& tab_name, const std::vector<std::string>& col_names, Context* context) {
+    // 获取表的元数据
     TabMeta &tab = db_.get_table(tab_name);
+    // 如果本来就存在这个索引了，返回错误
     if (ix_manager_->exists(tab_name, col_names))throw IndexExistsError(tab_name, col_names);
     
 
     std::vector<ColMeta> cols(col_names.size());
+    //记录每个字段的偏移量
     std::vector<int> col_idx(col_names.size());
     
     int col_tot_len = 0;
@@ -232,13 +235,17 @@ void SmManager::create_index(const std::string& tab_name, const std::vector<std:
         col_tot_len += col->len;
         col_idx[i] = col->offset;
     }
+    // 到索引管理器里面创建索引
     ix_manager_->create_index(tab_name, cols);
+    //索引句柄
     auto index_handle = ix_manager_->open_index(tab_name, cols);
     tab.indexes.push_back({tab_name, col_tot_len,(int)cols.size(), cols});
     ihs_.emplace(ix_manager_->get_index_name(tab_name, col_names), std::move(index_handle));
     flush_meta();
     auto rm_handle = fhs_.at(tab_name).get();
     char * key =new char[col_tot_len];
+
+    auto ih = ihs_.at(ix_manager_->get_index_name(tab_name, cols)).get();
 
     RmScan rm_scan(rm_handle);
     while (!rm_scan.is_end()){
@@ -248,7 +255,7 @@ void SmManager::create_index(const std::string& tab_name, const std::vector<std:
             memcpy(key + offset, record.get()->data + cols[i].offset, cols[i].len);
             offset += cols[i].len;
         }
-        index_handle->insert_entry(key, rm_scan.rid(), context == nullptr? nullptr : context->txn_);
+        ih->insert_entry(key, rm_scan.rid(), context == nullptr ? nullptr : context->txn_);
         rm_scan.next();
     }
     //tab.indexes.push_back(IndexMeta{tab_name, col_tot_len, (int)cols.size(), cols});
