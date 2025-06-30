@@ -88,111 +88,112 @@ void TransactionManager::commit(Transaction* txn, LogManager* log_manager) {
  * @param {Transaction *} txn 需要回滚的事务
  * @param {LogManager} *log_manager 日志管理器指针
  */
-void TransactionManager::abort(Transaction * txn, LogManager *log_manager) {
-    // Todo:
-    // 1. 回滚所有写操作
-    // 2. 释放所有锁
-    // 3. 清空事务相关资源，eg.锁集
-    // 4. 把事务日志刷入磁盘中
-    // 5. 更新事务状态
-    // 如果需要支持MVCC请在上述过程中添加代码
-    
-    // 1. 创建abort日志记录 并且实现创建上下文
+void TransactionManager::abort(Transaction* txn, LogManager* log_manager) {
+    // 1. 创建abort日志记录
     AbortLogRecord abort_log(txn->get_transaction_id());
     abort_log.prev_lsn_ = txn->get_prev_lsn();
     lsn_t current_lsn = log_manager->add_log_to_buffer(&abort_log);
     txn->set_prev_lsn(current_lsn);
-    //创建上下文
+    
+    // 创建上下文
     Context context(lock_manager_, log_manager, txn);
     auto write_set = txn->get_write_set();
-    // 2.执行回滚
-    while(!write_set->empty()){
+    
+    // 2. 回滚所有写操作
+    while (!write_set->empty()) {
         WriteRecord* write_record = write_set->back();
         write_set->pop_back();
-        // 获取表的信息
+        
         std::string& table_name = write_record->GetTableName();
         TabMeta& table = sm_manager_->db_.get_table(table_name);
         RmFileHandle* file_handle = sm_manager_->fhs_.at(table_name).get();
         WType operation_type = write_record->GetWriteType();
-        // 处理删除操作：需要重新插入记录？？？
+        
+        // 先处理删除操作的表数据恢复
         if (operation_type == WType::DELETE_TUPLE) {
             file_handle->insert_record(write_record->GetRid(), write_record->GetRecord().data);
         }
+        
+        // 处理索引回滚
         for (auto& index : table.indexes) {
-            // 获取索引句柄
             auto index_handle = sm_manager_->ihs_.at(
                 sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)
             ).get();
-            // 准备索引键
-            char* key = new char[table.get_col_total_len()];
-            int offset = 0;
-            char* record = write_record->GetRecord().data;
-            std::unique_ptr<RmRecord> rec;
-            // 对于插入和更新操作，需要获取当前记录
-            if (operation_type == WType::INSERT_TUPLE || operation_type == WType::UPDATE_TUPLE) {
-                rec = file_handle->get_record(write_record->GetRid(), &context);
-                record = rec->data;
-            }
-            // 构建索引键
-            for (size_t j = 0; j < (size_t)index.col_num; ++j) {
-                memcpy(key + offset, record + index.cols[j].offset, index.cols[j].len);
-                offset += index.cols[j].len;
-            }
-            // 处理不同操作类型的索引回滚
+            
+            char* key = new char[index.col_tot_len];
+            
             switch (operation_type) {
-                case WType::INSERT_TUPLE:
+                case WType::INSERT_TUPLE: {
                     // 撤销插入：删除索引条目
+                    auto current_rec = file_handle->get_record(write_record->GetRid(), &context);
+                    int offset = 0;
+                    for (size_t j = 0; j < (size_t)index.col_num; ++j) {
+                        memcpy(key + offset, current_rec->data + index.cols[j].offset, index.cols[j].len);
+                        offset += index.cols[j].len;
+                    }
                     index_handle->delete_entry(key, txn);
                     break;
-                case WType::DELETE_TUPLE:
+                }
+                
+                case WType::DELETE_TUPLE: {
                     // 撤销删除：插入索引条目
+                    int offset = 0;
+                    for (size_t j = 0; j < (size_t)index.col_num; ++j) {
+                        memcpy(key + offset, write_record->GetRecord().data + index.cols[j].offset, index.cols[j].len);
+                        offset += index.cols[j].len;
+                    }
                     index_handle->insert_entry(key, write_record->GetRid(), txn);
                     break;
+                }
+                
                 case WType::UPDATE_TUPLE: {
                     // 撤销更新：删除新键，插入旧键
-                    index_handle->delete_entry(key, txn);
-                    // 处理旧键
-                    char* old_key = new char[table.get_col_total_len()];
-                    char* old_record = write_record->GetRecord().data;
-                    int old_offset = 0;
+                    auto current_rec = file_handle->get_record(write_record->GetRid(), &context);
+                    int offset = 0;
                     for (size_t j = 0; j < (size_t)index.col_num; ++j) {
-                        memcpy(old_key + old_offset, old_record + index.cols[j].offset, index.cols[j].len);
-                        old_offset += index.cols[j].len;
+                        memcpy(key + offset, current_rec->data + index.cols[j].offset, index.cols[j].len);
+                        offset += index.cols[j].len;
+                    }
+                    index_handle->delete_entry(key, txn);
+                    
+                    char* old_key = new char[index.col_tot_len];
+                    offset = 0;
+                    for (size_t j = 0; j < (size_t)index.col_num; ++j) {
+                        memcpy(old_key + offset, write_record->GetRecord().data + index.cols[j].offset, index.cols[j].len);
+                        offset += index.cols[j].len;
                     }
                     index_handle->insert_entry(old_key, write_record->GetRid(), txn);
                     delete[] old_key;
                     break;
                 }
-                default:
-                    break;
             }
-            // 释放索引键内存
+            
             delete[] key;
         }
+        
+        // 最后处理表数据
         switch (operation_type) {
             case WType::INSERT_TUPLE:
-                // 撤销插入：删除记录
                 file_handle->delete_record(write_record->GetRid(), nullptr);
                 break;
-                
             case WType::UPDATE_TUPLE:
-                // 撤销更新：恢复原记录
                 file_handle->update_record(write_record->GetRid(), write_record->GetRecord().data, nullptr);
                 break;
-                
-            default:
+            case WType::DELETE_TUPLE:
+                // 已在前面处理
                 break;
         }
-        // 释放写记录
+        
         delete write_record;
     }
-    // 3. 释放所有的锁
+    
+    // 3. 释放所有锁
     for (auto it = txn->get_lock_set()->begin(); it != txn->get_lock_set()->end();) {
         lock_manager_->unlock(txn, *it);
         it = txn->get_lock_set()->erase(it);
     }
-    // 4. 刷入磁盘
+    
+    // 4. 刷入磁盘并更新事务状态
     log_manager->flush_log_to_disk();
-    //5. 更新事务
     txn->set_state(TransactionState::ABORTED);
 }
