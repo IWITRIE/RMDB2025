@@ -141,6 +141,7 @@ void *client_handler(void *sock_fd)
                 try
                 {
                     // analyze and rewrite
+
                     std::shared_ptr<Query> query = analyze->do_analyze(ast::parse_tree);
                     yy_delete_buffer(buf);
                     finish_analyze = true;
