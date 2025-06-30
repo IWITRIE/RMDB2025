@@ -158,6 +158,23 @@ public:
             if (!continuous_equal_cond[i])
                 fed_conds_.push_back(conds_[i]);
         }
+
+        // 对cond进行预构建，进行类型转换操作
+        // TODO: 进行子查询执行,如注释代码
+        for (auto &cond : fed_conds_)
+        {
+            cond.lhs_colmeta_iter = get_col(cols_, cond.lhs_col);
+            // if (cond.rhs_type == CondRhsType::RHS_COL)
+            // {
+            //     cond.rhs_match_col = get_col(cols_, cond.rhs_col);
+            // }
+            // else
+
+            if (cond.is_rhs_val == 1)
+            {
+                cond.rhs_val.tocast(cond.lhs_colmeta_iter->type);
+            }
+        }
     }
 
     void beginTuple() override
