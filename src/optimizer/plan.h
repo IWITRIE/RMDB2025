@@ -58,10 +58,11 @@ public:
 class ScanPlan : public Plan
 {
     public:
-        ScanPlan(PlanTag tag, SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, std::vector<std::string> index_col_names)
+        ScanPlan(PlanTag tag, SmManager *sm_manager, std::string tab_name, std::string alias,std::vector<Condition> conds, std::vector<std::string> index_col_names)
         {
             Plan::tag = tag;
             tab_name_ = std::move(tab_name);
+            alias_ = std::move(alias);
             conds_ = std::move(conds);
             TabMeta &tab = sm_manager->db_.get_table(tab_name_);
             cols_ = tab.cols;
@@ -72,7 +73,9 @@ class ScanPlan : public Plan
         }
         ~ScanPlan(){}
         // 以下变量同ScanExecutor中的变量
-        std::string tab_name_;                     
+        std::string tab_name_;     
+        // 别名
+        std::string alias_;                
         std::vector<ColMeta> cols_;                
         std::vector<Condition> conds_;             
         size_t len_;                               
@@ -84,13 +87,17 @@ class ScanPlan : public Plan
 class JoinPlan : public Plan
 {
     public:
-        JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds)
+        JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds,std::vector<std::string> tbName,std::vector<std::string> alias)
         {
             Plan::tag = tag;
             left_ = std::move(left);
             right_ = std::move(right);
             conds_ = std::move(conds);
             type = INNER_JOIN;
+
+            tbName_=std::move(tbName);
+            alias_ = std::move(alias);
+            
         }
         ~JoinPlan(){}
         // 左节点
@@ -101,6 +108,9 @@ class JoinPlan : public Plan
         std::vector<Condition> conds_;
         // future TODO: 后续可以支持的连接类型
         JoinType type;
+        // 表名和别名，用来修改explain输出
+        std::vector<std::string> alias_;
+        std::vector<std::string> tbName_;
 };
 
 class ProjectionPlan : public Plan

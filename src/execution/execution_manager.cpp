@@ -243,14 +243,20 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
          */
         //std::string scan_type = (x->tag == T_SeqScan) ? "SeqScan" : "IndexScan";
         auto scan_type="Scan";
-        result += indent + scan_type + "(table=" + x->tab_name_ + ")\n";
+        //HP:这里统一全部用别名了
+        result += indent + scan_type + "(table=" + x->alias_ + ")\n";
         
         // 如果有条件，添加 Filter 节点
         if (!x->fed_conds_.empty()) {
             result += indent + "\t" + "Filter(condition=[";
             for (size_t i = 0; i < x->fed_conds_.size(); ++i) {
                 if (i > 0) result += " AND ";
-                result += condition_to_string(x->fed_conds_[i]);
+                //获取别名
+                //scan节点里面的where条件肯定是自己表名，所以别名都是自己的名字
+                std::string left_alias = x->alias_;
+                std::string right_alias = x->alias_;
+
+                result += condition_to_string(x->fed_conds_[i], left_alias, right_alias);
             }
             result += "])\n";
         }
@@ -264,9 +270,18 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         if(x->is_select_all_){
             result+="*";
         }else{
+            //这个映射成别名
             for (size_t i = 0; i < x->sel_cols_.size(); ++i) {
+                std::string col_tab_name;
+                for(int j = 0; j< x->tbName_.size(); ++j) {
+                    if(x->tbName_[j] == x->sel_cols_[i].tab_name) {
+                        col_tab_name = x->alias_[j];
+                        break;
+                    }
+                }
+
                 if (i > 0) result += ",";
-                result += x->sel_cols_[i].tab_name + "." + x->sel_cols_[i].col_name;
+                result += col_tab_name + "." + x->sel_cols_[i].col_name;
             }
         }
         result += "])\n";
@@ -281,7 +296,30 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         result += indent + "Join(condition=[";
         for (size_t i = 0; i < x->conds_.size(); ++i) {
             if (i > 0) result += " AND ";
-            result += condition_to_string(x->conds_[i]);
+            
+            // 获取别名
+            std::string left_alias;
+            std::string right_alias;
+            
+            for(int j=0 ; j < x->tbName_.size();j++){
+                if (x->conds_[i].lhs_col.tab_name == x->tbName_[j]){
+                    left_alias = x->alias_[j];
+                    break;
+                }
+            }
+            if(!x->conds_[i].is_rhs_val){
+                for (int j = 0; j < x->tbName_.size(); j++)
+                {
+                    if (x->conds_[i].rhs_col.tab_name == x->tbName_[j])
+                    {
+                        right_alias = x->alias_[j];
+                        break;
+                    }
+                }
+                right_alias = "";
+            }
+
+            result += condition_to_string(x->conds_[i], left_alias,right_alias);
         }
         result += "])\n";
         
@@ -313,14 +351,15 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
 }
 
 // 添加辅助函数来格式化条件
-std::string QlManager::condition_to_string(const Condition& cond) {
+std::string QlManager::condition_to_string(const Condition &cond, std::string left_alias, std::string right_alias)
+{
     std::string result;
     
     // 左操作数
     if (cond.lhs_col.tab_name.empty()) {
         result += cond.lhs_col.col_name;
     } else {
-        result += cond.lhs_col.tab_name + "." + cond.lhs_col.col_name;
+        result += left_alias + "." + cond.lhs_col.col_name;
     }
     
     // 操作符
@@ -349,7 +388,7 @@ std::string QlManager::condition_to_string(const Condition& cond) {
         if (cond.rhs_col.tab_name.empty()) {
             result += cond.rhs_col.col_name;
         } else {
-            result += cond.rhs_col.tab_name + "." + cond.rhs_col.col_name;
+            result += right_alias + "." + cond.rhs_col.col_name;
         }
     }
     
