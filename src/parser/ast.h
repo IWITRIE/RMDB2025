@@ -191,32 +191,65 @@ struct OrderBy : public TreeNode
 };
 
 struct InsertStmt : public TreeNode {
+    std::shared_ptr<TableRef> table_ref; // HP: 使用TableRef来存储表名和别名
     std::string tab_name;
+    std::string alias;
+    
     std::vector<std::shared_ptr<Value>> vals;
 
-    InsertStmt(std::string tab_name_, std::vector<std::shared_ptr<Value>> vals_) :
-            tab_name(std::move(tab_name_)), vals(std::move(vals_)) {}
+    InsertStmt(std::shared_ptr<TableRef> table_ref_, std::vector<std::shared_ptr<Value>> vals_) : table_ref(std::move(table_ref_)), vals(std::move(vals_)) {
+        tab_name = table_ref->tab_name;
+        if(table_ref->alias.empty()) {
+            alias = tab_name; // 如果没有别名，则使用表名作为别名
+        }
+        else{
+        alias = table_ref->alias; // 如果没有别名，则alias为空
+        }
+    }
 };
 
 struct DeleteStmt : public TreeNode {
+    std::shared_ptr<TableRef> table_ref; // HP: 使用TableRef来存储表名和别名
     std::string tab_name;
+    std::string alias;
     std::vector<std::shared_ptr<BinaryExpr>> conds;
 
-    DeleteStmt(std::string tab_name_, std::vector<std::shared_ptr<BinaryExpr>> conds_) :
-            tab_name(std::move(tab_name_)), conds(std::move(conds_)) {}
+    DeleteStmt(std::shared_ptr<TableRef> table_ref_, std::vector<std::shared_ptr<BinaryExpr>> conds_) : table_ref(std::move(table_ref_)), conds(std::move(conds_)) {
+        tab_name = table_ref->tab_name;
+        if (table_ref->alias.empty())
+        {
+            alias = tab_name; // 如果没有别名，则使用表名作为别名
+        }
+        else
+        {
+            alias = table_ref->alias; // 如果没有别名，则alias为空
+        }
+    }
 };
 
 struct UpdateStmt : public TreeNode {
+    std::shared_ptr<TableRef> table_ref; // HP: 使用TableRef来存储表名和别名
     std::string tab_name;
+    std::string alias;
     //set的位置
     std::vector<std::shared_ptr<SetClause>> set_clauses;
     //where
     std::vector<std::shared_ptr<BinaryExpr>> conds;
 
-    UpdateStmt(std::string tab_name_,
+    UpdateStmt(std::shared_ptr<TableRef> table_ref_,
                std::vector<std::shared_ptr<SetClause>> set_clauses_,
-               std::vector<std::shared_ptr<BinaryExpr>> conds_) :
-            tab_name(std::move(tab_name_)), set_clauses(std::move(set_clauses_)), conds(std::move(conds_)) {}
+               std::vector<std::shared_ptr<BinaryExpr>> conds_) : table_ref(std::move(table_ref_)), set_clauses(std::move(set_clauses_)), conds(std::move(conds_))
+    {
+        tab_name = table_ref->tab_name;
+        if (table_ref->alias.empty())
+        {
+            alias = tab_name; // 如果没有别名，则使用表名作为别名
+        }
+        else
+        {
+            alias = table_ref->alias; // 如果没有别名，则alias为空
+        }
+    }
 };
 
 struct JoinExpr : public TreeNode {

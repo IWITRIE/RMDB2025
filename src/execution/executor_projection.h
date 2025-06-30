@@ -21,41 +21,48 @@ class ProjectionExecutor : public AbstractExecutor {
     std::vector<ColMeta> cols_;                     // 需要投影的字段
     size_t len_;                                    // 字段总长度
     std::vector<size_t> sel_idxs_;      
+    std::vector<std::string> alias_;                // 别名，暂时没有用到，后续可以添加别名的支持    
+    std::vector<std::string> tbNanme_;
     
     bool is_sel_all_; // 是否是全选投影，如果是全选投影，则不需要进行投影操作，直接返回原记录即可            
 
    public:
-    ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols) {
-        prev_ = std::move(prev);
+       ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols, std::vector<std::string> tbName, std::vector<std::string> alias)
+       {
+           prev_ = std::move(prev);
+           
+           alias_ = std::move(alias);
+           tbNanme_ = std::move(tbName);
 
-        size_t curr_offset = 0;
-        auto &prev_cols = prev_->cols();
-        for (auto &sel_col : sel_cols) {
-            auto pos = get_col(prev_cols, sel_col);
-            sel_idxs_.push_back(pos - prev_cols.begin());
-            auto col = *pos;
-            col.offset = curr_offset;
-            curr_offset += col.len;
-            cols_.push_back(col);
-        }
-        len_ = curr_offset;
+           size_t curr_offset = 0;
+           auto &prev_cols = prev_->cols();
+           for (auto &sel_col : sel_cols)
+           {
+               auto pos = get_col(prev_cols, sel_col);
+               sel_idxs_.push_back(pos - prev_cols.begin());
+               auto col = *pos;
+               col.offset = curr_offset;
+               curr_offset += col.len;
+               cols_.push_back(col);
+           }
+           len_ = curr_offset;
 
-        if (sel_cols.size() != prev_cols.size())
-        {
-            is_sel_all_ = false;
-        }
-        else
-        {
-            for (size_t i = 0; i < sel_idxs_.size(); i++)
-            {
-                if (sel_idxs_[i] != i)
-                {
-                    is_sel_all_ = false;
-                    break;
-                }
-            }
-        }
-    }
+           if (sel_cols.size() != prev_cols.size())
+           {
+               is_sel_all_ = false;
+           }
+           else
+           {
+               for (size_t i = 0; i < sel_idxs_.size(); i++)
+               {
+                   if (sel_idxs_[i] != i)
+                   {
+                       is_sel_all_ = false;
+                       break;
+                   }
+               }
+           }
+       }
 
     void beginTuple() override { prev_->beginTuple(); }
 
