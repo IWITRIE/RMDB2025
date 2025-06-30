@@ -52,6 +52,6 @@ class QlManager {
     void print_plan(std::shared_ptr<Plan> plan, Context *context);
     std::string get_plan_string(std::shared_ptr<Plan> plan, int depth);
     std::string get_tag_name(PlanTag tag);
-    std::string condition_to_string(const Condition &cond, std::string left_alias, std::string right_alias);
+    std::string condition_to_string(const Condition& cond);  
     std::set<std::string> collect_table_names(std::shared_ptr<Plan> plan);  
 };
