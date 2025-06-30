@@ -106,17 +106,21 @@ class JoinPlan : public Plan
 class ProjectionPlan : public Plan
 {
     public:
-        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, bool is_select_all = false)
+        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> tbName, std::vector<std::string> alias, bool is_select_all = false)
         {
             Plan::tag = tag;
             subplan_ = std::move(subplan);
             sel_cols_ = std::move(sel_cols);
             is_select_all_ = is_select_all;
+            alias_ = std::move(alias);
+            tbName_ = std::move(tbName);
         }
         ~ProjectionPlan(){}
         std::shared_ptr<Plan> subplan_;
         std::vector<TabCol> sel_cols_;
         bool is_select_all_;
+        std::vector<std::string> alias_; // 用于存储别名，方便后续处理
+        std::vector<std::string> tbName_; // 用于存储表名，方便后续处理
 };
 
 class SortPlan : public Plan

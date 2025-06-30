@@ -155,6 +155,8 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
 void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, std::vector<TabCol> sel_cols, 
                             Context *context) {
     std::vector<std::string> captions;
+    //sel_cols是打印的列
+    //？？？HP：这里的根执行器传入了表名和别名，方便以后这里修改输出别名
     captions.reserve(sel_cols.size());
     for (auto &sel_col : sel_cols) {// 记录列名
         captions.push_back(sel_col.col_name);

@@ -184,15 +184,15 @@ ddl:
     ;
 
 dml:
-        INSERT INTO tbName VALUES '(' valueList ')'
+        INSERT INTO tbName_alias VALUES '(' valueList ')'
     {
         $$ = std::make_shared<InsertStmt>($3, $6);
     }
-    |   DELETE FROM tbName optWhereClause
+    |   DELETE FROM tbName_alias optWhereClause
     {
         $$ = std::make_shared<DeleteStmt>($3, $4);
     }
-    |   UPDATE tbName SET setClauses optWhereClause
+    |   UPDATE tbName_alias SET setClauses optWhereClause
     {
         $$ = std::make_shared<UpdateStmt>($2, $4, $5);
     }
