@@ -438,12 +438,12 @@ tbName_alias:
     |   tbName AS IDENTIFIER
     {
         $$ = std::make_shared<TableRef>($1, $3);
-        delete $3;  // 避免内存泄漏？？？为什么需要
+        // delete $3;  // 避免内存泄漏？？？为什么需要
     }
     | tbName IDENTIFIER  // 添加不带AS关键字的形式
     {
-        $$ = std::make_shared<TableRef>($1, *$2);
-        delete $2;  // 避免内存泄漏
+        $$ = std::make_shared<TableRef>($1, $2);
+        // delete $2;  // 避免内存泄漏
     }
     ;
     

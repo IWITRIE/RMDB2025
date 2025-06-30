@@ -295,7 +295,8 @@ struct SemValue {
     /**
      * HP: 添加一个结构体来存储别名
      */
-    std::vector<TableRef> sv_table_refs;
+    std::shared_ptr<TableRef> sv_table_ref; // 添加这行
+    std::vector<std::shared_ptr<TableRef>> sv_table_refs;
 
     std::shared_ptr<TreeNode> sv_node;
 
