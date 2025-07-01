@@ -99,7 +99,7 @@ class FilterPlan : public Plan
         std::vector<Condition> conds_;
 };
 
-    class JoinPlan : public Plan
+class JoinPlan : public Plan
 {
     public:
         JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds,std::vector<std::string> tbName,std::vector<std::string> alias,JoinType _type=INNER_JOIN)
@@ -140,6 +140,24 @@ class ProjectionPlan : public Plan
             is_select_all_ = is_select_all;
             alias_ = std::move(alias);
             tbName_ = std::move(tbName);
+            having_conds_.clear();
+            group_cols_.clear();
+            has_agg_=false;
+        }
+        /**
+         * HQZ: 新建构造函数以支持实现对聚合函数的支持
+         */
+        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> tbName, std::vector<std::string> alias,std::vector<TabCol> group_cols,std::vector<Condition> having_conds, bool is_select_all = false,bool has_agg=false)
+        {
+            Plan::tag = tag;
+            subplan_ = std::move(subplan);
+            sel_cols_ = std::move(sel_cols);
+            is_select_all_ = is_select_all;
+            alias_ = std::move(alias);
+            tbName_ = std::move(tbName);
+            group_cols_=std::move(group_cols);
+            having_conds_=std::move(having_conds);
+            has_agg_=has_agg;
         }
         ~ProjectionPlan(){}
         std::shared_ptr<Plan> subplan_;
@@ -147,6 +165,9 @@ class ProjectionPlan : public Plan
         bool is_select_all_;
         std::vector<std::string> alias_; // 用于存储别名，方便后续处理
         std::vector<std::string> tbName_; // 用于存储表名，方便后续处理
+        std::vector<Condition> having_conds_;//Having 的条件
+        std::vector<TabCol> group_cols_; // group 的列
+        bool has_agg_=false;//是否有Group的操作
 };
 
 class SortPlan : public Plan
@@ -165,6 +186,11 @@ class SortPlan : public Plan
         bool is_desc_;
         
 };
+
+/**
+ * HQZ: 添加聚合函数plan的接口
+ */
+
 
 // dml语句，包括insert; delete; update; select语句　
 class DMLPlan : public Plan
