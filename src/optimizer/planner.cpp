@@ -592,7 +592,7 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     }
     
     return std::make_shared<JoinPlan>(join_type, left_plan, right_plan, join_conditions, 
-                                    query->tables, query->alias);
+                                    query->tables, query->alias,join_expr->type);
 }
 
 // 原有的基于 WHERE 条件的 JOIN 逻辑

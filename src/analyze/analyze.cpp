@@ -66,9 +66,11 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
 
 
         std::vector<ColMeta> all_cols;
+        
+        get_all_cols(query->tables, all_cols);
         // 对这个地方进行修改，将原本的所有表改为有效表的处理
-        //get_all_cols(query->tables, all_cols);
-        get_all_cols(effective_tables, all_cols);
+        std::vector<ColMeta> effective_cols;
+        get_all_cols(effective_tables, effective_cols);
         if (query->cols.empty())
         { // 空的时候就是select *
             // select all columns
@@ -84,7 +86,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             // infer table name from column name
             for (auto &sel_col : query->cols)
             {
-                sel_col = check_column(all_cols, sel_col, query->tables, query->alias); // 列元数据校验
+                sel_col = check_column(effective_cols, sel_col, query->tables, query->alias); // 列元数据校验
             }
         }
         // 处理where条件,获取where条件，然后放进query->conds中
