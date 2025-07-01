@@ -53,7 +53,7 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON LEFT RIGHT INNER
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON LEFT RIGHT INNER SEMI
 WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN
 // non-keywords
 %token LEQ NEQ GEQ T_EOF
@@ -230,7 +230,7 @@ joinExpr:
         // 没有 ON 条件的 JOIN，创建空的条件列表
             std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
             $$ = std::make_shared<JoinExpr>($1, std::static_pointer_cast<TreeNode>($3), empty_conds, INNER_JOIN);
-        }
+        } 
     |  tableSource JOIN tbName_alias ON condition 
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $5 };
@@ -259,6 +259,13 @@ joinExpr:
               $1, std::static_pointer_cast<TreeNode>($4), on_conds, INNER_JOIN
           );
       }
+    | tableSource SEMI JOIN tbName_alias ON condition 
+    {
+        std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $6 };
+        $$ = std::make_shared<JoinExpr>(
+            $1, std::static_pointer_cast<TreeNode>($4), on_conds, SEMI_JOIN
+        );
+    }
 
     // 支持多个 ON 条件（即 whereClause）
     | tableSource JOIN tbName_alias ON whereClause 
@@ -277,6 +284,12 @@ joinExpr:
       {
           $$ = std::make_shared<JoinExpr>(
               $1, std::static_pointer_cast<TreeNode>($4), $6, RIGHT_JOIN
+          );
+      }
+    | tableSource SEMI JOIN tbName_alias ON whereClause 
+      {
+          $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), $6, SEMI_JOIN
           );
       }
     ;

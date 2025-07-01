@@ -23,6 +23,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_insert.h"
 #include "execution/executor_delete.h"
 #include "execution/execution_sort.h"
+#include "execution/executor_semi_join.h"
 #include "common/common.h"
 
 typedef enum portalTag
@@ -197,9 +198,32 @@ public:
         {
             std::unique_ptr<AbstractExecutor> left = convert_plan_executor(x->left_, context);
             std::unique_ptr<AbstractExecutor> right = convert_plan_executor(x->right_, context);
-            std::unique_ptr<AbstractExecutor> join = std::make_unique<NestedLoopJoinExecutor>(
+            /**
+             * HQZ: 这里根据调用JOIn type 的不同，构造不同的执行器
+             */
+            std::unique_ptr<AbstractExecutor> join=nullptr;
+            switch (x->type)
+            {
+            case INNER_JOIN:
+                join = std::make_unique<NestedLoopJoinExecutor>(
                 std::move(left),
                 std::move(right), std::move(x->conds_));
+                break;
+            case SEMI_JOIN:
+                join = std::make_unique<SemiJoinExecutor>(
+                std::move(left),
+                std::move(right), std::move(x->conds_));
+                break;
+            default:
+                /**
+                 * HQZ: 目前没有实现LEFT JOIN 和RIGHT JOIN  所以除了SEMI JOIN 之外都先实现INNER JOIN
+                 */
+                join = std::make_unique<NestedLoopJoinExecutor>(
+                std::move(left),
+                std::move(right), std::move(x->conds_));
+                break;
+                break;
+            }
             return join;
         }
         else if (auto x = std::dynamic_pointer_cast<SortPlan>(plan))
