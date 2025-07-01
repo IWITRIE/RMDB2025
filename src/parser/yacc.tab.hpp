@@ -94,15 +94,20 @@ extern int yydebug;
     ENABLE_NESTLOOP = 295,         /* ENABLE_NESTLOOP  */
     ENABLE_SORTMERGE = 296,        /* ENABLE_SORTMERGE  */
     EXPLAIN = 297,                 /* EXPLAIN  */
-    LEQ = 298,                     /* LEQ  */
-    NEQ = 299,                     /* NEQ  */
-    GEQ = 300,                     /* GEQ  */
-    T_EOF = 301,                   /* T_EOF  */
-    IDENTIFIER = 302,              /* IDENTIFIER  */
-    VALUE_STRING = 303,            /* VALUE_STRING  */
-    VALUE_INT = 304,               /* VALUE_INT  */
-    VALUE_FLOAT = 305,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 306               /* VALUE_BOOL  */
+    MAX = 298,                     /* MAX  */
+    MIN = 299,                     /* MIN  */
+    SUM = 300,                     /* SUM  */
+    COUNT = 301,                   /* COUNT  */
+    AVG = 302,                     /* AVG  */
+    LEQ = 303,                     /* LEQ  */
+    NEQ = 304,                     /* NEQ  */
+    GEQ = 305,                     /* GEQ  */
+    T_EOF = 306,                   /* T_EOF  */
+    IDENTIFIER = 307,              /* IDENTIFIER  */
+    VALUE_STRING = 308,            /* VALUE_STRING  */
+    VALUE_INT = 309,               /* VALUE_INT  */
+    VALUE_FLOAT = 310,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 311               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -129,8 +134,9 @@ union YYSTYPE
     //别名
     std::shared_ptr<ast::TableRef> sv_table_ref;
     std::vector<std::shared_ptr<ast::TableRef>>* sv_table_refs;
+    // 聚合函数类型
+    int sv_aggr_type;  // 用于聚合函数类型的标识符
     //JOIN expr
-    
     std::shared_ptr<ast::JoinExpr> sv_join_expr;
 
     std::shared_ptr<ast::Col> sv_col;
@@ -143,7 +149,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 147 "yacc.tab.hpp"
+#line 153 "yacc.tab.hpp"
 
 };
 typedef union YYSTYPE YYSTYPE;
