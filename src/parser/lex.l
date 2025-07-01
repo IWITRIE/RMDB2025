@@ -90,6 +90,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "LEFT"      { return LEFT; }
 "RIGHT"     { return RIGHT; }
 "INNER"     { return INNER; }
+"SEMI"      { return SEMI; }
 "ENABLE_NESTLOOP" { return ENABLE_NESTLOOP; }
 "ENABLE_SORTMERGE" { return ENABLE_SORTMERGE; }
 "TRUE" { 

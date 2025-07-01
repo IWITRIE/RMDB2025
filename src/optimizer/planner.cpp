@@ -570,6 +570,9 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
         case RIGHT_JOIN:
             join_type = T_NestLoop; // 暂时只支持 NestedLoop 处理外连接
             break;
+        case SEMI_JOIN:
+            join_type = T_NestLoop;
+            break;
         default:
             throw InternalError("Unsupported JOIN type");
     }

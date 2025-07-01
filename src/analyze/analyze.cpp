@@ -44,8 +44,31 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             query->cols.push_back(sel_col);
         }
 
+        /**
+         * HQZ: 在这里添加对SEMI JOIN 的处理
+         * 这里的逻辑是遍历JOIN TREE 如果JOINTREE中的JOINTREE 类型是SEMI JOIN的话，将SEMI JOIN的右侧依赖的表全部删除
+         */
+        bool has_semi_join = false;
+        std::vector<std::string> effective_tables = query->tables;
+        for(const auto&join_expr:query->jointree)
+            if(join_expr->type==SEMI_JOIN){
+                has_semi_join = true;
+                //这里右侧如果是表（带别名的话）直接去除右侧表的名称
+                if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right)){
+                    std::string right_table_name = right_table->tab_name;
+                    auto it = std::find(effective_tables.begin(), effective_tables.end(), right_table_name);
+                    if (it != effective_tables.end())effective_tables.erase(it);
+                }else if(auto right_table = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->right)){
+                    // 这里如果是其他的JOIN 节点保留这个接口可以后来拓展
+                }
+            }
+
+
+
         std::vector<ColMeta> all_cols;
-        get_all_cols(query->tables, all_cols);
+        // 对这个地方进行修改，将原本的所有表改为有效表的处理
+        //get_all_cols(query->tables, all_cols);
+        get_all_cols(effective_tables, all_cols);
         if (query->cols.empty())
         { // 空的时候就是select *
             // select all columns
@@ -308,14 +331,17 @@ void Analyze::analyze_join_tree(const std::vector<std::shared_ptr<ast::JoinExpr>
         // 验证 JOIN 类型是否支持
         switch (join_expr->type) {
             case INNER_JOIN:
+                break;
             case LEFT_JOIN:
+                break;
             case RIGHT_JOIN:
                 // 支持的 JOIN 类型
                 break;
             case FULL_JOIN:
+                break;
             case SEMI_JOIN:
                 // 如果不支持这些类型，可以抛出异常
-                throw InternalError("Unsupported JOIN type");
+                //throw InternalError("Unsupported JOIN type");
                 break;
         }
         
