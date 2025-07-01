@@ -38,11 +38,31 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         }
 
         // 处理target list，再target list中添加上表名，例如 a.id
+        bool has_aggr = false;
+        bool has_non_aggr = false;
         for (auto &sv_sel_col : x->cols)
         {
-            TabCol sel_col = {.tab_name = sv_sel_col->tab_name, .col_name = sv_sel_col->col_name};
+            if (x->group != nullptr && x->group->cols.empty())
+            {
+                throw AmbiguousColumnError("must have group by clause when using aggregate function");
+            }
+            if (sv_sel_col->aggr_type != ast::NO_AGGR)
+            {
+                has_aggr = true;
+            }
+            else
+            {
+                has_non_aggr = true;
+            }
+            if (has_aggr && has_non_aggr && x->group == nullptr) // 不能部分聚合但是部分不聚合
+            {
+                throw AmbiguousColumnError("SELECT list contains both an aggregated and a non-aggregated column without GROUP BY clause");
+            }
+            TabCol sel_col = {.tab_name = sv_sel_col->tab_name, .col_name = sv_sel_col->col_name, .aggr = sv_sel_col->aggr_type};
             query->cols.push_back(sel_col);
         }
+
+        query->has_aggr = has_aggr;
 
         /**
          * HQZ: 在这里添加对SEMI JOIN 的处理
@@ -50,24 +70,28 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
          */
         bool has_semi_join = false;
         std::vector<std::string> effective_tables = query->tables;
-        for(const auto&join_expr:query->jointree)
-            if(join_expr->type==SEMI_JOIN){
+        for (const auto &join_expr : query->jointree){
+            if (join_expr->type == SEMI_JOIN)
+            {
                 has_semi_join = true;
-                //这里右侧如果是表（带别名的话）直接去除右侧表的名称
-                if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right)){
+                // 这里右侧如果是表（带别名的话）直接去除右侧表的名称
+                if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right))
+                {
                     std::string right_table_name = right_table->tab_name;
                     auto it = std::find(effective_tables.begin(), effective_tables.end(), right_table_name);
-                    if (it != effective_tables.end())effective_tables.erase(it);
-                }else if(auto right_table = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->right)){
+                    if (it != effective_tables.end())
+                        effective_tables.erase(it);
+                }
+                else if (auto right_table = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->right))
+                {
                     // 这里如果是其他的JOIN 节点保留这个接口可以后来拓展
                 }
             }
-
-
+        }
 
         std::vector<ColMeta> all_cols;
         // 对这个地方进行修改，将原本的所有表改为有效表的处理
-        //get_all_cols(query->tables, all_cols);
+        // get_all_cols(query->tables, all_cols);
         get_all_cols(effective_tables, all_cols);
         if (query->cols.empty())
         { // 空的时候就是select *
@@ -87,6 +111,62 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
                 sel_col = check_column(all_cols, sel_col, query->tables, query->alias); // 列元数据校验
             }
         }
+
+        // group by 子句处理
+        if (x->group != nullptr)
+        {
+            for (auto &sv_group_col : x->group->cols)
+            {
+                TabCol group_col = {
+                    .tab_name = sv_group_col->tab_name,
+                    .col_name = sv_group_col->col_name,
+                    .aggr = sv_group_col->aggr_type};
+                query->group_cols.push_back(group_col);
+            }
+            
+            // having 和 where 一样的处理
+            // 检查having的条件
+            get_clause(x->group->conds, query->having_conds);
+            check_clause(query->tables,query->alias, query->having_conds);
+
+            // 检查合法性、给 group by 子句中的列补全表名
+            for (auto &group_col : query->group_cols)
+            {
+                group_col = check_column(all_cols, group_col, query->tables, query->alias);
+            }
+
+            // SELECT 列表中不能出现没有在 GROUP BY 子句中的非聚集列
+            for (auto &sel_col : query->cols)
+            {
+                if (sel_col.aggr == ast::NO_AGGR)
+                {
+                    bool found = false;
+                    for (auto &group_col : query->group_cols)
+                    {
+                        if (sel_col.col_name == group_col.col_name && sel_col.tab_name == group_col.tab_name)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                    {
+                        throw AmbiguousColumnError("SELECT list contains non-aggregated column that is not in GROUP BY clause");
+                    }
+                }
+                else{
+                    //如果是聚合函数，就不能用分组的属性
+                    for (auto &group_col : query->group_cols)
+                    {
+                        if (sel_col.col_name == group_col.col_name && sel_col.tab_name == group_col.tab_name)
+                        {
+                            throw AmbiguousColumnError("SELECT list contains aggregated column that is in GROUP BY clause");
+                        }
+                    }
+                }
+            }
+        }
+
         // 处理where条件,获取where条件，然后放进query->conds中
 
         get_clause(x->conds, query->conds);
@@ -100,11 +180,11 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         get_clause(x->join_conds, query->join_conds);
         check_clause(query->tables, query->alias, query->join_conds);
 
-        if (!query->jointree.empty()) {
+        if (!query->jointree.empty())
+        {
             analyze_join_tree(query->jointree, query->tables, query->alias);
             validate_join_conditions(query->join_conds, query->tables, query->alias);
         }
-
     }
     else if (auto x = std::dynamic_pointer_cast<ast::UpdateStmt>(parse))
     {
@@ -173,6 +253,14 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
         std::string tab_name;
         for (auto &col : all_cols)
         {
+            if (target.aggr == ast::AggregationType::AGGR_TYPE_COUNT)
+            {             // HP:如果是count，直接跳过
+                continue; // 跳过通配符列
+            }
+            if (target.col_name == "*")
+            {             // 如果是count，直接跳过
+                continue; // 跳过通配符列
+            }
             if (col.name == target.col_name)
             {
                 if (!tab_name.empty())

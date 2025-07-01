@@ -35,8 +35,8 @@
    especially those whose name start with YY_ or yy_.  They are
    private implementation details that can be changed or removed.  */
 
-#ifndef YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
-# define YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+#ifndef YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+# define YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
 /* Debug traces.  */
 #ifndef YYDEBUG
 # define YYDEBUG 0
@@ -67,38 +67,49 @@ extern int yydebug;
     FROM = 268,                    /* FROM  */
     ASC = 269,                     /* ASC  */
     ORDER = 270,                   /* ORDER  */
-    BY = 271,                      /* BY  */
-    AS = 272,                      /* AS  */
-    ON = 273,                      /* ON  */
-    WHERE = 274,                   /* WHERE  */
-    UPDATE = 275,                  /* UPDATE  */
-    SET = 276,                     /* SET  */
-    SELECT = 277,                  /* SELECT  */
-    INT = 278,                     /* INT  */
-    CHAR = 279,                    /* CHAR  */
-    FLOAT = 280,                   /* FLOAT  */
-    INDEX = 281,                   /* INDEX  */
-    AND = 282,                     /* AND  */
-    JOIN = 283,                    /* JOIN  */
-    EXIT = 284,                    /* EXIT  */
-    HELP = 285,                    /* HELP  */
-    TXN_BEGIN = 286,               /* TXN_BEGIN  */
-    TXN_COMMIT = 287,              /* TXN_COMMIT  */
-    TXN_ABORT = 288,               /* TXN_ABORT  */
-    TXN_ROLLBACK = 289,            /* TXN_ROLLBACK  */
-    ORDER_BY = 290,                /* ORDER_BY  */
-    ENABLE_NESTLOOP = 291,         /* ENABLE_NESTLOOP  */
-    ENABLE_SORTMERGE = 292,        /* ENABLE_SORTMERGE  */
-    EXPLAIN = 293,                 /* EXPLAIN  */
-    LEQ = 294,                     /* LEQ  */
-    NEQ = 295,                     /* NEQ  */
-    GEQ = 296,                     /* GEQ  */
-    T_EOF = 297,                   /* T_EOF  */
-    IDENTIFIER = 298,              /* IDENTIFIER  */
-    VALUE_STRING = 299,            /* VALUE_STRING  */
-    VALUE_INT = 300,               /* VALUE_INT  */
-    VALUE_FLOAT = 301,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 302               /* VALUE_BOOL  */
+    GROUP = 271,                   /* GROUP  */
+    BY = 272,                      /* BY  */
+    AS = 273,                      /* AS  */
+    ON = 274,                      /* ON  */
+    LEFT = 275,                    /* LEFT  */
+    RIGHT = 276,                   /* RIGHT  */
+    INNER = 277,                   /* INNER  */
+    SEMI = 278,                    /* SEMI  */
+    HAVING = 279,                  /* HAVING  */
+    WHERE = 280,                   /* WHERE  */
+    UPDATE = 281,                  /* UPDATE  */
+    SET = 282,                     /* SET  */
+    SELECT = 283,                  /* SELECT  */
+    INT = 284,                     /* INT  */
+    CHAR = 285,                    /* CHAR  */
+    FLOAT = 286,                   /* FLOAT  */
+    INDEX = 287,                   /* INDEX  */
+    AND = 288,                     /* AND  */
+    JOIN = 289,                    /* JOIN  */
+    EXIT = 290,                    /* EXIT  */
+    HELP = 291,                    /* HELP  */
+    TXN_BEGIN = 292,               /* TXN_BEGIN  */
+    TXN_COMMIT = 293,              /* TXN_COMMIT  */
+    TXN_ABORT = 294,               /* TXN_ABORT  */
+    TXN_ROLLBACK = 295,            /* TXN_ROLLBACK  */
+    ORDER_BY = 296,                /* ORDER_BY  */
+    ENABLE_NESTLOOP = 297,         /* ENABLE_NESTLOOP  */
+    ENABLE_SORTMERGE = 298,        /* ENABLE_SORTMERGE  */
+    EXPLAIN = 299,                 /* EXPLAIN  */
+    MAX = 300,                     /* MAX  */
+    MIN = 301,                     /* MIN  */
+    SUM = 302,                     /* SUM  */
+    COUNT = 303,                   /* COUNT  */
+    AVG = 304,                     /* AVG  */
+    LEQ = 305,                     /* LEQ  */
+    NEQ = 306,                     /* NEQ  */
+    GEQ = 307,                     /* GEQ  */
+    T_EOF = 308,                   /* T_EOF  */
+    IDENTIFIER = 309,              /* IDENTIFIER  */
+    VALUE_STRING = 310,            /* VALUE_STRING  */
+    VALUE_INT = 311,               /* VALUE_INT  */
+    VALUE_FLOAT = 312,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 313               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -107,7 +118,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 16 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 16 "/Users/linshangjin/db/src/parser/yacc.y"
 
     std::string* sv_str;
     int sv_int;
@@ -125,7 +136,11 @@ union YYSTYPE
     //别名
     std::shared_ptr<ast::TableRef> sv_table_ref;
     std::vector<std::shared_ptr<ast::TableRef>>* sv_table_refs;
-    
+    // 聚合函数类型
+    int sv_aggr_type;  // 用于聚合函数类型的标识符
+    //JOIN expr
+    std::shared_ptr<ast::JoinExpr> sv_join_expr;
+
     std::shared_ptr<ast::Col> sv_col;
     std::vector<std::shared_ptr<ast::Col>>* sv_cols;
     std::shared_ptr<ast::SetClause> sv_set_clause;
@@ -133,10 +148,11 @@ union YYSTYPE
     std::shared_ptr<ast::BinaryExpr> sv_cond;
     std::vector<std::shared_ptr<ast::BinaryExpr>>* sv_conds;
     std::shared_ptr<ast::OrderBy> sv_orderby;
+    std::shared_ptr<ast::GroupBy> sv_groupby;
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 140 "/Users/wangyumeng/db/src/parser/yacc.tab.h"
+#line 156 "/Users/linshangjin/db/src/parser/yacc.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -164,4 +180,4 @@ struct YYLTYPE
 int yyparse (void);
 
 
-#endif /* !YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */
+#endif /* !YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */

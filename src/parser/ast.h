@@ -201,6 +201,14 @@ struct OrderBy : public TreeNode
        cols(std::move(cols_)), orderby_dir(std::move(orderby_dir_)) {}
 };
 
+struct GroupBy : public TreeNode
+{
+    std::vector<std::shared_ptr<Col>> cols;         // 分类的组
+    std::vector<std::shared_ptr<BinaryExpr>> conds; // having条件
+
+    GroupBy(std::vector<std::shared_ptr<Col>> cols_, std::vector<std::shared_ptr<BinaryExpr>> conds_) : cols(std::move(cols_)), conds(std::move(conds_)) {}
+};
+
 struct InsertStmt : public TreeNode {
     std::shared_ptr<TableRef> table_ref; // HP: 使用TableRef来存储表名和别名
     std::string tab_name;
@@ -296,18 +304,23 @@ struct SelectStmt : public TreeNode {
     std::vector<std::shared_ptr<BinaryExpr>> conds;
     std::vector<std::shared_ptr<JoinExpr>> jointree;
     std::vector<std::shared_ptr<BinaryExpr>> join_conds;
-    
+
+    std::shared_ptr<GroupBy> group;
+
     bool has_sort;
     std::shared_ptr<OrderBy> order;
 
     SelectStmt(std::vector<std::shared_ptr<Col>> cols_,
                std::shared_ptr<TreeNode> from_clause_,
                std::vector<std::shared_ptr<BinaryExpr>> conds_,
-               std::shared_ptr<OrderBy> order_) : 
+               std::shared_ptr<OrderBy> order_,
+               std::shared_ptr<GroupBy> group_) : 
                cols(std::move(cols_)), 
                from_clause(std::move(from_clause_)),
                conds(std::move(conds_)),
+               group(std::move(group_)),
                order(std::move(order_))
+                
     {
         has_sort = (bool)order;
         extractTablesFromClause();
@@ -401,6 +414,8 @@ struct SemValue {
     std::vector<std::shared_ptr<BinaryExpr>> sv_conds;
 
     std::shared_ptr<OrderBy> sv_orderby;
+
+    std::shared_ptr<GroupBy> sv_groupby;
 
     SetKnobType sv_setKnobType;
 };

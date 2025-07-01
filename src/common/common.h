@@ -33,6 +33,8 @@ struct TabCol
     std::string tab_name;
     // 列名
     std::string col_name;
+    //聚合函数
+    ast::AggregationType aggr;
     // 这里比的啥？？？HP疑问
     friend bool operator<(const TabCol &x, const TabCol &y)
     {

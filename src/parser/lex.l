@@ -93,7 +93,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "SUM" { return SUM; }
 "COUNT" { return COUNT; }
 "AVG" { return AVG; }
-
+"GROUP" {return GROUP; }
 "LEFT"      { return LEFT; }
 "RIGHT"     { return RIGHT; }
 "INNER"     { return INNER; }

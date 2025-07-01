@@ -38,6 +38,13 @@ class Query{
     std::vector<SetClause> set_clauses;
     //insert 的values值
     std::vector<Value> values;
+    
+    //聚合tag
+    bool has_aggr;
+    // group分组的属性
+    std::vector<TabCol> group_cols;
+    // having条件
+    std::vector<Condition> having_conds;
 
     /**
      * HQZ: 添加对Explain语句的支持

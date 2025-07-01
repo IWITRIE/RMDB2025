@@ -42,6 +42,7 @@ using namespace ast;
     std::shared_ptr<ast::BinaryExpr> sv_cond;
     std::vector<std::shared_ptr<ast::BinaryExpr>>* sv_conds;
     std::shared_ptr<ast::OrderBy> sv_orderby;
+    std::shared_ptr<ast::GroupBy> sv_groupby;
     int sv_orderby_dir;
     int sv_setKnobType;
 }
@@ -54,8 +55,8 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON LEFT RIGHT INNER SEMI 
-WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING
+WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG 
 // non-keywords
 %token LEQ NEQ GEQ T_EOF 
 
@@ -90,6 +91,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_CO
 %type <sv_conds> whereClause optWhereClause optJoinonClause
 %type <sv_orderby>  order_clause opt_order_clause
 %type <sv_orderby_dir> opt_asc_desc
+%type <sv_groupby>  opt_group_clause
 %type <sv_setKnobType> set_knob_type
 
 // 聚合函数类型
@@ -206,9 +208,9 @@ dml:
     {
         $$ = std::make_shared<UpdateStmt>($2, $4, $5);
     }
-    |   SELECT selector FROM fromClause optWhereClause opt_order_clause
+    |   SELECT selector FROM fromClause optWhereClause opt_order_clause opt_group_clause
     {
-        $$ = std::make_shared<SelectStmt>($2, $4, $5, $6);
+        $$ = std::make_shared<SelectStmt>($2, $4, $5, $6, $7);
     }
     ;
 
@@ -542,6 +544,20 @@ order_clause:
         $$ = std::make_shared<OrderBy>($1, $2);
     }
     ;   
+    
+opt_group_clause:
+    GROUP BY colList
+    { 
+        auto group_by = std::make_shared<GroupBy>($3);
+        $$ = group_by;
+    }
+    | GROUP BY colList HAVING whereClause
+    {
+        auto group_by = std::make_shared<GroupBy>($3, $5);
+        $$ = group_by;
+    }
+    |   /* epsilon */ { /* ignore*/ }
+    ;
 
 opt_asc_desc:
     ASC          { $$ = OrderBy_ASC;     }
