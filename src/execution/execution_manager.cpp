@@ -273,7 +273,7 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
                 sorted_conds_str[i] = tmp;
             }
             std::sort(sorted_conds_str.begin(), sorted_conds_str.end(),
-                      [this](const std::string &a, const std::string &b)
+                      [](const std::string &a, const std::string &b)
                       {
                           return a < b;
                       });
@@ -369,7 +369,7 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
             sorted_conds[i] = tmp;
         }
         std::sort(sorted_conds.begin(), sorted_conds.end(),
-                  [this](const std::string &a, const std::string &b)
+                  [](const std::string &a, const std::string &b)
                   {
                       return a < b;
                   });

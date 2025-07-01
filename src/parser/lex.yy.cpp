@@ -1,6 +1,6 @@
-#line 1 "/Users/linshangjin/db/src/parser/lex.yy.cpp"
+#line 2 "lex.yy.cpp"
 
-#line 3 "/Users/linshangjin/db/src/parser/lex.yy.cpp"
+#line 4 "lex.yy.cpp"
 
 #define  YY_INT_ALIGNED short int
 
@@ -71,7 +71,6 @@ typedef int16_t flex_int16_t;
 typedef uint16_t flex_uint16_t;
 typedef int32_t flex_int32_t;
 typedef uint32_t flex_uint32_t;
-typedef uint64_t flex_uint64_t;
 #else
 typedef signed char flex_int8_t;
 typedef short int flex_int16_t;
@@ -180,7 +179,7 @@ typedef struct yy_buffer_state *YY_BUFFER_STATE;
 typedef size_t yy_size_t;
 #endif
 
-extern yy_size_t yyleng;
+extern int yyleng;
 
 extern FILE *yyin, *yyout;
 
@@ -223,7 +222,7 @@ struct yy_buffer_state
 	/* Number of characters read into yy_ch_buf, not including EOB
 	 * characters.
 	 */
-	yy_size_t yy_n_chars;
+	int yy_n_chars;
 
 	/* Whether we "own" the buffer - i.e., we know we created it,
 	 * and can realloc() it to grow it, and should free() it to
@@ -292,8 +291,8 @@ static YY_BUFFER_STATE * yy_buffer_stack = NULL; /**< Stack as an array. */
 
 /* yy_hold_char holds the character lost when yytext is formed. */
 static char yy_hold_char;
-static yy_size_t yy_n_chars;		/* number of characters read into yy_ch_buf */
-yy_size_t yyleng;
+static int yy_n_chars;		/* number of characters read into yy_ch_buf */
+int yyleng;
 
 /* Points to current character in buffer. */
 static char *yy_c_buf_p = NULL;
@@ -320,7 +319,7 @@ static void yy_init_buffer ( YY_BUFFER_STATE b, FILE *file  );
 
 YY_BUFFER_STATE yy_scan_buffer ( char *base, yy_size_t size  );
 YY_BUFFER_STATE yy_scan_string ( const char *yy_str  );
-YY_BUFFER_STATE yy_scan_bytes ( const char *bytes, yy_size_t len  );
+YY_BUFFER_STATE yy_scan_bytes ( const char *bytes, int len  );
 
 void *yyalloc ( yy_size_t  );
 void *yyrealloc ( void *, yy_size_t  );
@@ -376,7 +375,7 @@ static void yynoreturn yy_fatal_error ( const char* msg  );
  */
 #define YY_DO_BEFORE_ACTION \
 	(yytext_ptr) = yy_bp; \
-	yyleng = (yy_size_t) (yy_cp - yy_bp); \
+	yyleng = (int) (yy_cp - yy_bp); \
 	(yy_hold_char) = *yy_cp; \
 	*yy_cp = '\0'; \
 	(yy_c_buf_p) = yy_cp;
@@ -677,9 +676,9 @@ char *yytext;
         } \
     }
 
-#line 680 "/Users/linshangjin/db/src/parser/lex.yy.cpp"
+#line 680 "lex.yy.cpp"
 
-#line 682 "/Users/linshangjin/db/src/parser/lex.yy.cpp"
+#line 682 "lex.yy.cpp"
 
 #define INITIAL 0
 #define STATE_COMMENT 1
@@ -719,7 +718,7 @@ FILE *yyget_out ( void );
 
 void yyset_out  ( FILE * _out_str  );
 
-			yy_size_t yyget_leng ( void );
+			int yyget_leng ( void );
 
 char *yyget_text ( void );
 
@@ -794,7 +793,7 @@ static int input ( void );
 	if ( YY_CURRENT_BUFFER_LVALUE->yy_is_interactive ) \
 		{ \
 		int c = '*'; \
-		yy_size_t n; \
+		int n; \
 		for ( n = 0; n < max_size && \
 			     (c = getc( yyin )) != EOF && c != '\n'; ++n ) \
 			buf[n] = (char) c; \
@@ -917,7 +916,7 @@ YY_DECL
 
 #line 48 "lex.l"
     /* block comment */
-#line 920 "/Users/linshangjin/db/src/parser/lex.yy.cpp"
+#line 920 "lex.yy.cpp"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -1207,37 +1206,37 @@ YY_RULE_SETUP
 	YY_BREAK
 case 46:
 YY_RULE_SETUP
-#line 99 "lex.l"
+#line 98 "lex.l"
 { return LEFT; }
 	YY_BREAK
 case 47:
 YY_RULE_SETUP
-#line 100 "lex.l"
+#line 99 "lex.l"
 { return RIGHT; }
 	YY_BREAK
 case 48:
 YY_RULE_SETUP
-#line 101 "lex.l"
+#line 100 "lex.l"
 { return INNER; }
 	YY_BREAK
 case 49:
 YY_RULE_SETUP
-#line 102 "lex.l"
+#line 101 "lex.l"
 { return SEMI; }
 	YY_BREAK
 case 50:
 YY_RULE_SETUP
-#line 103 "lex.l"
+#line 102 "lex.l"
 { return ENABLE_NESTLOOP; }
 	YY_BREAK
 case 51:
 YY_RULE_SETUP
-#line 104 "lex.l"
+#line 103 "lex.l"
 { return ENABLE_SORTMERGE; }
 	YY_BREAK
 case 52:
 YY_RULE_SETUP
-#line 105 "lex.l"
+#line 104 "lex.l"
 { 
     yylval->sv_bool = true;
     return VALUE_BOOL; 
@@ -1245,7 +1244,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 53:
 YY_RULE_SETUP
-#line 109 "lex.l"
+#line 108 "lex.l"
 {
     yylval->sv_bool = false;
     return VALUE_BOOL;
@@ -1253,34 +1252,34 @@ YY_RULE_SETUP
 	YY_BREAK
 case 54:
 YY_RULE_SETUP
-#line 113 "lex.l"
+#line 112 "lex.l"
 { return EXPLAIN; }
 	YY_BREAK
 /* operators */
 case 55:
 YY_RULE_SETUP
-#line 115 "lex.l"
+#line 114 "lex.l"
 { return GEQ; }
 	YY_BREAK
 case 56:
 YY_RULE_SETUP
-#line 116 "lex.l"
+#line 115 "lex.l"
 { return LEQ; }
 	YY_BREAK
 case 57:
 YY_RULE_SETUP
-#line 117 "lex.l"
+#line 116 "lex.l"
 { return NEQ; }
 	YY_BREAK
 case 58:
 YY_RULE_SETUP
-#line 118 "lex.l"
+#line 117 "lex.l"
 { return yytext[0]; }
 	YY_BREAK
 /* id */
 case 59:
 YY_RULE_SETUP
-#line 120 "lex.l"
+#line 119 "lex.l"
 {
     yylval->sv_str = yytext;
     return IDENTIFIER;
@@ -1289,7 +1288,7 @@ YY_RULE_SETUP
 /* literals */
 case 60:
 YY_RULE_SETUP
-#line 125 "lex.l"
+#line 124 "lex.l"
 {
     yylval->sv_int = atoi(yytext);
     return VALUE_INT;
@@ -1297,7 +1296,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 61:
 YY_RULE_SETUP
-#line 129 "lex.l"
+#line 128 "lex.l"
 {
     yylval->sv_float = atof(yytext);
     return VALUE_FLOAT;
@@ -1306,7 +1305,7 @@ YY_RULE_SETUP
 case 62:
 /* rule 62 can match eol */
 YY_RULE_SETUP
-#line 133 "lex.l"
+#line 132 "lex.l"
 {
     yylval->sv_str = std::string(yytext + 1, strlen(yytext) - 2);
     return VALUE_STRING;
@@ -1315,21 +1314,21 @@ YY_RULE_SETUP
 /* EOF */
 case YY_STATE_EOF(INITIAL):
 case YY_STATE_EOF(STATE_COMMENT):
-#line 138 "lex.l"
+#line 137 "lex.l"
 { return T_EOF; }
 	YY_BREAK
 /* unexpected char */
 case 63:
 YY_RULE_SETUP
-#line 140 "lex.l"
+#line 139 "lex.l"
 { std::cerr << "Lexer Error: unexpected character " << yytext[0] << std::endl; }
 	YY_BREAK
 case 64:
 YY_RULE_SETUP
-#line 141 "lex.l"
+#line 140 "lex.l"
 ECHO;
 	YY_BREAK
-#line 1332 "/Users/linshangjin/db/src/parser/lex.yy.cpp"
+#line 1332 "lex.yy.cpp"
 
 	case YY_END_OF_BUFFER:
 		{
@@ -1514,7 +1513,7 @@ static int yy_get_next_buffer (void)
 
 	else
 		{
-			yy_size_t num_to_read =
+			int num_to_read =
 			YY_CURRENT_BUFFER_LVALUE->yy_buf_size - number_to_move - 1;
 
 		while ( num_to_read <= 0 )
@@ -1528,7 +1527,7 @@ static int yy_get_next_buffer (void)
 
 			if ( b->yy_is_our_buffer )
 				{
-				yy_size_t new_size = b->yy_buf_size * 2;
+				int new_size = b->yy_buf_size * 2;
 
 				if ( new_size <= 0 )
 					b->yy_buf_size += b->yy_buf_size / 8;
@@ -1586,7 +1585,7 @@ static int yy_get_next_buffer (void)
 
 	if (((yy_n_chars) + number_to_move) > YY_CURRENT_BUFFER_LVALUE->yy_buf_size) {
 		/* Extend the array by 50%, plus the number we really need. */
-		yy_size_t new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
+		int new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
 		YY_CURRENT_BUFFER_LVALUE->yy_ch_buf = (char *) yyrealloc(
 			(void *) YY_CURRENT_BUFFER_LVALUE->yy_ch_buf, (yy_size_t) new_size  );
 		if ( ! YY_CURRENT_BUFFER_LVALUE->yy_ch_buf )
@@ -1689,7 +1688,7 @@ static int yy_get_next_buffer (void)
 
 		else
 			{ /* need more input */
-			yy_size_t offset = (yy_c_buf_p) - (yytext_ptr);
+			int offset = (int) ((yy_c_buf_p) - (yytext_ptr));
 			++(yy_c_buf_p);
 
 			switch ( yy_get_next_buffer(  ) )
@@ -2058,12 +2057,12 @@ YY_BUFFER_STATE yy_scan_string (const char * yystr )
  * 
  * @return the newly allocated buffer state object.
  */
-YY_BUFFER_STATE yy_scan_bytes  (const char * yybytes, yy_size_t  _yybytes_len )
+YY_BUFFER_STATE yy_scan_bytes  (const char * yybytes, int  _yybytes_len )
 {
 	YY_BUFFER_STATE b;
 	char *buf;
 	yy_size_t n;
-	yy_size_t i;
+	int i;
     
 	/* Get memory for full buffer, including space for trailing EOB's. */
 	n = (yy_size_t) (_yybytes_len + 2);
@@ -2105,7 +2104,7 @@ static void yynoreturn yy_fatal_error (const char* msg )
 	do \
 		{ \
 		/* Undo effects of setting up yytext. */ \
-        yy_size_t yyless_macro_arg = (n); \
+        int yyless_macro_arg = (n); \
         YY_LESS_LINENO(yyless_macro_arg);\
 		yytext[yyleng] = (yy_hold_char); \
 		(yy_c_buf_p) = yytext + yyless_macro_arg; \
@@ -2145,7 +2144,7 @@ FILE *yyget_out  (void)
 /** Get the length of the current token.
  * 
  */
-yy_size_t yyget_leng  (void)
+int yyget_leng  (void)
 {
         return yyleng;
 }
@@ -2295,6 +2294,6 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 141 "lex.l"
+#line 140 "lex.l"
 
 

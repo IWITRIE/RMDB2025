@@ -205,7 +205,9 @@ struct GroupBy : public TreeNode
 {
     std::vector<std::shared_ptr<Col>> cols;         // 分类的组
     std::vector<std::shared_ptr<BinaryExpr>> conds; // having条件
-
+    GroupBy(std::vector<std::shared_ptr<Col>> cols_) : cols(std::move(cols_)) {
+        conds.clear();
+    }
     GroupBy(std::vector<std::shared_ptr<Col>> cols_, std::vector<std::shared_ptr<BinaryExpr>> conds_) : cols(std::move(cols_)), conds(std::move(conds_)) {}
 };
 
