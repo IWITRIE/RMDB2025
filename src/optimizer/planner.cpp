@@ -141,7 +141,14 @@ std::shared_ptr<Plan> pop_scan(int *scantbl, std::string table, std::vector<std:
 
 std::shared_ptr<Query> Planner::logical_optimization(std::shared_ptr<Query> query, Context *context)
 {
-
+    /**
+     *  逻辑优化：
+     * 这里还没开始拆分成算子树，不在这处理节点下推
+     * 我们先去除一些不必要的条件
+     * TODO：HP：
+     * 1.死条件
+     */
+    
     // TODO 实现逻辑优化规则
 
     return query;
@@ -164,7 +171,7 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
     auto x = std::dynamic_pointer_cast<ast::SelectStmt>(query->parse);
     std::vector<std::string> tables = query->tables;
     std::vector<std::string> alias = query->alias;
-    // // Scan table , 生成表算子列表tab_nodes
+    // Scan table , 生成Scan表算子列表tab_nodes，生成Scanplan
     std::vector<std::shared_ptr<Plan>> table_scan_executors(tables.size());
     for (size_t i = 0; i < tables.size(); i++)
     {
@@ -172,6 +179,8 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
         // int index_no = get_indexNo(tables[i], curr_conds);
         std::vector<std::string> index_col_names;
         bool index_exist = get_index_cols(tables[i], curr_conds, index_col_names);
+        
+        //判断能不能用索引查询
         if (index_exist == false)
         { // 该表没有索引
             index_col_names.clear();
@@ -192,6 +201,7 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
     if (!query->jointree.empty()) {
         return build_join_plan_from_ast(query, table_scan_executors);
     }
+    // 如果没有join，那么肯定是单表，这里是不是不会进入这个return
     return build_join_plan_from_where(query, table_scan_executors);
 
     // // 获取where条件
@@ -491,6 +501,7 @@ std::shared_ptr<Plan> Planner::build_join_plan_from_ast(std::shared_ptr<Query> q
     std::map<std::string, std::shared_ptr<Plan>> table_map;
     for (size_t i = 0; i < query->tables.size(); i++) {
         table_map[query->tables[i]] = table_plans[i];
+        //这里别名也写了映射
         if (!query->alias[i].empty() && query->alias[i] != query->tables[i]) {
             table_map[query->alias[i]] = table_plans[i];
         }
@@ -509,7 +520,8 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     
     // 处理左子树
     if (auto left_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->left)) {
-        auto table_key = left_table->alias.empty() ? left_table->tab_name : left_table->alias;
+        // auto table_key = left_table->alias.empty() ? left_table->tab_name : left_table->alias;
+        auto table_key = left_table->tab_name;
         left_plan = table_map[table_key];
     } else if (auto left_join = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->left)) {
         left_plan = convert_join_expr_to_plan(left_join, table_map, query);
@@ -517,7 +529,8 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     
     // 处理右子树
     if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right)) {
-        auto table_key = right_table->alias.empty() ? right_table->tab_name : right_table->alias;
+        // auto table_key = right_table->alias.empty() ? right_table->tab_name : right_table->alias;
+        auto table_key = right_table->tab_name;
         right_plan = table_map[table_key];
     } else if (auto right_join = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->right)) {
         right_plan = convert_join_expr_to_plan(right_join, table_map, query);
@@ -527,6 +540,7 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     std::vector<std::string> tbAlias = query->alias;
     
     // 转换 JOIN 条件 - 从 AST 的 BinaryExpr 转换为 Condition
+    // 获取 ON 条件
     std::vector<Condition> join_conditions;
     for (const auto& ast_cond : join_expr->on_conds) {
         Condition cond;

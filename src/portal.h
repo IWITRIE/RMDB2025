@@ -83,7 +83,9 @@ public:
             {
             case T_select:
             {
+                //生成投影节点
                 std::shared_ptr<ProjectionPlan> p = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_);
+                //转执行器
                 std::unique_ptr<AbstractExecutor> root = convert_plan_executor(p, context);
                 return std::make_shared<PortalStmt>(PORTAL_ONE_SELECT, std::move(p->sel_cols_), std::move(root), plan);
             }

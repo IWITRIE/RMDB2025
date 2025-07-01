@@ -84,7 +84,22 @@ class ScanPlan : public Plan
     
 };
 
-class JoinPlan : public Plan
+//HP:只加了这个类，啥接口都没写
+class FilterPlan : public Plan
+{
+    public:
+        FilterPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<Condition> conds)
+        {
+            Plan::tag = tag;
+            subplan_ = std::move(subplan);
+            conds_ = std::move(conds);
+        }
+        ~FilterPlan(){}
+        std::shared_ptr<Plan> subplan_;
+        std::vector<Condition> conds_;
+};
+
+    class JoinPlan : public Plan
 {
     public:
         JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds,std::vector<std::string> tbName,std::vector<std::string> alias)
@@ -233,13 +248,14 @@ class ExplainPlan : public Plan
 };
 
 class plannerInfo{
+    //记录plan的信息
     public:
-    std::shared_ptr<ast::SelectStmt> parse;
-    std::vector<Condition> where_conds;
-    std::vector<TabCol> sel_cols;
+    std::shared_ptr<ast::SelectStmt> parse;//select的解析结果
+    std::vector<Condition> where_conds;//where条件
+    std::vector<TabCol> sel_cols;//投影条件
     std::shared_ptr<Plan> plan;
     std::vector<std::shared_ptr<Plan>> table_scan_executors;
-    std::vector<SetClause> set_clauses;
+    std::vector<SetClause> set_clauses;//update的set条件
     plannerInfo(std::shared_ptr<ast::SelectStmt> parse_):parse(std::move(parse_)){}
 
 };
