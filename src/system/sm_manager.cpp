@@ -280,6 +280,7 @@ void SmManager::create_index(const std::string &tab_name, const std::vector<std:
     RmScan rm_scan(rm_handle);
     while (!rm_scan.is_end())
     {
+        auto rid = rm_scan.rid();
         auto record = rm_handle->get_record(rm_scan.rid(), context);
         int offset = 0;
         for (size_t i = 0; i < cols.size(); ++i)
@@ -292,6 +293,8 @@ void SmManager::create_index(const std::string &tab_name, const std::vector<std:
         {
             throw RMDBError("Index duplicate key error");
         }
+        ih->insert_entry(key, rid, context->txn_);
+        rm_scan.next();
     }
     // tab.indexes.push_back(IndexMeta{tab_name, col_tot_len, (int)cols.size(), cols});
     // ihs_.emplace(ix_manager_->get_index_name(tab_name, col_names), std::move(index_handle));

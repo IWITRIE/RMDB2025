@@ -16,6 +16,8 @@ drop index warehouse (id,name);
 show index from warehouse;
 
 -- 2
+DROP table warehouse;
+
 create table warehouse (w_id int, name char(8));
 
 insert into warehouse values (10 , 'qweruiop');
@@ -51,6 +53,7 @@ select * from warehouse where w_id = 100 and name = 'qwerghjk';
 select * from warehouse where w_id < 600 and name > 'bztyhnmj';
 
 -- 3
+DROP table warehouse;
 create table warehouse (w_id int, name char(8));
 
 insert into warehouse values (10 , 'qweruiop');
@@ -71,4 +74,5 @@ select * from warehouse where w_id = 10;
 
 select * from warehouse where w_id < 534 and w_id > 100;
 
+DROP table warehouse;
 -- 4
