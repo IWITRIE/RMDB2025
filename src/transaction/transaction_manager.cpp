@@ -28,13 +28,13 @@ Transaction * TransactionManager::begin(Transaction* txn, LogManager* log_manage
     // 4. 返回当前事务指针
     // 如果需要支持MVCC请在上述过程中添加代码
     if(txn != nullptr) return txn;
-    // std::unique_lock<std::shared_mutex> lock(latch_);
+    //std::unique_lock<std::shared_mutex> lock(latch_);
     auto new_txn=new Transaction(next_txn_id_);
-    new_txn = new Transaction(next_txn_id_);
-    txn_map[next_txn_id_] = new_txn;
+    //new_txn = new Transaction(next_txn_id_);
+    txn_map[next_txn_id_.load()] = new_txn;
     new_txn->set_start_ts(next_timestamp_);
-    next_txn_id_++;
-    next_timestamp_++;
+    next_txn_id_.fetch_add(1);
+    next_timestamp_.fetch_add(1);
     BeginLogRecord log_record(new_txn->get_transaction_id());
     log_record.prev_lsn_ = new_txn->get_prev_lsn();
     lsn_t curr_lsn = log_manager->add_log_to_buffer(&log_record);
@@ -68,6 +68,10 @@ void TransactionManager::commit(Transaction* txn, LogManager* log_manager) {
     log_record.prev_lsn_ = txn->get_prev_lsn();
     auto curr_lsn = log_manager->add_log_to_buffer(&log_record);
     txn->set_prev_lsn(curr_lsn);
+    
+    log_manager->flush_log_to_disk();
+    txn->set_state(TransactionState::COMMITTED);
+
     for(auto itor = txn->get_write_set()->begin(); itor != txn->get_write_set()->end();){
         delete *itor;
         itor = txn->get_write_set()->erase(itor);
@@ -77,9 +81,8 @@ void TransactionManager::commit(Transaction* txn, LogManager* log_manager) {
         lock_manager_->unlock(txn, *itor);
         itor = txn->get_lock_set()->erase(itor);
     }
-    log_manager->flush_log_to_disk();
-    txn->set_state(TransactionState::COMMITTED);
     
+    //txn_map.erase(txn->get_transaction_id());
 }
 
 /**
@@ -114,7 +117,7 @@ void TransactionManager::abort(Transaction* txn, LogManager* log_manager) {
             file_handle->insert_record(write_record->GetRid(), write_record->GetRecord().data);
         }
         
-        // 处理索引回滚
+        //处理索引回滚
         for (auto& index : table.indexes) {
             auto index_handle = sm_manager_->ihs_.at(
                 sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)
@@ -196,4 +199,5 @@ void TransactionManager::abort(Transaction* txn, LogManager* log_manager) {
     // 4. 刷入磁盘并更新事务状态
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::ABORTED);
+    
 }
