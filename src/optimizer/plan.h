@@ -102,16 +102,17 @@ class FilterPlan : public Plan
     class JoinPlan : public Plan
 {
     public:
-        JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds,std::vector<std::string> tbName,std::vector<std::string> alias)
+        JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds,std::vector<std::string> tbName,std::vector<std::string> alias,JoinType _type=INNER_JOIN)
         {
             Plan::tag = tag;
             left_ = std::move(left);
             right_ = std::move(right);
             conds_ = std::move(conds);
-            type = INNER_JOIN;
+            type = _type;
 
             tbName_=std::move(tbName);
             alias_ = std::move(alias);
+
             
         }
         ~JoinPlan(){}

@@ -90,6 +90,8 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         }
 
         std::vector<ColMeta> all_cols;
+        
+        get_all_cols(query->tables, all_cols);
         // 对这个地方进行修改，将原本的所有表改为有效表的处理
         // get_all_cols(query->tables, all_cols);
         get_all_cols(effective_tables, all_cols);
