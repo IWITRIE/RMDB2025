@@ -30,8 +30,9 @@ using namespace ast;
     //别名
     std::shared_ptr<ast::TableRef> sv_table_ref;
     std::vector<std::shared_ptr<ast::TableRef>>* sv_table_refs;
+    // 聚合函数类型
+    int sv_aggr_type;  // 用于聚合函数类型的标识符
     //JOIN expr
-    
     std::shared_ptr<ast::JoinExpr> sv_join_expr;
 
     std::shared_ptr<ast::Col> sv_col;
@@ -53,10 +54,10 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON LEFT RIGHT INNER SEMI
-WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER BY AS ON LEFT RIGHT INNER SEMI 
+WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG
 // non-keywords
-%token LEQ NEQ GEQ T_EOF
+%token LEQ NEQ GEQ T_EOF 
 
 // type-specific tokens
 %token <sv_str> IDENTIFIER VALUE_STRING
@@ -90,6 +91,9 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_CO
 %type <sv_orderby>  order_clause opt_order_clause
 %type <sv_orderby_dir> opt_asc_desc
 %type <sv_setKnobType> set_knob_type
+
+// 聚合函数类型
+%type <sv_aggr_type> opt_aggregate
 
 %type<sv_join_expr> joinExpr
 %type<sv_node> fromClause tableSource
@@ -385,13 +389,14 @@ optWhereClause:
     }
     ;
     
-optJoinonClause:
-        /* epsilon */ { /* ignore*/ }
+/* optJoinonClause:
+
     |   ON whereClause
     {
         $$ = $2;
     }
-    ;
+    ; 
+*/
 
 whereClause:
         condition 
@@ -405,6 +410,24 @@ whereClause:
     ;
 
 col:
+        opt_aggregate '(' tbName '.' colName ')'
+    {
+        $$ = std::make_shared<Col>($3, $5);
+        $$->aggr_type = $1;
+    }
+    |
+        opt_aggregate '(' colName ')'
+    {
+        $$ = std::make_shared<Col>("", $3);
+        $$->aggr_type = $1;
+    }
+    |
+        opt_aggregate '(' '*' ')'
+    {
+        $$ = std::make_shared<Col>("", "*");
+        $$->aggr_type = $1;
+    }
+    |
         tbName '.' colName
     {
         $$ = std::make_shared<Col>($1, $3);
@@ -490,7 +513,7 @@ selector:
     |   colList
     ;
 
-tableList:
+/* tableList:
         tbName_alias
     {
         $$ = std::vector<std::shared_ptr<ast::TableRef>>{$1};
@@ -503,7 +526,7 @@ tableList:
     {
         $$.push_back($3);
     }
-    ;
+    ; */
 
 opt_order_clause:
     ORDER BY order_clause      
@@ -530,6 +553,14 @@ set_knob_type:
     ENABLE_NESTLOOP { $$ = EnableNestLoop; }
     |   ENABLE_SORTMERGE { $$ = EnableSortMerge; }
     ;
+// 聚合函数
+opt_aggregate:
+    /* empty */ { $$ = NO_AGGR; }
+    | MAX { $$ = AGGR_TYPE_MAX; }
+    | MIN { $$ = AGGR_TYPE_MIN; }
+    | SUM { $$ = AGGR_TYPE_SUM; }
+    | COUNT { $$ = AGGR_TYPE_COUNT; }
+    | AVG { $$ = AGGR_TYPE_AVG; }
 
 //表+别名
 tbName_alias:

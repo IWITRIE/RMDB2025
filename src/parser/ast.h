@@ -17,7 +17,15 @@ enum JoinType {
     INNER_JOIN, LEFT_JOIN, RIGHT_JOIN, FULL_JOIN, SEMI_JOIN
 };
 namespace ast {
-
+//聚合函数枚举类型
+enum AggregationType {
+    NO_AGGR,
+    AGGR_TYPE_COUNT,
+    AGGR_TYPE_MAX,
+    AGGR_TYPE_MIN,
+    AGGR_TYPE_SUM,
+    AGGR_TYPE_AVG
+};
 
 
 enum SvType {
@@ -160,7 +168,9 @@ struct BoolLit : public Value {
 
 struct Col : public Expr {
     std::string tab_name;
+    //HP：这里col_name可能是“*”，表示聚合函数count的情况
     std::string col_name;
+    AggregationType aggr_type = NO_AGGR; // 聚合函数类型，默认为无聚合
 
     Col(std::string tab_name_, std::string col_name_) :
             tab_name(std::move(tab_name_)), col_name(std::move(col_name_)) {}
@@ -360,6 +370,9 @@ struct SemValue {
     std::vector<std::shared_ptr<TableRef>> sv_table_refs;
 
     std::shared_ptr<TreeNode> sv_node;
+
+    //聚合函数
+    AggregationType sv_aggr_type;
 
     /**
      * HQZ: 添加JOINEXPR的支持

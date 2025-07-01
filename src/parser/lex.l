@@ -87,10 +87,13 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "ASC" { return ASC; }
 "AS" {return AS; }
 "ON" { return ON; }
+    /* 聚合函数 */
 "MAX" { return MAX; }
 "MIN" { return MIN; }
 "SUM" { return SUM; }
 "COUNT" { return COUNT; }
+"AVG" { return AVG; }
+
 "LEFT"      { return LEFT; }
 "RIGHT"     { return RIGHT; }
 "INNER"     { return INNER; }
