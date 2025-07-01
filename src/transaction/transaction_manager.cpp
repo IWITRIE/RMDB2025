@@ -30,7 +30,7 @@ Transaction * TransactionManager::begin(Transaction* txn, LogManager* log_manage
     if(txn != nullptr) return txn;
     // std::unique_lock<std::shared_mutex> lock(latch_);
     auto new_txn=new Transaction(next_txn_id_);
-
+    new_txn = new Transaction(next_txn_id_);
     txn_map[next_txn_id_] = new_txn;
     new_txn->set_start_ts(next_timestamp_);
     next_txn_id_++;
@@ -116,13 +116,8 @@ void TransactionManager::abort(Transaction* txn, LogManager* log_manager) {
         
         // 处理索引回滚
         for (auto& index : table.indexes) {
-            std::vector<std::string> col_names;
-            for (const auto& col : index.cols) {
-                col_names.push_back(col.name);
-            }
-            
             auto index_handle = sm_manager_->ihs_.at(
-                sm_manager_->get_ix_manager()->get_index_name(table_name, col_names)
+                sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)
             ).get();
             
             char* key = new char[index.col_tot_len];
