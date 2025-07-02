@@ -129,6 +129,10 @@ struct TabMeta {
 
     /* 根据字段名称集合获取索引元数据 */
     std::vector<IndexMeta>::iterator get_index_meta(const std::vector<std::string>& col_names) {
+        /**
+         * HQZ: 对这里的逻辑进行修改，先找完全匹配的索引元数据，找不到再去寻找匹配前缀的索引
+         */
+        // 先找完全匹配的索引列
         for(auto index = indexes.begin(); index != indexes.end(); ++index) {
             if((*index).col_num != col_names.size()) continue;
             auto& index_cols = (*index).cols;
@@ -137,6 +141,20 @@ struct TabMeta {
                 if(index_cols[i].name.compare(col_names[i]) != 0) 
                     break;
             }
+            if(i == col_names.size()) return index;
+        }
+        // 再找部分前缀匹配的索引列
+        for(auto index = indexes.begin(); index != indexes.end(); ++index) {
+            // 索引字段数量必须大于等于查询字段数量（前缀匹配）
+            if((*index).col_num < col_names.size()) continue;
+            auto& index_cols = (*index).cols;
+            size_t i = 0;
+            // 检查查询字段是否是索引字段的前缀
+            for(; i < col_names.size(); ++i) {
+                if(index_cols[i].name.compare(col_names[i]) != 0) 
+                    break;
+            }
+            // 如果所有查询字段都匹配了索引的前缀部分
             if(i == col_names.size()) return index;
         }
         throw IndexNotFoundError(name, col_names);

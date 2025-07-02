@@ -68,6 +68,9 @@ public:
         // index_no_ = index_no;
         index_col_names_ = index_col_names;
         index_meta_ = *(tab_.get_index_meta(index_col_names_));
+
+        bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
+
         fh_ = sm_manager_->fhs_.at(tab_name_).get();
         cols_ = tab_.cols;
         len_ = cols_.back().offset + cols_.back().len;
@@ -180,7 +183,12 @@ public:
     void beginTuple() override
     {
         // 打开索引文件,获取索引管理
-        IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index_col_names_)).get();
+        //添加实现，来保证可以正确打开匹配到的索引文件
+        std::vector<std::string> full_index_col_names;
+        for (const auto& col : index_meta_.cols) {
+            full_index_col_names.push_back(col.name);
+        }
+        IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
         // 创建空key
         char *key = new char[index_meta_.col_tot_len];
         int offset = build_equal_key(key);
@@ -319,6 +327,34 @@ private:
         int offset = start;
         for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
         {
+            bool is_beyond_query_cols = (i >= (int)index_col_names_.size());
+            
+            if (is_beyond_query_cols) {
+                // 对于超出查询范围的列，设置为边界值
+                switch (index_meta_.cols[i].type)
+                {
+                case TYPE_INT:
+                    *(int *)(key + offset) = is_lower_bound ? 
+                        std::numeric_limits<int>::min() : std::numeric_limits<int>::max();
+                    break;
+                case TYPE_FLOAT:
+                    *(float *)(key + offset) = is_lower_bound ? 
+                        std::numeric_limits<float>::lowest() : std::numeric_limits<float>::max();
+                    break;
+                case TYPE_STRING:
+                    if (is_lower_bound) {
+                        memset(key + offset, 0, index_meta_.cols[i].len);
+                    } else {
+                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                    }
+                    break;
+                default:
+                    break;
+                }
+                offset += index_meta_.cols[i].len;
+                continue;
+            }
+            
             bool need_fill = is_lower_bound ? other_col_range[i].has_lower_bound : other_col_range[i].has_upper_bound;
             Value &val = is_lower_bound ? other_col_range[i].lower_val : other_col_range[i].upper_val;
             if (!need_fill)

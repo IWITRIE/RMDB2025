@@ -15,4 +15,5 @@ SELECT * FROM warehouse ;
 DROP INDEX warehouse(w_id);
 CREATE INDEX warehouse(w_id,name);
 SELECT * FROM warehouse WHERE w_id = 1;
+SELECT * FROM warehouse WHERE w_id > 1;
 SELECT * FROM warehouse ;
