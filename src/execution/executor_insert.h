@@ -41,7 +41,7 @@ public:
     };
 
     std::unique_ptr<RmRecord> Next() override
-    {   
+    {
         RmRecord rec(fh_->get_file_hdr().record_size);
 
         // Make record buffer先构建数据
@@ -56,8 +56,7 @@ public:
             val.init_raw(col.len);
             memcpy(rec.data + col.offset, val.raw->data, col.len);
         }
-        //先写日志
-      
+        // 先写日志
 
         // Done: 这边已经随着插入更新了insert的索引
         for (size_t i = 0; i < tab_.indexes.size(); ++i)
@@ -66,10 +65,10 @@ public:
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
             char *key = new char[index.col_tot_len];
             int offset = 0;
-            for (size_t i = 0; i < index.col_num; ++i)
+            for (size_t j = 0; j < index.col_num; ++j)
             {
-                memcpy(key + offset, rec.data + index.cols[i].offset, index.cols[i].len);
-                offset += index.cols[i].len;
+                memcpy(key + offset, rec.data + index.cols[j].offset, index.cols[j].len);
+                offset += index.cols[j].len;
             }
             std::vector<Rid> tmp_result;
             // Done : 唯一性索引检查
@@ -82,9 +81,9 @@ public:
             {
                 ih->insert_entry(key, rid_, context_->txn_);
             }
-            delete []key;
+            delete[] key;
         }
-        
+
         // Insert into record file
         rid_ = fh_->insert_record(rec.data, context_);
         return nullptr;
