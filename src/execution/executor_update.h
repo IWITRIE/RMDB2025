@@ -81,89 +81,72 @@ public:
     }
     std::unique_ptr<RmRecord> Next() override
     {
-        // 键值
         char *key = new char[tab_.get_col_total_len()];
-        // Done： 唯一性检查
-        // for (auto &index : update_indexes_)
-        // {
-        //     // 获取索引管理
-        //     std::vector<Rid> result;
-        //     auto ih_tmp = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-        //     if (ih_tmp->get_value(key, &result, context_->txn_))
-        //     {
-        //         throw IndexDuplicateKeyError();
-        //         break;
-        //     }
-        // }
-
         for (auto &rid : rids_)
         {
             auto rec = fh_->get_record(rid, context_);
-            // 检查记录是否存在
             if (rec == nullptr)
             {
                 delete[] key;
                 throw RecordNotFoundError(rid.page_no, rid.slot_no);
             }
-            // 生成新纪录
             std::unique_ptr<RmRecord> rec_new(new RmRecord(*rec));
             for (size_t i = 0; i < set_clauses_.size(); i++)
             {
-                // 将set的值写入到新的记录中
                 auto &col = tab_.cols[set_idxs_[i]];
                 auto &val = set_clauses_[i].rhs;
                 memcpy(rec_new->data + col.offset, val.raw->data, col.len);
             }
 
-            // 更新记录
-            fh_->update_record(rid, rec_new->data, context_);
-
-            // 先删除旧索引，在插入新索引
+            // 先检查所有相关索引的新 key 是否唯一（排除自己）
             for (auto &index : update_indexes_)
             {
-                // 获取索引管理
                 auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-                // 生成新key
                 int offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
                     memcpy(key + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                // 插入新索引之前检查存不存在
                 std::vector<Rid> tmp_result2;
                 bool success = ih->get_value(key, &tmp_result2, context_->txn_);
-                if (success && tmp_result2.size() == 1 && tmp_result2[0] == rid)
+                // 如果找到且不是自己，说明有冲突
+                if (success && !(tmp_result2.size() == 1 && tmp_result2[0] == rid))
                 {
+                    delete[] key;
                     throw RMDBError("has the same index entry");
                 }
-                else
-                {
-                    //ih->delete_entry(key, context_->txn_);
-                    ih->insert_entry(key, rid, context_->txn_);
-                }
+            }
 
-                // ？？？这个是不是应该要记录是否插入成功？不然的话终断了怎么办？
-                //ih->insert_entry(key, rid, context_->txn_);
-                // 生成旧key，并删除
-                offset = 0;
+            // 先删除旧索引，再插入新索引
+            for (auto &index : update_indexes_)
+            {
+                auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
+                // 删除旧索引
+                int offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
                     memcpy(key + offset, rec->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                // 删除之前检查存不存在
                 std::vector<Rid> tmp_result;
                 bool success2 = ih->get_value(key, &tmp_result, context_->txn_);
                 if (success2 && tmp_result.size() == 1 && tmp_result[0] == rid)
                 {
                     ih->delete_entry(key, context_->txn_);
                 }
-                else
+                // 插入新索引
+                offset = 0;
+                for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
-                    //throw RMDBError("don't find the old index entry");
+                    memcpy(key + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
+                    offset += index.cols[i].len;
                 }
+                ih->insert_entry(key, rid, context_->txn_);
             }
+
+            // 最后更新记录
+            fh_->update_record(rid, rec_new->data, context_);
         }
         delete[] key;
         return nullptr;
