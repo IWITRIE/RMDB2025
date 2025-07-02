@@ -66,7 +66,11 @@ select * from warehouse where w_id < 534 and w_id > 100;
 
 create index warehouse(w_id);
 
+select * from warehouse where w_id = 10;
+
 insert into warehouse values (500, 'lastdanc');
+
+select * from warehouse where w_id = 10;
 
 update warehouse set w_id = 507 where w_id = 534;
 

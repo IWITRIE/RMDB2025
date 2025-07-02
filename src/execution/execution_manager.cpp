@@ -176,6 +176,7 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
     if (auto *root = dynamic_cast<ProjectionExecutor *>(executorTreeRoot.get()))
     {
         sel_col_alias = root->sel_col_alias();
+        sel_col_alias.resize(sel_cols.size());
         for (size_t i = 0; i < sel_cols.size(); ++i)
         {
             if (sel_col_alias[i].empty())
@@ -207,7 +208,7 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
     //存待打印的列名
     std::vector<std::string> sel_name_for_print(sel_col_alias.size());
     for (int i = 0; i < sel_cols.size(); ++i){
-        if (sel_cols[i].aggr != ast::AggregationType::NO_AGGR || sel_col_alias[i] == captions[i]) // HP：如果是聚合函数，但是又没有别名(别名等于列名)
+        if (sel_cols[i].aggr != ast::AggregationType::NO_AGGR && sel_col_alias[i] == captions[i]) // HP：如果是聚合函数，但是又没有别名(别名等于列名)
         {
             std::string aggr_name = aggregation_type_to_string(sel_cols[i].aggr);
             sel_name_for_print[i] = aggr_name + "(" + sel_col_alias[i] + ")";
