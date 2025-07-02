@@ -156,11 +156,11 @@ public:
         }
 
         // 不连续的条件放入fed_conds_中
-        for (size_t i = 0; i < conds_.size(); i++)
-        {
-            if (!continuous_equal_cond[i])
-                fed_conds_.push_back(conds_[i]);
-        }
+        // for (size_t i = 0; i < conds_.size(); i++)
+        // {
+        //     if (!continuous_equal_cond[i])
+        //         fed_conds_.push_back(conds_[i]);
+        // }
 
         // 对cond进行预构建，进行类型转换操作
         // TODO: 进行子查询执行,如注释代码
