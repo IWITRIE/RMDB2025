@@ -82,6 +82,7 @@ public:
             {
                 ih->insert_entry(key, rid_, context_->txn_);
             }
+            delete []key;
         }
         
         // Insert into record file
