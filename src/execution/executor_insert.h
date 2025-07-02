@@ -61,9 +61,15 @@ class InsertExecutor : public AbstractExecutor {
                 memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
                 offset += index.cols.at(j).len;
             }
-            // if(!ih->unique_check(key, context_->txn_)) {
-            //     throw UniqueCheckError();
-            // }
+            std::vector<Rid> result;
+            bool key_exists = ih->get_value(key, &result, context_->txn_);
+            
+            if (key_exists) {
+                // 如果键已存在，说明违反了唯一性约束
+                delete[] key;
+                throw IndexDuplicateKeyError();
+            }
+
             delete[]key;
 
         }

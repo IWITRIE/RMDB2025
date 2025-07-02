@@ -128,7 +128,7 @@ public:
                 if (success && !(tmp_result2.size() == 1 && tmp_result2[0] == rid))
                 {
                     delete[] key;
-                    throw RMDBError("has the same index entry");
+                    throw RMDBError("failure");
                 }
             }
 
