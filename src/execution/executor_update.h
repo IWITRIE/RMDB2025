@@ -158,6 +158,8 @@ public:
                 }
                 ih->insert_entry(key, rid, context_->txn_);
             }
+            // TODO: 检查begin()中是否需要函数，考虑极端情况
+            // 此时记录事务
             TransactionRecord(context_->txn_, rid, tab_name_, old_rec, set_clauses_, set_idxs_);
 
             // 最后更新记录
@@ -170,11 +172,13 @@ public:
 
     Rid &rid() override { return _abstract_rid; }
 
+    // 实现update记录的事务记录，向wrtie_set中添加记录,我们这里需要引入update的set_clauses和set_idxs
+    //  WYM: 最后也没有用到hh，懒得删除了
     void TransactionRecord(Transaction *txn, Rid rid, std::string tab_name, RmRecord rec, std::vector<SetClause> set_clauses, std::vector<size_t> set_idxs)
     {
         if (!txn)
             return;
-        if (txn->get_txn_mode())
+        if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
         {
             auto write_record = new WriteRecord(WType::UPDATE_TUPLE, tab_name, rid, rec, set_clauses, set_idxs);
             txn->append_write_record(write_record);

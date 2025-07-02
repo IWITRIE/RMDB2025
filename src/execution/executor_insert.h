@@ -75,15 +75,15 @@ public:
             }
             std::vector<Rid> result;
             bool key_exists = ih->get_value(key, &result, context_->txn_);
-            
-            if (key_exists) {
+
+            if (key_exists)
+            {
                 // 如果键已存在，说明违反了唯一性约束
                 delete[] key;
                 throw IndexDuplicateKeyError();
             }
 
-            delete[]key;
-
+            delete[] key;
         }
         // Insert into record file
         rid_ = fh_->insert_record(rec.data, context_);
@@ -102,7 +102,7 @@ public:
             delete[] key;
         }
 
-        // TODO: 检查begin()中是否需要函数
+        // TODO: 检查begin()中是否需要函数，考虑极端情况
         TransactionRecord(context_->txn_, rid_, tab_name_);
         // // 记录事务信息
         // auto write_record = WriteRecord(WType::INSERT_TUPLE, tab_name_, rid_);
@@ -116,11 +116,12 @@ public:
 
     Rid &rid() override { return rid_; }
 
+    // 实现添加insert记录的事务记录，向wrtie_set中添加记录
     void TransactionRecord(Transaction *txn, Rid rid, std::string tab_name)
     {
         if (!txn)
             return;
-        if (txn->get_txn_mode())
+        if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
         {
             auto write_record = new WriteRecord(WType::INSERT_TUPLE, tab_name, rid);
             txn->append_write_record(write_record);

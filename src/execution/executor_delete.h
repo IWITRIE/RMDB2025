@@ -48,6 +48,7 @@ public:
         {
             auto pos = fh_->get_record(rid, context_);
             auto &rec = *pos;
+            // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 记录事务信息
             TransactionRecord(context_->txn_, rid, tab_name_, rec);
             // Delete related indices
@@ -78,11 +79,12 @@ public:
 
     Rid &rid() override { return _abstract_rid; }
 
+    // 实现删除记录的事务记录，向wrtie_set中添加记录
     void TransactionRecord(Transaction *txn, Rid rid, std::string tab_name, RmRecord record)
     {
         if (!txn)
             return;
-        if (txn->get_txn_mode())
+        if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
         {
             auto write_record = new WriteRecord(WType::DELETE_TUPLE, tab_name, rid, record);
             txn->append_write_record(write_record);

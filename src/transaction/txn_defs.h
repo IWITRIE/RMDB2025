@@ -67,7 +67,7 @@ public:
     WriteRecord(WType wtype, const std::string &tab_name, const Rid &rid, const RmRecord &record)
         : wtype_(wtype), tab_name_(tab_name), rid_(rid), record_(record) {}
 
-    // WYM:添加 copy constructor for update operation
+    // WYM:添加 copy constructor for update operation，因为需要的更多
     WriteRecord(WType wtype, const std::string &tab_name, const Rid &rid, const RmRecord &record, std::vector<SetClause> set_clauses, std::vector<size_t> set_idxs)
         : wtype_(wtype), tab_name_(tab_name), rid_(rid), record_(record), set_cluases_(set_clauses), set_idxs_(set_idxs) {}
 

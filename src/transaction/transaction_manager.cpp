@@ -172,15 +172,7 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 auto set_clauses_ = write_record->GetSetClauses();
                 auto set_idxs_ = write_record->GetSetIdxs();
                 int offset = 0;
-                /*
-                for (size_t i = 0; i < set_clauses_.size(); i++)
-                {
-                    // 将set的值写入到新的记录中
-                    auto &col = tab_.cols[set_idxs_[i]];
-                    auto &val = set_clauses_[i].rhs;
-                    memcpy(rec_new->data + col.offset, val.raw->data, col.len);
-                }
-                */
+
                 //    std::unique_ptr<RmRecord> old_rec(new RmRecord(*current_rec));
                 //     for (size_t j = 0; j < (size_t)set_clauses_.size(); ++j)
                 //     {
@@ -193,6 +185,7 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 
                 index_handle->delete_entry(key, txn);
 
+                // 插入原来更新前的记录，注意old_rec的传入
                 char *old_key = new char[index.col_tot_len];
                 offset = 0;
                 for (size_t j = 0; j < (size_t)index.col_num; ++j)
