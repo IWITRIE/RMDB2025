@@ -1,98 +1,61 @@
--- -- test1
--- DROP TABLE warehouse;
--- CREATE TABLE warehouse (w_id int, name char(8));
--- CREATE INDEX warehouse(w_id);
--- INSERT INTO warehouse VALUES (1, 'aaaa');
--- INSERT INTO warehouse VALUES (2, 'bbbb');
--- INSERT INTO warehouse VALUES (10, 'cccc');
--- INSERT INTO warehouse VALUES (100, 'dddd');
--- INSERT INTO warehouse VALUES (0, 'eeee');
--- INSERT INTO warehouse VALUES (-5, 'ffff');
--- SELECT * FROM warehouse WHERE w_id > 1;
--- SELECT * FROM warehouse ;
+-- test8: 高级唯一索引行为测试
 
--- -- test2
--- DROP INDEX warehouse(w_id);
--- CREATE INDEX warehouse(w_id,name);
--- SELECT * FROM warehouse WHERE w_id = 1;
--- SELECT * FROM warehouse WHERE w_id > 1;
--- SELECT * FROM warehouse ;
+-- 基础建表
+DROP TABLE employee;
+CREATE TABLE employee (id int, name char(8), dept char(8));
 
--- -- test3
--- DROP TABLE warehouse;
--- CREATE TABLE warehouse (w_id int, name char(8));
--- CREATE INDEX warehouse(w_id);
+-- 初始插入：确保 id 唯一
+INSERT INTO employee VALUES (1, 'alice', 'hr');
+INSERT INTO employee VALUES (2, 'bob', 'eng');
+INSERT INTO employee VALUES (3, 'carol', 'hr');
+INSERT INTO employee VALUES (4, 'david', 'ops');
 
--- INSERT INTO warehouse VALUES (1, 'aaaa');
--- INSERT INTO warehouse VALUES (2, 'bbbb');
--- INSERT INTO warehouse VALUES (10, 'cccc');
--- INSERT INTO warehouse VALUES (100, 'dddd');
--- INSERT INTO warehouse VALUES (0, 'eeee');
--- INSERT INTO warehouse VALUES (-5, 'ffff');
--- INSERT INTO warehouse VALUES (2147483647, 'gggg');
--- INSERT INTO warehouse VALUES (-2147483648, 'hhhh');
--- INSERT INTO warehouse VALUES (100, 'jjjj');
+-- 单字段唯一索引
+CREATE INDEX employee(id);
+SHOW INDEX FROM employee;
 
+-- 单点查询 + 范围查询
+SELECT * FROM employee WHERE id = 1;
+SELECT * FROM employee WHERE id > 1 AND id < 4;
 
--- SELECT * FROM warehouse WHERE w_id = 100;
--- SELECT * FROM warehouse WHERE w_id > 1;
--- SELECT * FROM warehouse WHERE w_id < 0;
--- SELECT * FROM warehouse WHERE w_id IS NULL;
--- SELECT * FROM warehouse;
+-- 测试唯一性：插入已有 id
+INSERT INTO employee VALUES (1, 'xavier', 'ops');  -- ❌ 应报错
 
--- -- test2
--- DROP INDEX warehouse(w_id);
--- CREATE INDEX warehouse(w_id, name);
+-- 更新：将 id=4 改为已存在的 id=2
+UPDATE employee SET id = 2 WHERE id = 4;  -- ❌ 应报错（唯一性冲突）
 
--- SELECT * FROM warehouse WHERE w_id = 100 AND name = 'dddd';
--- SELECT * FROM warehouse WHERE w_id = 100;
--- SELECT * FROM warehouse WHERE name = 'dddd';
--- SELECT * FROM warehouse WHERE w_id > 0 AND name < 'ffff';
--- SELECT * FROM warehouse;
+-- 合法更新：id=4 -> id=5（不冲突）
+UPDATE employee SET id = 5 WHERE id = 4;
 
--- test4
--- test5: 多索引 + 删除更新测试
-DROP TABLE warehouse;
-CREATE TABLE warehouse (w_id int, name char(8), region char(8));
+-- 查询确认更新
+SELECT * FROM employee WHERE id = 5;
 
--- 三列联合索引
-CREATE INDEX warehouse(w_id, name, region);
+-- 删除唯一索引并创建联合唯一索引
+DROP INDEX employee(id);
+CREATE INDEX employee(id, name);
+SHOW INDEX FROM employee;
 
-INSERT INTO warehouse VALUES (1, 'aaaa', 'east');
-INSERT INTO warehouse VALUES (2, 'bbbb', 'west');
-INSERT INTO warehouse VALUES (1, 'aaaa', 'north');
-INSERT INTO warehouse VALUES (10, 'cccc', 'south');
-INSERT INTO warehouse VALUES (10, 'cccc', 'east');
-INSERT INTO warehouse VALUES (100, 'dddd', 'east');
-INSERT INTO warehouse VALUES (100, 'dddd', 'west');
-INSERT INTO warehouse VALUES (0, 'eeee', 'south');
-INSERT INTO warehouse VALUES (-5, 'ffff', 'north');
-INSERT INTO warehouse VALUES (2147483647, 'gggg', 'east');
-INSERT INTO warehouse VALUES (-2147483648, 'hhhh', 'west');
-INSERT INTO warehouse VALUES (100, 'dddd', 'north');
+-- 插入合法 (id, name)
+INSERT INTO employee VALUES (6, 'bob', 'eng');
 
--- 查询验证前置
-SELECT * FROM warehouse WHERE w_id = 100 AND name = 'dddd';
+-- 插入冲突 (id, name)
+INSERT INTO employee VALUES (6, 'bob', 'sales');  -- ❌ 冲突于上条
 
--- 删除测试：删除一条具体记录
-DELETE FROM warehouse WHERE w_id = 100 AND name = 'dddd' AND region = 'east';
-SELECT * FROM warehouse WHERE w_id = 100 AND name = 'dddd';
+-- 查询验证联合索引可用
+SELECT * FROM employee WHERE id = 6;
+SELECT * FROM employee WHERE id = 6 AND name = 'bob';
+SELECT * FROM employee WHERE name = 'bob' AND id = 6;  -- 顺序不同，也应命中
 
--- 更新测试：修改 name 和 region 字段（被索引字段）
-UPDATE warehouse SET name = 'zzzz' WHERE w_id = 100 AND region = 'west';
-SELECT * FROM warehouse WHERE w_id = 100 AND name = 'zzzz';
+-- 删除联合索引并展示
+DROP INDEX employee(id, name);
+SHOW INDEX FROM employee;
 
--- 新增联合索引：交换字段顺序，测试是否可并存
-CREATE INDEX warehouse(region, name);
-SELECT * FROM warehouse WHERE region = 'south' AND name = 'eeee';
+-- 创建 name 字段单列索引测试非唯一匹配
+CREATE INDEX employee(name);
+SELECT * FROM employee WHERE name = 'bob';
 
--- 删除索引并重建
-DROP INDEX warehouse(w_id, name, region);
-CREATE INDEX warehouse(w_id, region);
+-- 更新 name 值为重复（非唯一索引可重复）
+UPDATE employee SET name = 'bob' WHERE id = 5;
 
--- 查询验证索引是否更新成功
-SELECT * FROM warehouse WHERE w_id = 10 AND region = 'east';
-
--- 全量数据检查
-SELECT * FROM warehouse;
-
+-- 查询 name='bob' 所有记录
+SELECT * FROM employee WHERE name = 'bob';

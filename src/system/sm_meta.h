@@ -63,6 +63,18 @@ struct ColMeta {
         }
         return val;
     }
+    /**
+     * HQZ:实现重载运算
+     */
+    bool operator<(const ColMeta& other) const {
+        if (tab_name != other.tab_name) return tab_name < other.tab_name;
+        if (name != other.name) return name < other.name;
+        if (type != other.type) return type < other.type;
+        if (len != other.len) return len < other.len;
+        if (offset != other.offset) return offset < other.offset;
+        if (index != other.index) return index < other.index;
+        return false;
+    }
 };
 
 /* 索引元数据 */
@@ -88,6 +100,21 @@ struct IndexMeta {
             index.cols.push_back(col);
         }
         return is;
+    }
+    /**
+     * HQZ: 实现比较运算
+     */
+    bool operator<(const IndexMeta& other) const {
+        if (tab_name != other.tab_name) return tab_name < other.tab_name;
+        if (col_num != other.col_num) return col_num < other.col_num;
+        if (col_tot_len != other.col_tot_len) return col_tot_len < other.col_tot_len;
+        // 比较每个字段
+        for (size_t i = 0; i < std::min(cols.size(), other.cols.size()); ++i) {
+            // 这里假设 ColMeta 已经实现了 operator<
+            if (cols[i] < other.cols[i]) return true;
+            if (other.cols[i] < cols[i]) return false;
+        }
+        return cols.size() < other.cols.size();
     }
 };
 
