@@ -180,24 +180,61 @@ public:
         }
     }
 
+    // void beginTuple() override
+    // {
+    //     // 打开索引文件,获取索引管理
+    //     //添加实现，来保证可以正确打开匹配到的索引文件
+    //     std::vector<std::string> full_index_col_names;
+    //     for (const auto& col : index_meta_.cols) {
+    //         full_index_col_names.push_back(col.name);
+    //     }
+    //     IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
+    //     // 创建空key
+    //     char *key = new char[index_meta_.col_tot_len];
+    //     int offset = build_equal_key(key);
+    //     build_lower_key(key, offset);
+    //     build_range_key(key, offset, true);
+    //     // 找到索引的下限
+    //     Iid lower = ih->lower_bound(key);
+    //     build_upper_key(key, offset);
+    //     build_range_key(key, offset, false);
+    //     // 找到索引的上限
+    //     Iid upper = ih->upper_bound(key);
+    //     delete[] key;
+
+    //     // 构建扫描器
+    //     scan_ = std::make_unique<IxScan>(ih, lower, upper, sm_manager_->get_bpm());
+    //     // 遍历获取第一个元素
+    //     std::unique_ptr<RmRecord> rec;
+    //     while (!scan_->is_end())
+    //     {
+    //         rid_ = scan_->rid();
+    //         rec = fh_->get_record(rid_, context_);
+    //         // 如果找到第一个符合条件的记录我们就跳出
+    //         if (check_Conditions(fed_conds_, rec))
+    //             break;
+    //         scan_->next();
+    //     }
+    // }
+
     void beginTuple() override
     {
         // 打开索引文件,获取索引管理
-        //添加实现，来保证可以正确打开匹配到的索引文件
         std::vector<std::string> full_index_col_names;
         for (const auto& col : index_meta_.cols) {
             full_index_col_names.push_back(col.name);
         }
         IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
+        
         // 创建空key
         char *key = new char[index_meta_.col_tot_len];
         int offset = build_equal_key(key);
         build_lower_key(key, offset);
-        build_range_key(key, offset, true);
         // 找到索引的下限
         Iid lower = ih->lower_bound(key);
+        
+        offset = build_equal_key(key);  // 重新构建等值部分
         build_upper_key(key, offset);
-        build_range_key(key, offset, false);
         // 找到索引的上限
         Iid upper = ih->upper_bound(key);
         delete[] key;

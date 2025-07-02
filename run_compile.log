@@ -2,9 +2,9 @@ mkdir: cannot create directory ‘build’: File exists
 -- Configuring done (0.2s)
 -- Generating done (0.1s)
 -- Build files have been written to: /root/sqldb/db/build
-[  5%] Built target common
-[  8%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
-[ 14%] Built target analyze
+[  5%] Built target analyze
+[ 11%] Built target common
+[ 14%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
 [ 25%] Built target storage
 [ 34%] Built target index
 [ 42%] Built target recovery
