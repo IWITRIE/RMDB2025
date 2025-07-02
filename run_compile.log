@@ -1,0 +1,360 @@
+mkdir: cannot create directory ‘build’: File exists
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /root/sqldb/db/build
+[  2%] Building CXX object src/common/CMakeFiles/common.dir/condition.cpp.o
+[  8%] Built target planner
+[ 20%] Built target storage
+[ 22%] Building CXX object src/analyze/CMakeFiles/analyze.dir/analyze.cpp.o
+[ 31%] Built target index
+[ 34%] Building CXX object src/recovery/CMakeFiles/recovery.dir/log_recovery.cpp.o
+In file included from /root/sqldb/db/src/common/condition.cpp:7:
+/root/sqldb/db/src/system/sm_meta.h:233:18: error: no template named 'set' in namespace 'std'; did you mean 'get'?
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |             ~~~~~^~~
+      |                  get
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: 'get' declared here
+ 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+In file included from /root/sqldb/db/src/common/condition.cpp:7:
+/root/sqldb/db/src/system/sm_meta.h:233:34: error: expected ';' after expression
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |                                  ^
+      |                                  ;
+/root/sqldb/db/src/system/sm_meta.h:233:13: error: reference to overloaded function could not be resolved; did you mean to call it?
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |             ^~~~~~~~~~~~~~~~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: possible target for call
+ 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1040:5: note: possible target for call
+ 1040 |     get(pair<_Tp1, _Tp2>&& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1045:5: note: possible target for call
+ 1045 |     get(const pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1050:5: note: possible target for call
+ 1050 |     get(const pair<_Tp1, _Tp2>&& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1059:5: note: possible target for call
+ 1059 |     get(pair<_Tp, _Up>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1064:5: note: possible target for call
+ 1064 |     get(const pair<_Tp, _Up>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1069:5: note: possible target for call
+ 1069 |     get(pair<_Tp, _Up>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1074:5: note: possible target for call
+ 1074 |     get(const pair<_Tp, _Up>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1079:5: note: possible target for call
+ 1079 |     get(pair<_Up, _Tp>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1084:5: note: possible target for call
+ 1084 |     get(const pair<_Up, _Tp>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1089:5: note: possible target for call
+ 1089 |     get(pair<_Up, _Tp>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1094:5: note: possible target for call
+ 1094 |     get(const pair<_Up, _Tp>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1803:5: note: possible target for call
+ 1803 |     get(tuple<_Elements...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1809:5: note: possible target for call
+ 1809 |     get(const tuple<_Elements...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1815:5: note: possible target for call
+ 1815 |     get(tuple<_Elements...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1824:5: note: possible target for call
+ 1824 |     get(const tuple<_Elements...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1834:5: note: possible target for call
+ 1834 |     get(const tuple<_Elements...>&) = delete;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1844:5: note: possible target for call
+ 1844 |     get(tuple<_Types...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1855:5: note: possible target for call
+ 1855 |     get(tuple<_Types...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1866:5: note: possible target for call
+ 1866 |     get(const tuple<_Types...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1878:5: note: possible target for call
+ 1878 |     get(const tuple<_Types...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2023:5: note: possible target for call
+ 2023 |     get(array<_Tp, _Nm>&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2027:5: note: possible target for call
+ 2027 |     get(array<_Tp, _Nm>&&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2031:5: note: possible target for call
+ 2031 |     get(const array<_Tp, _Nm>&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2035:5: note: possible target for call
+ 2035 |     get(const array<_Tp, _Nm>&&) noexcept;
+      |     ^
+In file included from /root/sqldb/db/src/common/condition.cpp:7:
+/root/sqldb/db/src/system/sm_meta.h:233:35: error: use of undeclared identifier 'query_col_set'
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |                                   ^
+/root/sqldb/db/src/system/sm_meta.h:235:20: error: use of undeclared identifier 'query_col_set'
+  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+      |                    ^
+/root/sqldb/db/src/system/sm_meta.h:235:65: error: use of undeclared identifier 'query_col_set'
+  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+      |                                                                 ^
+In file included from /root/sqldb/db/src/recovery/log_recovery.cpp:11:
+In file included from /root/sqldb/db/src/recovery/log_recovery.h:17:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+/root/sqldb/db/src/system/sm_meta.h:233:18: error: no template named 'set' in namespace 'std'; did you mean 'get'?
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |             ~~~~~^~~
+      |                  get
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: 'get' declared here
+ 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+In file included from /root/sqldb/db/src/recovery/log_recovery.cpp:11:
+In file included from /root/sqldb/db/src/recovery/log_recovery.h:17:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+/root/sqldb/db/src/system/sm_meta.h:233:34: error: expected ';' after expression
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |                                  ^
+      |                                  ;
+/root/sqldb/db/src/system/sm_meta.h:233:13: error: reference to overloaded function could not be resolved; did you mean to call it?
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |             ^~~~~~~~~~~~~~~~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: possible target for call
+ 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1040:5: note: possible target for call
+ 1040 |     get(pair<_Tp1, _Tp2>&& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1045:5: note: possible target for call
+ 1045 |     get(const pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1050:5: note: possible target for call
+ 1050 |     get(const pair<_Tp1, _Tp2>&& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1059:5: note: possible target for call
+ 1059 |     get(pair<_Tp, _Up>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1064:5: note: possible target for call
+ 1064 |     get(const pair<_Tp, _Up>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1069:5: note: possible target for call
+ 1069 |     get(pair<_Tp, _Up>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1074:5: note: possible target for call
+ 1074 |     get(const pair<_Tp, _Up>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1079:5: note: possible target for call
+ 1079 |     get(pair<_Up, _Tp>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1084:5: note: possible target for call
+ 1084 |     get(const pair<_Up, _Tp>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1089:5: note: possible target for call
+ 1089 |     get(pair<_Up, _Tp>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1094:5: note: possible target for call
+ 1094 |     get(const pair<_Up, _Tp>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1803:5: note: possible target for call
+ 1803 |     get(tuple<_Elements...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1809:5: note: possible target for call
+ 1809 |     get(const tuple<_Elements...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1815:5: note: possible target for call
+ 1815 |     get(tuple<_Elements...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1824:5: note: possible target for call
+ 1824 |     get(const tuple<_Elements...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1834:5: note: possible target for call
+ 1834 |     get(const tuple<_Elements...>&) = delete;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1844:5: note: possible target for call
+ 1844 |     get(tuple<_Types...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1855:5: note: possible target for call
+ 1855 |     get(tuple<_Types...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1866:5: note: possible target for call
+ 1866 |     get(const tuple<_Types...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1878:5: note: possible target for call
+ 1878 |     get(const tuple<_Types...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2023:5: note: possible target for call
+ 2023 |     get(array<_Tp, _Nm>&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2027:5: note: possible target for call
+ 2027 |     get(array<_Tp, _Nm>&&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2031:5: note: possible target for call
+ 2031 |     get(const array<_Tp, _Nm>&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2035:5: note: possible target for call
+ 2035 |     get(const array<_Tp, _Nm>&&) noexcept;
+      |     ^
+In file included from /root/sqldb/db/src/recovery/log_recovery.cpp:11:
+In file included from /root/sqldb/db/src/recovery/log_recovery.h:17:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+/root/sqldb/db/src/system/sm_meta.h:233:35: error: use of undeclared identifier 'query_col_set'
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |                                   ^
+/root/sqldb/db/src/system/sm_meta.h:235:20: error: use of undeclared identifier 'query_col_set'
+  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+      |                    ^
+/root/sqldb/db/src/system/sm_meta.h:235:65: error: use of undeclared identifier 'query_col_set'
+  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+      |                                                                 ^
+In file included from /root/sqldb/db/src/analyze/analyze.cpp:11:
+In file included from /root/sqldb/db/src/analyze/analyze.h:20:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+/root/sqldb/db/src/system/sm_meta.h:233:18: error: no template named 'set' in namespace 'std'; did you mean 'get'?
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |             ~~~~~^~~
+      |                  get
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: 'get' declared here
+ 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+In file included from /root/sqldb/db/src/analyze/analyze.cpp:11:
+In file included from /root/sqldb/db/src/analyze/analyze.h:20:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+/root/sqldb/db/src/system/sm_meta.h:233:34: error: expected ';' after expression
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |                                  ^
+      |                                  ;
+/root/sqldb/db/src/system/sm_meta.h:233:13: error: reference to overloaded function could not be resolved; did you mean to call it?
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |             ^~~~~~~~~~~~~~~~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: possible target for call
+ 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1040:5: note: possible target for call
+ 1040 |     get(pair<_Tp1, _Tp2>&& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1045:5: note: possible target for call
+ 1045 |     get(const pair<_Tp1, _Tp2>& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1050:5: note: possible target for call
+ 1050 |     get(const pair<_Tp1, _Tp2>&& __in) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1059:5: note: possible target for call
+ 1059 |     get(pair<_Tp, _Up>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1064:5: note: possible target for call
+ 1064 |     get(const pair<_Tp, _Up>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1069:5: note: possible target for call
+ 1069 |     get(pair<_Tp, _Up>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1074:5: note: possible target for call
+ 1074 |     get(const pair<_Tp, _Up>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1079:5: note: possible target for call
+ 1079 |     get(pair<_Up, _Tp>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1084:5: note: possible target for call
+ 1084 |     get(const pair<_Up, _Tp>& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1089:5: note: possible target for call
+ 1089 |     get(pair<_Up, _Tp>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1094:5: note: possible target for call
+ 1094 |     get(const pair<_Up, _Tp>&& __p) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1803:5: note: possible target for call
+ 1803 |     get(tuple<_Elements...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1809:5: note: possible target for call
+ 1809 |     get(const tuple<_Elements...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1815:5: note: possible target for call
+ 1815 |     get(tuple<_Elements...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1824:5: note: possible target for call
+ 1824 |     get(const tuple<_Elements...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1834:5: note: possible target for call
+ 1834 |     get(const tuple<_Elements...>&) = delete;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1844:5: note: possible target for call
+ 1844 |     get(tuple<_Types...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1855:5: note: possible target for call
+ 1855 |     get(tuple<_Types...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1866:5: note: possible target for call
+ 1866 |     get(const tuple<_Types...>& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1878:5: note: possible target for call
+ 1878 |     get(const tuple<_Types...>&& __t) noexcept
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2023:5: note: possible target for call
+ 2023 |     get(array<_Tp, _Nm>&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2027:5: note: possible target for call
+ 2027 |     get(array<_Tp, _Nm>&&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2031:5: note: possible target for call
+ 2031 |     get(const array<_Tp, _Nm>&) noexcept;
+      |     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2035:5: note: possible target for call
+ 2035 |     get(const array<_Tp, _Nm>&&) noexcept;
+      |     ^
+In file included from /root/sqldb/db/src/analyze/analyze.cpp:11:
+In file included from /root/sqldb/db/src/analyze/analyze.h:20:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+/root/sqldb/db/src/system/sm_meta.h:233:35: error: use of undeclared identifier 'query_col_set'
+  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+      |                                   ^
+/root/sqldb/db/src/system/sm_meta.h:235:20: error: use of undeclared identifier 'query_col_set'
+  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+      |                    ^
+/root/sqldb/db/src/system/sm_meta.h:235:65: error: use of undeclared identifier 'query_col_set'
+  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+      |                                                                 ^
+6 errors generated.
+make[3]: *** [src/common/CMakeFiles/common.dir/build.make:76: src/common/CMakeFiles/common.dir/condition.cpp.o] Error 1
+make[2]: *** [CMakeFiles/Makefile2:744: src/common/CMakeFiles/common.dir/all] Error 2
+make[2]: *** Waiting for unfinished jobs....
+/root/sqldb/db/src/analyze/analyze.cpp:72:14: warning: variable 'has_semi_join' set but not used [-Wunused-but-set-variable]
+   72 |         bool has_semi_join = false;
+      |              ^
+6 errors generated.
+make[3]: *** [src/recovery/CMakeFiles/recovery.dir/build.make:90: src/recovery/CMakeFiles/recovery.dir/log_recovery.cpp.o] Error 1
+make[2]: *** [CMakeFiles/Makefile2:823: src/recovery/CMakeFiles/recovery.dir/all] Error 2
+1 warning and 6 errors generated.
+make[3]: *** [src/analyze/CMakeFiles/analyze.dir/build.make:76: src/analyze/CMakeFiles/analyze.dir/analyze.cpp.o] Error 1
+make[2]: *** [CMakeFiles/Makefile2:472: src/analyze/CMakeFiles/analyze.dir/all] Error 2
+make[1]: *** [CMakeFiles/Makefile2:422: src/CMakeFiles/rmdb.dir/rule] Error 2
+make: *** [Makefile:179: rmdb] Error 2
+mkdir: cannot create directory ‘build’: File exists
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /root/sqldb/db/rmdb_client/build
+[100%] Built target rmdb_client

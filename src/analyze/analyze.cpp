@@ -323,7 +323,7 @@ void Analyze::get_clause(const std::vector<std::shared_ptr<ast::BinaryExpr>> &sv
     for (auto &expr : sv_conds)
     {
         Condition cond;
-        cond.lhs_col = {.tab_name = expr->lhs->tab_name, .col_name = expr->lhs->col_name};
+        cond.lhs_col = {.tab_name = expr->lhs->tab_name, .col_name = expr->lhs->col_name, .aggr = expr->lhs->aggr_type};
         cond.op = convert_sv_comp_op(expr->op);
         if (auto rhs_val = std::dynamic_pointer_cast<ast::Value>(expr->rhs))
         {
@@ -333,7 +333,7 @@ void Analyze::get_clause(const std::vector<std::shared_ptr<ast::BinaryExpr>> &sv
         else if (auto rhs_col = std::dynamic_pointer_cast<ast::Col>(expr->rhs))
         {
             cond.is_rhs_val = false;
-            cond.rhs_col = {.tab_name = rhs_col->tab_name, .col_name = rhs_col->col_name};
+            cond.rhs_col = {.tab_name = rhs_col->tab_name, .col_name = rhs_col->col_name, .aggr = expr->lhs->aggr_type};
         }
         conds.push_back(cond);
     }
@@ -348,6 +348,13 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
     // Get raw values in where clause
     for (auto &cond : conds)
     {
+        //聚合函数不能为条件表达式
+        if(cond.lhs_col.aggr != ast::NO_AGGR || (!cond.is_rhs_val && cond.rhs_col.aggr != ast::NO_AGGR))
+        {
+            throw InternalError("Aggregate function cannot be used in WHERE clause");
+        }
+        
+        
         // Infer table name from column name
         // 检查属性列是否存在，如果没有表名，则在检查的时候自动推断表名
         cond.lhs_col = check_column(all_cols, cond.lhs_col, tab_names, alias);

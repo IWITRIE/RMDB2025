@@ -9,28 +9,26 @@ MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
 #pragma once
+
 #include "execution_defs.h"
 #include "execution_manager.h"
 #include "executor_abstract.h"
 #include "index/ix.h"
 #include "system/sm.h"
 
-class DeleteExecutor : public AbstractExecutor
-{
-private:
-    TabMeta tab_;                  // 表的元数据
-    std::vector<Condition> conds_; // delete的条件
-    RmFileHandle *fh_;             // 表的数据文件句柄
-    std::vector<Rid> rids_;        // 需要删除的记录的位置
-    std::string tab_name_;         // 表名称
+class DeleteExecutor : public AbstractExecutor {
+   private:
+    TabMeta tab_;                   // 表的元数据
+    std::vector<Condition> conds_;  // delete的条件
+    RmFileHandle *fh_;              // 表的数据文件句柄
+    std::vector<Rid> rids_;         // 需要删除的记录的位置
+    std::string tab_name_;          // 表名称
     SmManager *sm_manager_;
-    // 用来记录要删除的索引，与delete有关
-    std::vector<IndexMeta> delete_indexes_;
 
-public:
-    DeleteExecutor(SmManager *sm_manager, const std::string &tab_name, std::vector<Condition> conds,
-                   std::vector<Rid> rids, Context *context)
-    {
+   public:
+    DeleteExecutor(SmManager *sm_manager, const std::string &tab_name,
+                   std::vector<Condition> conds,
+                   std::vector<Rid> rids, Context *context) {
         sm_manager_ = sm_manager;
         tab_name_ = tab_name;
         tab_ = sm_manager_->db_.get_table(tab_name);
@@ -38,51 +36,36 @@ public:
         conds_ = conds;
         rids_ = rids;
         context_ = context;
-        delete_indexes_ = tab_.indexes;
     }
 
-    std::unique_ptr<RmRecord> Next() override
-    {
-        char *key = new char[tab_.get_col_total_len()];
-        // Done： 唯一性检查
-        for (auto &index : delete_indexes_)
-        {
-            // 获取索引管理
-            std::vector<Rid> result;
-            auto ih_tmp = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-            if (!ih_tmp->get_value(key, &result, context_->txn_))
-            {
-                throw RMDBError("Index not found for delete operation");
-                break;
-            }
-        }
-        for (auto &rid : rids_)
-        {
-            auto rec = fh_->get_record(rid, context_);
-            // 检查相应的记录是否存在
-            if (rec == nullptr)
-            {
-                delete[] key;
-                throw RecordNotFoundError(rid.page_no, rid.slot_no);
-            }
+    std::unique_ptr<RmRecord> Next() override {
+        //获取表级排它锁
+        context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
+        for (auto &rid: rids_) {
+            auto pos = fh_->get_record(rid, context_);
+            auto &rec = *pos;
 
-            // 开始遍历删除旧的索引
-            for (auto &index : delete_indexes_)
-            {
-                auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-                // 生成旧key，并删除
+            // Delete related indices
+            for(auto& index :tab_.indexes){
+                auto &index_handle = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols));
+                char key[index.col_tot_len];
                 int offset = 0;
-                for (size_t i = 0; i < (size_t)index.col_num; ++i)
-                {
-                    memcpy(key + offset, rec->data + index.cols[i].offset, index.cols[i].len);
-                    offset += index.cols[i].len;
+                for(size_t j = 0; j < index.col_num; j++){
+                    memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
+                    offset += index.cols.at(j).len;
                 }
-                ih->delete_entry(key, context_->txn_);
+                index_handle->delete_entry(key,context_->txn_);
             }
-            // 删除记录
+            // Delete record
             fh_->delete_record(rid, context_);
+            // 记录事务信息
+            // auto write_record =WriteRecord(WType::DELETE_TUPLE,tab_name_,rid,rec);
+            // context_->txn_->append_write_record(write_record);
+            // //记录日志
+            // DeleteLogRecord log_record(context_->txn_->get_transaction_id(),rec,rid,tab_name_);
+            // context_->log_mgr_->add_log_to_buffer(&log_record);
         }
-        delete[] key;
+
         return nullptr;
     }
 

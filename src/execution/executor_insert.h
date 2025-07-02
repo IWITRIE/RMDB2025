@@ -66,16 +66,24 @@ public:
         for (auto &index : tab_.indexes)
         {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-            char key[index.col_tot_len];
+            char *key = new char[index.col_tot_len];
             int offset = 0;
             for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++)
             {
                 memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
                 offset += index.cols.at(j).len;
             }
-            // if(!ih->unique_check(key, context_->txn_)) {
-            //     throw UniqueCheckError();
-            // }
+            std::vector<Rid> result;
+            bool key_exists = ih->get_value(key, &result, context_->txn_);
+            
+            if (key_exists) {
+                // 如果键已存在，说明违反了唯一性约束
+                delete[] key;
+                throw IndexDuplicateKeyError();
+            }
+
+            delete[]key;
+
         }
         // Insert into record file
         rid_ = fh_->insert_record(rec.data, context_);
@@ -83,7 +91,7 @@ public:
         for (auto &index : tab_.indexes)
         {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-            char key[index.col_tot_len];
+            char *key = new char[index.col_tot_len];
             int offset = 0;
             for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++)
             {
@@ -91,6 +99,7 @@ public:
                 offset += index.cols.at(j).len;
             }
             ih->insert_entry(key, rid_, context_->txn_);
+            delete[] key;
         }
 
         // TODO: 检查begin()中是否需要函数

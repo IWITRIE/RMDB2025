@@ -19,6 +19,7 @@ See the Mulan PSL v2 for more details. */
 #include <algorithm>
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -63,6 +64,18 @@ struct ColMeta {
         }
         return val;
     }
+    /**
+     * HQZ:实现重载运算
+     */
+    bool operator<(const ColMeta& other) const {
+        if (tab_name != other.tab_name) return tab_name < other.tab_name;
+        if (name != other.name) return name < other.name;
+        if (type != other.type) return type < other.type;
+        if (len != other.len) return len < other.len;
+        if (offset != other.offset) return offset < other.offset;
+        if (index != other.index) return index < other.index;
+        return false;
+    }
 };
 
 /* 索引元数据 */
@@ -89,6 +102,21 @@ struct IndexMeta {
         }
         return is;
     }
+    /**
+     * HQZ: 实现比较运算
+     */
+    bool operator<(const IndexMeta& other) const {
+        if (tab_name != other.tab_name) return tab_name < other.tab_name;
+        if (col_num != other.col_num) return col_num < other.col_num;
+        if (col_tot_len != other.col_tot_len) return col_tot_len < other.col_tot_len;
+        // 比较每个字段
+        for (size_t i = 0; i < std::min(cols.size(), other.cols.size()); ++i) {
+            // 这里假设 ColMeta 已经实现了 operator<
+            if (cols[i] < other.cols[i]) return true;
+            if (other.cols[i] < cols[i]) return false;
+        }
+        return cols.size() < other.cols.size();
+    }
 };
 
 /* 表元数据 */
@@ -113,6 +141,11 @@ struct TabMeta {
     /* 判断当前表上是否建有指定索引，索引包含的字段为col_names */
     /* 判断col_names是不是当前表上的索引，索引包含的字段为col_names，顺序匹配注意！ */
     bool is_index(const std::vector<std::string>& col_names) const {
+        /**
+         * HQZ: 支持最左前缀匹配 - 只要包含索引的最左前缀就可以使用索引
+         */
+        
+        // 第一步：寻找完全匹配的索引（严格顺序）
         for(auto& index: indexes) {
             if(index.col_num == col_names.size()) {
                 size_t i = 0;
@@ -120,7 +153,41 @@ struct TabMeta {
                     if(index.cols[i].name.compare(col_names[i]) != 0)
                         break;
                 }
-                if(i == index.col_num) return true;
+                if(i == index.col_num) return true; // 完全匹配
+            }
+        }
+        
+        // 第二步：寻找乱序完全匹配的索引
+        for(auto& index: indexes) {
+            if(index.col_num == col_names.size()) {
+                std::vector<bool> index_col_used(index.col_num, false);
+                size_t matched_count = 0;
+                
+                for(const auto& query_col : col_names) {
+                    for(size_t j = 0; j < index.col_num; ++j) {
+                        if(!index_col_used[j] && index.cols[j].name == query_col) {
+                            index_col_used[j] = true;
+                            matched_count++;
+                            break;
+                        }
+                    }
+                }
+                
+                if(matched_count == col_names.size()) return true; // 乱序完全匹配
+            }
+        }
+        
+        // 第三步：检查是否包含任何索引的最左前缀
+        for(auto& index: indexes) {
+            if(index.col_num > 0) {
+                // 检查查询条件中是否包含索引的第一列（最左前缀）
+                std::string first_index_col = index.cols[0].name;
+                
+                for(const auto& query_col : col_names) {
+                    if(query_col == first_index_col) {
+                        return true; // 包含最左前缀，可以使用索引
+                    }
+                }
             }
         }
 
@@ -130,34 +197,77 @@ struct TabMeta {
     /* 根据字段名称集合获取索引元数据 */
     std::vector<IndexMeta>::iterator get_index_meta(const std::vector<std::string>& col_names) {
         /**
-         * HQZ: 对这里的逻辑进行修改，先找完全匹配的索引元数据，找不到再去寻找匹配前缀的索引
+         * HQZ: 支持最左前缀匹配 - 优先选择匹配度最高的索引
          */
-        // 先找完全匹配的索引列
+        
+        struct IndexCandidate {
+            std::vector<IndexMeta>::iterator iter;
+            int match_score;
+            int consecutive_prefix_len;
+            bool has_first_col;
+        };
+        
+        std::vector<IndexCandidate> candidates;
+        std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+        // 评估所有可能的索引
         for(auto index = indexes.begin(); index != indexes.end(); ++index) {
-            if((*index).col_num != col_names.size()) continue;
-            auto& index_cols = (*index).cols;
-            size_t i = 0;
-            for(; i < col_names.size(); ++i) {
-                if(index_cols[i].name.compare(col_names[i]) != 0) 
-                    break;
+            IndexCandidate candidate;
+            candidate.iter = index;
+            candidate.match_score = 0;
+            candidate.consecutive_prefix_len = 0;
+            candidate.has_first_col = false;
+            
+            // 检查是否包含索引的第一列
+            if((*index).col_num > 0) {
+                for(const auto& query_col : col_names) {
+                    if(query_col == (*index).cols[0].name) {
+                        candidate.has_first_col = true;
+                        break;
+                    }
+                }
             }
-            if(i == col_names.size()) return index;
-        }
-        // 再找部分前缀匹配的索引列
-        for(auto index = indexes.begin(); index != indexes.end(); ++index) {
-            // 索引字段数量必须大于等于查询字段数量（前缀匹配）
-            if((*index).col_num < col_names.size()) continue;
-            auto& index_cols = (*index).cols;
-            size_t i = 0;
-            // 检查查询字段是否是索引字段的前缀
-            for(; i < col_names.size(); ++i) {
-                if(index_cols[i].name.compare(col_names[i]) != 0) 
-                    break;
+            
+            // 只考虑包含最左前缀的索引
+            if(!candidate.has_first_col) continue;
+            
+            // 计算连续前缀匹配长度
+            
+            for(size_t i = 0; i < (*index).col_num; ++i) {
+                if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+                    candidate.consecutive_prefix_len++;
+                    candidate.match_score += 10; // 连续前缀匹配权重高
+                } else {
+                    break; // 连续前缀中断
+                }
             }
-            // 如果所有查询字段都匹配了索引的前缀部分
-            if(i == col_names.size()) return index;
+            
+            // 计算总体匹配度
+            for(const auto& query_col : col_names) {
+                for(size_t j = 0; j < (*index).col_num; ++j) {
+                    if((*index).cols[j].name == query_col) {
+                        candidate.match_score += 1; // 任意位置匹配
+                        break;
+                    }
+                }
+            }
+            
+            candidates.push_back(candidate);
         }
-        throw IndexNotFoundError(name, col_names);
+        
+        if(candidates.empty()) {
+            throw IndexNotFoundError(name, col_names);
+        }
+        
+        // 选择最佳索引：优先连续前缀长度，其次总匹配分数
+        auto best = std::max_element(candidates.begin(), candidates.end(),
+            [](const IndexCandidate& a, const IndexCandidate& b) {
+                if(a.consecutive_prefix_len != b.consecutive_prefix_len) {
+                    return a.consecutive_prefix_len < b.consecutive_prefix_len;
+                }
+                return a.match_score < b.match_score;
+            });
+        
+        return best->iter;
     }
 
     /* 根据字段名称获取字段元数据 */
