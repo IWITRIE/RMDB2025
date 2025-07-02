@@ -247,7 +247,6 @@ void SmManager::drop_table(const std::string &tab_name, Context *context)
 void SmManager::create_index(const std::string &tab_name, const std::vector<std::string> &col_names, Context *context)
 {
     // 获取表的元数据
-    usleep(500000);
     TabMeta &tab = db_.get_table(tab_name);
     // 如果本来就存在这个索引了，返回错误
     if (ix_manager_->exists(tab_name, col_names))

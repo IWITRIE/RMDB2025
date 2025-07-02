@@ -157,18 +157,18 @@ struct TabMeta {
         }
         
         // 第二步：寻找前缀匹配的索引
-        // for(auto& index: indexes) {
-        //     // 索引列数必须大于等于查询列数（前缀匹配）
-        //     if(index.col_num >= col_names.size()) {
-        //         size_t i = 0;
-        //         // 检查查询列是否是索引列的前缀
-        //         for(; i < col_names.size(); ++i) {
-        //             if(index.cols[i].name.compare(col_names[i]) != 0)
-        //                 break;
-        //         }
-        //         if(i == col_names.size()) return true; // 前缀匹配
-        //     }
-        // }
+        for(auto& index: indexes) {
+            // 索引列数必须大于等于查询列数（前缀匹配）
+            if(index.col_num >= col_names.size()) {
+                size_t i = 0;
+                // 检查查询列是否是索引列的前缀
+                for(; i < col_names.size(); ++i) {
+                    if(index.cols[i].name.compare(col_names[i]) != 0)
+                        break;
+                }
+                if(i == col_names.size()) return true; // 前缀匹配
+            }
+        }
 
         return false;
     }
@@ -190,19 +190,19 @@ struct TabMeta {
             if(i == col_names.size()) return index;
         }
         // 再找部分前缀匹配的索引列
-        // for(auto index = indexes.begin(); index != indexes.end(); ++index) {
-        //     // 索引字段数量必须大于等于查询字段数量（前缀匹配）
-        //     if((*index).col_num < col_names.size()) continue;
-        //     auto& index_cols = (*index).cols;
-        //     size_t i = 0;
-        //     // 检查查询字段是否是索引字段的前缀
-        //     for(; i < col_names.size(); ++i) {
-        //         if(index_cols[i].name.compare(col_names[i]) != 0) 
-        //             break;
-        //     }
-        //     // 如果所有查询字段都匹配了索引的前缀部分
-        //     if(i == col_names.size()) return index;
-        // }
+        for(auto index = indexes.begin(); index != indexes.end(); ++index) {
+            // 索引字段数量必须大于等于查询字段数量（前缀匹配）
+            if((*index).col_num < col_names.size()) continue;
+            auto& index_cols = (*index).cols;
+            size_t i = 0;
+            // 检查查询字段是否是索引字段的前缀
+            for(; i < col_names.size(); ++i) {
+                if(index_cols[i].name.compare(col_names[i]) != 0) 
+                    break;
+            }
+            // 如果所有查询字段都匹配了索引的前缀部分
+            if(i == col_names.size()) return index;
+        }
         throw IndexNotFoundError(name, col_names);
     }
 
