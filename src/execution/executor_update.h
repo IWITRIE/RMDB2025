@@ -96,6 +96,7 @@ public:
         for (auto &rid : rids_)
         {
             auto rec = fh_->get_record(rid, context_);
+            RmRecord old_rec(*rec);
             // 检查记录是否存在
             if (rec == nullptr)
             {
@@ -160,10 +161,23 @@ public:
                     throw RMDBError("don't find the old index entry");
                 }
             }
+            TransactionRecord(context_->txn_, rid, tab_name_, old_rec, set_clauses_, set_idxs_);
         }
+        // TODO: 检查begin()中是否需要函数
         delete[] key;
         return nullptr;
     }
 
     Rid &rid() override { return _abstract_rid; }
+
+    void TransactionRecord(Transaction *txn, Rid rid, std::string tab_name, RmRecord rec, std::vector<SetClause> set_clauses, std::vector<size_t> set_idxs)
+    {
+        if (!txn)
+            return;
+        if (txn->get_txn_mode())
+        {
+            auto write_record = new WriteRecord(WType::UPDATE_TUPLE, tab_name, rid, rec, set_clauses, set_idxs);
+            txn->append_write_record(write_record);
+        }
+    }
 };

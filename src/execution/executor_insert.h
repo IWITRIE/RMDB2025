@@ -6,58 +6,70 @@
 #include "index/ix.h"
 #include "system/sm.h"
 
-class InsertExecutor : public AbstractExecutor {
-   private:
-    TabMeta tab_;                   // 表的元数据
-    std::vector<Value> values_;     // 需要插入的数据
-    RmFileHandle *fh_;              // 表的数据文件句柄
-    std::string tab_name_;          // 表名称
-    Rid rid_;                       // 插入的位置，由于系统默认插入时不指定位置，因此当前rid_在插入后才赋值
+class InsertExecutor : public AbstractExecutor
+{
+private:
+    TabMeta tab_;               // 表的元数据
+    std::vector<Value> values_; // 需要插入的数据
+    RmFileHandle *fh_;          // 表的数据文件句柄
+    std::string tab_name_;      // 表名称
+    Rid rid_;                   // 插入的位置，由于系统默认插入时不指定位置，因此当前rid_在插入后才赋值
     SmManager *sm_manager_;
 
-
-   public:
-    InsertExecutor(SmManager *sm_manager, const std::string &tab_name, std::vector<Value> values, Context *context) {
+public:
+    InsertExecutor(SmManager *sm_manager, const std::string &tab_name, std::vector<Value> values, Context *context)
+    {
         sm_manager_ = sm_manager;
         tab_ = sm_manager_->db_.get_table(tab_name);
         values_ = values;
         tab_name_ = tab_name;
-        if (values.size() != tab_.cols.size()) {
+        if (values.size() != tab_.cols.size())
+        {
             throw InvalidValueCountError();
         }
         fh_ = sm_manager_->fhs_.at(tab_name).get();
         context_ = context;
     };
 
-    std::unique_ptr<RmRecord> Next() override {
-        //获取insert操作的表级排它锁
+    std::unique_ptr<RmRecord> Next() override
+    {
+        // 获取insert操作的表级排它锁
         context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
         // Make record buffer
         RmRecord rec(fh_->get_file_hdr().record_size);
-        for (size_t i = 0; i < values_.size(); i++) {
+        for (size_t i = 0; i < values_.size(); i++)
+        {
             const auto &col = tab_.cols[i];
             auto &val = values_[i];
-            if (col.type != val.type) {
+            if (col.type != val.type)
+            {
                 // type check and cast
                 // value_type_check(col.type, val);
             }
-            if(col.type == TYPE_FLOAT && val.type == TYPE_INT) {
+            if (col.type == TYPE_FLOAT && val.type == TYPE_INT)
+            {
                 val.type = TYPE_FLOAT;
                 val.raw = std::make_shared<RmRecord>(4);
                 *(float *)(val.raw->data) = (float)val.int_val;
-            }else if (col.type != val.type) {
+            }
+            else if (col.type != val.type)
+            {
                 throw IncompatibleTypeError(coltype2str(col.type), coltype2str(val.type));
-            }else{
+            }
+            else
+            {
                 val.init_raw(col.len);
             }
             memcpy(rec.data + col.offset, val.raw->data, col.len);
         }
         // unique check
-        for(auto &index : tab_.indexes) {
+        for (auto &index : tab_.indexes)
+        {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
             char key[index.col_tot_len];
             int offset = 0;
-            for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++) {
+            for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++)
+            {
                 memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
                 offset += index.cols.at(j).len;
             }
@@ -68,17 +80,21 @@ class InsertExecutor : public AbstractExecutor {
         // Insert into record file
         rid_ = fh_->insert_record(rec.data, context_);
         // Insert into index
-        for (auto &index : tab_.indexes) {
+        for (auto &index : tab_.indexes)
+        {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
             char key[index.col_tot_len];
             int offset = 0;
-            for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++) {
+            for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++)
+            {
                 memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
                 offset += index.cols.at(j).len;
             }
             ih->insert_entry(key, rid_, context_->txn_);
         }
 
+        // TODO: 检查begin()中是否需要函数
+        TransactionRecord(context_->txn_, rid_, tab_name_);
         // // 记录事务信息
         // auto write_record = WriteRecord(WType::INSERT_TUPLE, tab_name_, rid_);
         // context_->txn_->append_write_record(write_record);
@@ -90,4 +106,15 @@ class InsertExecutor : public AbstractExecutor {
     }
 
     Rid &rid() override { return rid_; }
+
+    void TransactionRecord(Transaction *txn, Rid rid, std::string tab_name)
+    {
+        if (!txn)
+            return;
+        if (txn->get_txn_mode())
+        {
+            auto write_record = new WriteRecord(WType::INSERT_TUPLE, tab_name, rid);
+            txn->append_write_record(write_record);
+        }
+    }
 };
