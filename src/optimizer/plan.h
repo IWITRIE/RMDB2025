@@ -132,11 +132,12 @@ class JoinPlan : public Plan
 class ProjectionPlan : public Plan
 {
     public:
-        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> tbName, std::vector<std::string> alias, bool is_select_all = false)
+        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias, bool is_select_all = false)
         {
             Plan::tag = tag;
             subplan_ = std::move(subplan);
             sel_cols_ = std::move(sel_cols);
+            sel_col_alias_ = std::move(sel_col_alias);
             is_select_all_ = is_select_all;
             alias_ = std::move(alias);
             tbName_ = std::move(tbName);
@@ -147,11 +148,12 @@ class ProjectionPlan : public Plan
         /**
          * HQZ: 新建构造函数以支持实现对聚合函数的支持
          */
-        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> tbName, std::vector<std::string> alias,std::vector<TabCol> group_cols,std::vector<Condition> having_conds, bool is_select_all = false,bool has_agg=false)
+        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias, std::vector<TabCol> group_cols, std::vector<Condition> having_conds, bool is_select_all = false, bool has_agg = false)
         {
             Plan::tag = tag;
             subplan_ = std::move(subplan);
             sel_cols_ = std::move(sel_cols);
+            sel_col_alias_ = std::move(sel_col_alias);
             is_select_all_ = is_select_all;
             alias_ = std::move(alias);
             tbName_ = std::move(tbName);
@@ -162,6 +164,7 @@ class ProjectionPlan : public Plan
         ~ProjectionPlan(){}
         std::shared_ptr<Plan> subplan_;
         std::vector<TabCol> sel_cols_;
+        std::vector<std::string> sel_col_alias_; //HP: 投影列的别名
         bool is_select_all_;
         std::vector<std::string> alias_; // 用于存储别名，方便后续处理
         std::vector<std::string> tbName_; // 用于存储表名，方便后续处理
@@ -280,6 +283,7 @@ class plannerInfo{
     std::shared_ptr<ast::SelectStmt> parse;//select的解析结果
     std::vector<Condition> where_conds;//where条件
     std::vector<TabCol> sel_cols;//投影条件
+    std::vector<std::string> sel_col_alias; //HP: 投影条件的别名
     std::shared_ptr<Plan> plan;
     std::vector<std::shared_ptr<Plan>> table_scan_executors;
     std::vector<SetClause> set_clauses;//update的set条件

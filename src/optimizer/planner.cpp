@@ -341,13 +341,18 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
     // 物理优化
     auto sel_cols = query->cols;
     std::shared_ptr<Plan> plannerRoot = physical_optimization(query, context);
-
+    
+    // 传入投影列的别名
+    std::vector<std::string> sel_col_alias(query->col_aliases);
     if(!query->has_aggr){
         plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plannerRoot),
-                                                   std::move(sel_cols), query->tables, query->alias, query->is_select_all);
+                                                   std::move(sel_cols), 
+                                                   std::move(sel_col_alias),
+                                                   query->tables, query->alias, query->is_select_all);
     }else{
         plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plannerRoot),
-                                                   std::move(sel_cols), query->tables, query->alias,query->group_cols,query->having_conds, query->is_select_all,query->has_aggr);
+                                                   std::move(sel_cols), 
+                                                   std::move(sel_col_alias),query->tables, query->alias,query->group_cols,query->having_conds, query->is_select_all,query->has_aggr);
     }
     
     

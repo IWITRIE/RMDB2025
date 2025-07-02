@@ -15,6 +15,7 @@ See the Mulan PSL v2 for more details. */
 #include "executor_insert.h"
 #include "executor_nestedloop_join.h"
 #include "executor_projection.h"
+#include "executor_aggregation.h"
 #include "executor_seq_scan.h"
 #include "executor_update.h"
 #include "index/ix.h"
@@ -161,18 +162,74 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
     for (auto &sel_col : sel_cols) {// 记录列名
         captions.push_back(sel_col.col_name);
     }
+    
+    // 投影列的别名
+    std::vector<std::string> sel_col_alias(sel_cols.size());
+    //先直接赋值,这里假设executorTreeRoot是ProjectionExecutor或者AggregationExecutor
+    // sel_col_alias = executorTreeRoot->sel_col_alias();
+    
+    
+    
+    // 这里封装性的问题不好访问的获取，
+    //TODO：万一这里传入的不是ProjectionExecutor 或者 AggregationExecutor 怎么办？待检查
+    
+    if (auto *root = dynamic_cast<ProjectionExecutor *>(executorTreeRoot.get()))
+    {
+        sel_col_alias = root->sel_col_alias();
+        for (size_t i = 0; i < sel_cols.size(); ++i)
+        {
+            if (sel_col_alias[i].empty())
+            {
+                // 如果别名为空，则使用列名作为别名
+                sel_col_alias[i] = sel_cols[i].col_name;
+            }
+        }
+    }
+    else if (auto *root = dynamic_cast<AggregationExecutor *>(executorTreeRoot.get()))
+    {
+        sel_col_alias = root->sel_col_alias();
+        for (size_t i = 0; i < sel_cols.size(); ++i)
+        {
+            if (sel_col_alias[i].empty())
+            {
+                // 如果别名为空，则使用列名作为别名
+                sel_col_alias[i] = sel_cols[i].col_name;
+            }
+        }
+    }
+    else{
+        // 如果没有投影列的别名，则使用列名作为别名
+        for (size_t i = 0; i < sel_cols.size(); ++i) {
+            sel_col_alias[i] = sel_cols[i].col_name;
+        }
+    }
+    
+    //存待打印的列名
+    std::vector<std::string> sel_name_for_print(sel_col_alias.size());
+    for (int i = 0; i < sel_cols.size(); ++i){
+        if (sel_cols[i].aggr != ast::AggregationType::NO_AGGR || sel_col_alias[i] == captions[i]) // HP：如果是聚合函数，但是又没有别名(别名等于列名)
+        {
+            std::string aggr_name = aggregation_type_to_string(sel_cols[i].aggr);
+            sel_name_for_print[i] = aggr_name + "(" + sel_col_alias[i] + ")";
+        }
+        else
+        {
+            sel_name_for_print[i] = sel_col_alias[i];
+        }
+    }
 
     // Print header into buffer
     RecordPrinter rec_printer(sel_cols.size());
     rec_printer.print_separator(context);
-    rec_printer.print_record(captions, context);
+    rec_printer.print_record(sel_name_for_print, context);
     rec_printer.print_separator(context);
     // print header into file
     std::fstream outfile;
     outfile.open("output.txt", std::ios::out | std::ios::app);
     outfile << "|";
-    for(int i = 0; i < captions.size(); ++i) {
-        outfile << " " << captions[i] << " |";
+    for (int i = 0; i < sel_name_for_print.size(); ++i)
+    {
+            outfile << " " << sel_name_for_print[i] << " |";
     }
     outfile << "\n";
 
@@ -487,4 +544,25 @@ std::set<std::string> QlManager::collect_table_names(std::shared_ptr<Plan> plan)
     }
     
     return table_names;
+}
+
+std::string QlManager::aggregation_type_to_string(ast::AggregationType aggr_type)
+{
+    switch (aggr_type)
+    {
+    case ast::AggregationType::NO_AGGR:
+        return "NO_AGGR";
+    case ast::AggregationType::AGGR_TYPE_COUNT:
+        return "COUNT";
+    case ast::AggregationType::AGGR_TYPE_MAX:
+        return "MAX";
+    case ast::AggregationType::AGGR_TYPE_MIN:
+        return "MIN";
+    case ast::AggregationType::AGGR_TYPE_SUM:
+        return "SUM";
+    case ast::AggregationType::AGGR_TYPE_AVG:
+        return "AVG";
+    default:
+        return "UNKNOWN_AGGR_TYPE";
+    }
 }

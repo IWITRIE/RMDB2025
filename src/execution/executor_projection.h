@@ -19,6 +19,7 @@ class ProjectionExecutor : public AbstractExecutor {
    private:
     std::unique_ptr<AbstractExecutor> prev_;        // 投影节点的儿子节点
     std::vector<ColMeta> cols_;                     // 需要投影的字段
+    std::vector<std::string> sel_col_alias_;        // 投影的字段别名
     size_t len_;                                    // 字段总长度
     std::vector<size_t> sel_idxs_;      
     std::vector<std::string> alias_;                // 别名，暂时没有用到，后续可以添加别名的支持    
@@ -27,7 +28,7 @@ class ProjectionExecutor : public AbstractExecutor {
     bool is_sel_all_; // 是否是全选投影，如果是全选投影，则不需要进行投影操作，直接返回原记录即可            
 
    public:
-       ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols, std::vector<std::string> tbName, std::vector<std::string> alias)
+       ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols, const std::vector<std::string>sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias)
        {
            prev_ = std::move(prev);
            
@@ -46,6 +47,8 @@ class ProjectionExecutor : public AbstractExecutor {
                cols_.push_back(col);
            }
            len_ = curr_offset;
+           // 投影列的别名
+           sel_col_alias_ = sel_col_alias;
 
            if (sel_cols.size() != prev_cols.size())
            {
@@ -91,5 +94,6 @@ class ProjectionExecutor : public AbstractExecutor {
     Rid &rid() override { return _abstract_rid; }
 
     const std::vector<ColMeta> &cols() const override { return cols_; }
-    
+
+    std::vector<std::string> &sel_col_alias() { return sel_col_alias_; }
 };

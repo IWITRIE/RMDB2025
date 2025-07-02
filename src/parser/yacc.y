@@ -439,11 +439,33 @@ col:
         $$ = std::make_shared<Col>("", $1);
     }
     ;
-
+    // 支持投影列的别名
 colList:
+        col AS IDENTIFIER
+    {
+        $1->alias = $3;
+        $$ = std::vector<std::shared_ptr<Col>>{$1};
+    }
+    |
+        col IDENTIFIER
+    {
+        $1->alias = $2;
+        $$ = std::vector<std::shared_ptr<Col>>{$1};
+    }
+    |
         col
     {
         $$ = std::vector<std::shared_ptr<Col>>{$1};
+    }
+    |   colList ',' col AS IDENTIFIER
+    {
+        $3->alias = $5;
+        $$.push_back($3);
+    }
+    |   colList ',' col IDENTIFIER
+    {
+        $3->alias = $4;
+        $$.push_back($3);
     }
     |   colList ',' col
     {

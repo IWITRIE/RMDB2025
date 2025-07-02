@@ -28,6 +28,7 @@ enum AggregationType {
 };
 
 
+
 enum SvType {
     SV_TYPE_INT, SV_TYPE_FLOAT, SV_TYPE_STRING, SV_TYPE_BOOL
 };
@@ -171,9 +172,12 @@ struct Col : public Expr {
     //HP：这里col_name可能是“*”，表示聚合函数count的情况
     std::string col_name;
     AggregationType aggr_type = NO_AGGR; // 聚合函数类型，默认为无聚合
+    std::string alias;//投影列的别名，如果没有则为空
 
-    Col(std::string tab_name_, std::string col_name_) :
-            tab_name(std::move(tab_name_)), col_name(std::move(col_name_)) {}
+    Col(std::string tab_name_, std::string col_name_) : tab_name(std::move(tab_name_)), col_name(std::move(col_name_))
+    {
+        alias = "";
+    }
 };
 
 struct SetClause : public TreeNode {
