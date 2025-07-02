@@ -58,125 +58,121 @@ private:
 
 public:
     IndexScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, std::vector<std::string> index_col_names,
-                    Context *context)
+                      Context *context)
     {
         sm_manager_ = sm_manager;
         context_ = context;
         tab_name_ = std::move(tab_name);
         tab_ = sm_manager_->db_.get_table(tab_name_);
         conds_ = std::move(conds);
+        // index_no_ = index_no;
         index_col_names_ = index_col_names;
         index_meta_ = *(tab_.get_index_meta(index_col_names_));
+
+        bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
 
         fh_ = sm_manager_->fhs_.at(tab_name_).get();
         cols_ = tab_.cols;
         len_ = cols_.back().offset + cols_.back().len;
-        
         std::map<CompOp, CompOp> swap_op = {
-            {OP_EQ, OP_EQ}, {OP_NE, OP_NE}, {OP_LT, OP_GT},
-            {OP_GT, OP_LT}, {OP_LE, OP_GE}, {OP_GE, OP_LE},
+            {OP_EQ, OP_EQ},
+            {OP_NE, OP_NE},
+            {OP_LT, OP_GT},
+            {OP_GT, OP_LT},
+            {OP_LE, OP_GE},
+            {OP_GE, OP_LE},
         };
 
         // 构建列名到索引下标的map
         std::unordered_map<std::string, int> col_name_to_index;
         for (int i = 0; i < (int)index_meta_.col_num; i++)
             col_name_to_index[index_meta_.cols[i].name] = i;
-        
         fed_conds_.clear();
+
+        // 更新包含连续的等值条件个数、非等值条件的个数
         other_col_range.resize(index_meta_.col_num);
         equal_col_num = 0;
-        
-        // 标记哪些条件可以被索引处理
-        std::vector<bool> handled_by_index(conds_.size(), false);
-        
-        // 第一遍：处理所有条件，标记哪些可以被索引处理
         for (size_t i = 0; i < conds_.size(); i++)
         {
             auto &cond = conds_[i];
             if (cond.lhs_col.tab_name != tab_name_)
             {
+                // lhs is on other table, now rhs must be on this table
                 assert(!cond.is_rhs_val && cond.rhs_col.tab_name == tab_name_);
+                // swap lhs and rhs
                 std::swap(cond.lhs_col, cond.rhs_col);
                 cond.op = swap_op.at(cond.op);
-            }
+            } // 调整左边的列名一定在当前这个表上
 
-            // 检查条件是否可以被索引处理
-            if (col_name_to_index.find(cond.lhs_col.col_name) != col_name_to_index.end() && cond.is_rhs_val)
+            // 如果左边的列名不在索引中或者右边不是常量值，直接跳过
+            if (col_name_to_index.find(cond.lhs_col.col_name) == col_name_to_index.end() || !cond.is_rhs_val)
             {
-                int col_idx = col_name_to_index[cond.lhs_col.col_name];
-                ColRange &other_col = other_col_range[col_idx];
-                
-                switch (cond.op)
-                {
-                case OP_GT:
-                case OP_GE:
-                    other_col.has_lower_bound = true;
-                    other_col.lower_val = cond.rhs_val;
-                    handled_by_index[i] = true;
-                    break;
-                case OP_LE:
-                case OP_LT:
-                    other_col.has_upper_bound = true;
-                    other_col.upper_val = cond.rhs_val;
-                    handled_by_index[i] = true;
-                    break;
-                case OP_EQ:
-                    other_col.has_equal_bound = true;
-                    other_col.equal_val = cond.rhs_val;
-                    other_col.equal_index = i;
-                    handled_by_index[i] = true;
-                    break;
-                default:
-                    break;
-                }
+                fed_conds_.push_back(cond);
+                continue;
+            }
+            ColRange &other_col = other_col_range[col_name_to_index[cond.lhs_col.col_name]];
+
+            switch (cond.op)
+            { // 当有大于条件，我们有下限
+            case OP_GT:
+            case OP_GE:
+                other_col.has_lower_bound = true;
+                other_col.lower_val = cond.rhs_val;
+                break;
+            // 当有小于条件，我们有上限
+            case OP_LE:
+            case OP_LT:
+                other_col.has_upper_bound = true;
+                other_col.upper_val = cond.rhs_val;
+                break;
+            // 当有等于条件，我们有等值条件
+            case OP_EQ:
+                other_col.has_equal_bound = true;
+                other_col.equal_val = cond.rhs_val;
+                other_col.equal_index = i;
+                break;
+            default:
+                break;
             }
         }
 
-        // 计算连续的等值条件数量
+        // 现在我们查找连续的等值条件
+        std::vector<bool> continuous_equal_cond(conds_.size(), 0);
+
         for (size_t i = 0; i < (size_t)index_meta_.col_num; i++)
         {
             if (other_col_range[i].has_equal_bound)
             {
+                // 如果有等值条件，说明这个列是连续的
+                continuous_equal_cond[other_col_range[i].equal_index] = true;
                 equal_col_num++;
             }
-            else
+            else if (other_col_range[i].has_lower_bound || other_col_range[i].has_upper_bound)
             {
-                break; // 遇到非等值条件就停止
+                // 如果没有等值条件，但是有上下限条件，说明这个列不是连续的
+                equal_col_num = 0;
+                break;
             }
         }
 
-        // 将未被索引处理的条件和超出等值前缀的条件添加到fed_conds_
+        // 不连续的条件放入fed_conds_中
         for (size_t i = 0; i < conds_.size(); i++)
         {
-            if (!handled_by_index[i])
-            {
-                // 完全无法被索引处理的条件
+            if (!continuous_equal_cond[i])
                 fed_conds_.push_back(conds_[i]);
-            }
-            else
-            {
-                // 被索引处理的条件，但需要检查是否超出了等值前缀范围
-                auto &cond = conds_[i];
-                int col_idx = col_name_to_index[cond.lhs_col.col_name];
-                
-                // 如果是等值条件但超出了连续等值范围，需要额外过滤
-                if (cond.op == OP_EQ && col_idx >= equal_col_num)
-                {
-                    fed_conds_.push_back(conds_[i]);
-                }
-                // 如果是范围条件但不在第一个范围条件位置，需要额外过滤
-                else if ((cond.op == OP_GT || cond.op == OP_GE || cond.op == OP_LT || cond.op == OP_LE) && 
-                        col_idx > equal_col_num)
-                {
-                    fed_conds_.push_back(conds_[i]);
-                }
-            }
         }
 
-        // 预处理fed_conds_
+        // 对cond进行预构建，进行类型转换操作
+        // TODO: 进行子查询执行,如注释代码
         for (auto &cond : fed_conds_)
         {
             cond.lhs_colmeta_iter = get_col(cols_, cond.lhs_col);
+            // if (cond.rhs_type == CondRhsType::RHS_COL)
+            // {
+            //     cond.rhs_match_col = get_col(cols_, cond.rhs_col);
+            // }
+            // else
+
             if (cond.is_rhs_val == 1)
             {
                 cond.rhs_val.tocast(cond.lhs_colmeta_iter->type);
@@ -184,61 +180,24 @@ public:
         }
     }
 
-    // void beginTuple() override
-    // {
-    //     // 打开索引文件,获取索引管理
-    //     //添加实现，来保证可以正确打开匹配到的索引文件
-    //     std::vector<std::string> full_index_col_names;
-    //     for (const auto& col : index_meta_.cols) {
-    //         full_index_col_names.push_back(col.name);
-    //     }
-    //     IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
-    //     // 创建空key
-    //     char *key = new char[index_meta_.col_tot_len];
-    //     int offset = build_equal_key(key);
-    //     build_lower_key(key, offset);
-    //     build_range_key(key, offset, true);
-    //     // 找到索引的下限
-    //     Iid lower = ih->lower_bound(key);
-    //     build_upper_key(key, offset);
-    //     build_range_key(key, offset, false);
-    //     // 找到索引的上限
-    //     Iid upper = ih->upper_bound(key);
-    //     delete[] key;
-
-    //     // 构建扫描器
-    //     scan_ = std::make_unique<IxScan>(ih, lower, upper, sm_manager_->get_bpm());
-    //     // 遍历获取第一个元素
-    //     std::unique_ptr<RmRecord> rec;
-    //     while (!scan_->is_end())
-    //     {
-    //         rid_ = scan_->rid();
-    //         rec = fh_->get_record(rid_, context_);
-    //         // 如果找到第一个符合条件的记录我们就跳出
-    //         if (check_Conditions(fed_conds_, rec))
-    //             break;
-    //         scan_->next();
-    //     }
-    // }
-
     void beginTuple() override
     {
         // 打开索引文件,获取索引管理
+        //添加实现，来保证可以正确打开匹配到的索引文件
         std::vector<std::string> full_index_col_names;
         for (const auto& col : index_meta_.cols) {
             full_index_col_names.push_back(col.name);
         }
         IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
-        
         // 创建空key
         char *key = new char[index_meta_.col_tot_len];
         int offset = build_equal_key(key);
         build_lower_key(key, offset);
+        build_range_key(key, offset, true);
         // 找到索引的下限
         Iid lower = ih->lower_bound(key);
-        
-        offset = build_equal_key(key);  // 重新构建等值部分
         build_upper_key(key, offset);
+        build_range_key(key, offset, false);
         // 找到索引的上限
         Iid upper = ih->upper_bound(key);
         delete[] key;
@@ -308,124 +267,35 @@ private:
                 break;
             case TYPE_STRING:
                 memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), 
-                       std::min(static_cast<size_t>(index_meta_.cols[i].len), 
-                               static_cast<size_t>(val.str_len)));
+                memcpy(key + offset, val.str_val.c_str(), val.str_len);
                 break;
             default:
                 break;
             }
             offset += index_meta_.cols[i].len;
         }
-        return offset;  // 添加这行
+        return offset;
     }
-    // void build_lower_key(char *key, int offset)
-    // {
-    //     for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
-    //     {
-    //         switch (index_meta_.cols[i].type)
-    //         {
-    //         case TYPE_INT:
-    //             *(int *)(key + offset) = std::numeric_limits<int>::min();
-    //             break;
-    //         case TYPE_FLOAT:
-    //             *(float *)(key + offset) = std::numeric_limits<float>::min();
-    //             break;
-    //         case TYPE_STRING:
-    //             memset(key + offset, 0, index_meta_.cols[i].len);
-    //             break;
-    //         default:
-    //             break;
-    //         }
-    //         offset += index_meta_.cols[i].len;
-    //     }
-    // }
 
-    // void build_upper_key(char *key, int offset)
-    // {
-    //     for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
-    //     {
-    //         switch (index_meta_.cols[i].type)
-    //         {
-    //         case TYPE_INT:
-    //             *(int *)(key + offset) = std::numeric_limits<int>::max();
-    //             break;
-    //         case TYPE_FLOAT:
-    //             *(float *)(key + offset) = std::numeric_limits<float>::max();
-    //             break;
-    //         case TYPE_STRING:
-    //             memset(key + offset, 0xFF, index_meta_.cols[i].len);
-    //             break;
-    //         default:
-    //             break;
-    //         }
-    //         offset += index_meta_.cols[i].len;
-    //     }
-    // }
     void build_lower_key(char *key, int offset)
     {
         for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
         {
-            // 检查当前列是否有范围条件
-            if (other_col_range[i].has_lower_bound) {
-                // 有下界条件，使用实际值
-                Value &val = other_col_range[i].lower_val;
-                val.tocast(index_meta_.cols[i].type);
-                switch (index_meta_.cols[i].type)
-                {
-                case TYPE_INT:
-                    memcpy(key + offset, &val.int_val, sizeof(int));
-                    break;
-                case TYPE_FLOAT:
-                    memcpy(key + offset, &val.float_val, sizeof(float));
-                    break;
-                case TYPE_STRING:
-                    memset(key + offset, 0, index_meta_.cols[i].len);
-                    memcpy(key + offset, val.str_val.c_str(), 
-                        std::min(static_cast<size_t>(index_meta_.cols[i].len), 
-                                static_cast<size_t>(val.str_len)));
-                    break;
-                default:
-                    break;
-                }
-                offset += index_meta_.cols[i].len;
-                // 找到第一个范围条件后，后续列设为最小值
-                for (int j = i + 1; j < (int)index_meta_.col_num; j++) {
-                    switch (index_meta_.cols[j].type)
-                    {
-                    case TYPE_INT:
-                        *(int *)(key + offset) = std::numeric_limits<int>::min();
-                        break;
-                    case TYPE_FLOAT:
-                        *(float *)(key + offset) = std::numeric_limits<float>::lowest();
-                        break;
-                    case TYPE_STRING:
-                        memset(key + offset, 0, index_meta_.cols[j].len);
-                        break;
-                    default:
-                        break;
-                    }
-                    offset += index_meta_.cols[j].len;
-                }
-                return;
-            } else {
-                // 没有范围条件，设置为最小值
-                switch (index_meta_.cols[i].type)
-                {
-                case TYPE_INT:
-                    *(int *)(key + offset) = std::numeric_limits<int>::min();
-                    break;
-                case TYPE_FLOAT:
-                    *(float *)(key + offset) = std::numeric_limits<float>::lowest();
-                    break;
-                case TYPE_STRING:
-                    memset(key + offset, 0, index_meta_.cols[i].len);
-                    break;
-                default:
-                    break;
-                }
-                offset += index_meta_.cols[i].len;
+            switch (index_meta_.cols[i].type)
+            {
+            case TYPE_INT:
+                *(int *)(key + offset) = std::numeric_limits<int>::min();
+                break;
+            case TYPE_FLOAT:
+                *(float *)(key + offset) = std::numeric_limits<float>::min();
+                break;
+            case TYPE_STRING:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                break;
+            default:
+                break;
             }
+            offset += index_meta_.cols[i].len;
         }
     }
 
@@ -433,68 +303,24 @@ private:
     {
         for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
         {
-            // 检查当前列是否有范围条件
-            if (other_col_range[i].has_upper_bound) {
-                // 有上界条件，使用实际值
-                Value &val = other_col_range[i].upper_val;
-                val.tocast(index_meta_.cols[i].type);
-                switch (index_meta_.cols[i].type)
-                {
-                case TYPE_INT:
-                    memcpy(key + offset, &val.int_val, sizeof(int));
-                    break;
-                case TYPE_FLOAT:
-                    memcpy(key + offset, &val.float_val, sizeof(float));
-                    break;
-                case TYPE_STRING:
-                    memset(key + offset, 0, index_meta_.cols[i].len);
-                    memcpy(key + offset, val.str_val.c_str(), 
-                        std::min(static_cast<size_t>(index_meta_.cols[i].len), 
-                                static_cast<size_t>(val.str_len)));
-                    break;
-                default:
-                    break;
-                }
-                offset += index_meta_.cols[i].len;
-                // 找到第一个范围条件后，后续列设为最大值
-                for (int j = i + 1; j < (int)index_meta_.col_num; j++) {
-                    switch (index_meta_.cols[j].type)
-                    {
-                    case TYPE_INT:
-                        *(int *)(key + offset) = std::numeric_limits<int>::max();
-                        break;
-                    case TYPE_FLOAT:
-                        *(float *)(key + offset) = std::numeric_limits<float>::max();
-                        break;
-                    case TYPE_STRING:
-                        memset(key + offset, 0xFF, index_meta_.cols[j].len);
-                        break;
-                    default:
-                        break;
-                    }
-                    offset += index_meta_.cols[j].len;
-                }
-                return;
-            } else {
-                // 没有范围条件，设置为最大值
-                switch (index_meta_.cols[i].type)
-                {
-                case TYPE_INT:
-                    *(int *)(key + offset) = std::numeric_limits<int>::max();
-                    break;
-                case TYPE_FLOAT:
-                    *(float *)(key + offset) = std::numeric_limits<float>::max();
-                    break;
-                case TYPE_STRING:
-                    memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                    break;
-                default:
-                    break;
-                }
-                offset += index_meta_.cols[i].len;
+            switch (index_meta_.cols[i].type)
+            {
+            case TYPE_INT:
+                *(int *)(key + offset) = std::numeric_limits<int>::max();
+                break;
+            case TYPE_FLOAT:
+                *(float *)(key + offset) = std::numeric_limits<float>::max();
+                break;
+            case TYPE_STRING:
+                memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                break;
+            default:
+                break;
             }
+            offset += index_meta_.cols[i].len;
         }
     }
+
     // 构建范围键
     void build_range_key(char *key, int start, bool is_lower_bound)
     {
