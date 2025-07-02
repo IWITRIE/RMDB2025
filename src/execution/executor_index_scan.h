@@ -85,13 +85,46 @@ public:
 
         // 构建列名到索引下标的map
         std::unordered_map<std::string, int> col_name_to_index;
-        for (int i = 0; i < (int)index_meta_.col_num; i++)
-            col_name_to_index[index_meta_.cols[i].name] = i;
+        std::set<std::string> query_index_cols;
+        for (const auto& cond : conds_) {
+            if (cond.is_rhs_val) {
+                std::string col_name = (cond.lhs_col.tab_name == tab_name_) ? 
+                                    cond.lhs_col.col_name : cond.rhs_col.col_name;
+                
+                // 检查是否是索引列
+                for (int i = 0; i < (int)index_meta_.col_num; i++) {
+                    if (index_meta_.cols[i].name == col_name) {
+                        query_index_cols.insert(col_name);
+                        break;
+                    }
+                }
+            }
+        }
+        // 第二步：只为连续的最左前缀建立映射
+        int usable_index_cols = 0;
+        for (int i = 0; i < (int)index_meta_.col_num; i++) {
+            std::string index_col_name = index_meta_.cols[i].name;
+            
+            if (query_index_cols.find(index_col_name) != query_index_cols.end()) {
+                // 找到匹配的查询列，添加到映射中
+                col_name_to_index[index_col_name] = i;
+                usable_index_cols++;
+            } else {
+                // 最左前缀中断，停止添加后续列
+                break;
+            }
+        }
+        
         fed_conds_.clear();
 
         // 更新包含连续的等值条件个数、非等值条件的个数
         other_col_range.resize(index_meta_.col_num);
         equal_col_num = 0;
+
+        /**
+         * HQZ: 添加标记条件
+         */
+        std::vector<bool> handled_by_index(conds_.size(), false);
         for (size_t i = 0; i < conds_.size(); i++)
         {
             auto &cond = conds_[i];
@@ -107,7 +140,7 @@ public:
             // 如果左边的列名不在索引中或者右边不是常量值，直接跳过
             if (col_name_to_index.find(cond.lhs_col.col_name) == col_name_to_index.end() || !cond.is_rhs_val)
             {
-                fed_conds_.push_back(cond);
+                //fed_conds_.push_back(cond);
                 continue;
             }
             ColRange &other_col = other_col_range[col_name_to_index[cond.lhs_col.col_name]];
@@ -118,18 +151,21 @@ public:
             case OP_GE:
                 other_col.has_lower_bound = true;
                 other_col.lower_val = cond.rhs_val;
+                handled_by_index[i] = true;
                 break;
             // 当有小于条件，我们有上限
             case OP_LE:
             case OP_LT:
                 other_col.has_upper_bound = true;
                 other_col.upper_val = cond.rhs_val;
+                handled_by_index[i] = true;
                 break;
             // 当有等于条件，我们有等值条件
             case OP_EQ:
                 other_col.has_equal_bound = true;
                 other_col.equal_val = cond.rhs_val;
                 other_col.equal_index = i;
+                handled_by_index[i] = true;
                 break;
             default:
                 break;
@@ -155,11 +191,25 @@ public:
             }
         }
 
-        // 不连续的条件放入fed_conds_中
+        // 不连续的条件放入fed_cfed_conds_onds_中
         for (size_t i = 0; i < conds_.size(); i++)
         {
-            if (!continuous_equal_cond[i])
+            if (!handled_by_index[i])
+            {
                 fed_conds_.push_back(conds_[i]);
+            }
+            else
+            {
+                // 被索引处理的条件，检查是否需要额外过滤
+                auto &cond = conds_[i];
+                int col_idx = col_name_to_index[cond.lhs_col.col_name];
+                
+                // 只有超出连续等值条件范围的条件才需要额外过滤
+                if (col_idx >= equal_col_num)
+                {
+                    fed_conds_.push_back(conds_[i]);
+                }
+            }
         }
 
         // 对cond进行预构建，进行类型转换操作
