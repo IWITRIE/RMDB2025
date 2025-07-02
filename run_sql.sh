@@ -93,6 +93,34 @@ run_sql_file() {
     echo
 }
 
+# 逐行执行SQL文件
+execute_sql_file_line_by_line() {
+    local sql_file=$1
+    local filename=$(basename "$sql_file")
+    
+    echo
+    echo "============================================================"
+    echo -e "${BLUE}逐行执行文件: $filename${NC}"
+    echo "============================================================"
+    
+    # 读取并执行SQL文件中的语句
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        # 移除前后空格
+        line=$(echo "$line" | xargs)
+        # 跳过空行和注释行
+        if [ -n "$line" ] && [[ ! "$line" =~ ^-- ]]; then
+            echo -e "${YELLOW}执行语句:${NC} $line"
+            echo "$line" | "$PROJECT_ROOT/rmdb_client/build/rmdb_client" --sql
+            # 添加0.1秒延迟确保命令完成处理
+            sleep 0.1
+        fi
+    done < "$sql_file"
+    
+    echo "============================================================"
+    echo -e "${GREEN}文件 $filename 执行完成!${NC}"
+    echo "============================================================"
+}
+
 # 运行所有SQL文件
 run_all_sql_files() {
     if [ ! -d "$SQL_FILES_DIR" ]; then

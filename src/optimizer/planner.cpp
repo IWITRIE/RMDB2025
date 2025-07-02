@@ -23,17 +23,95 @@ See the Mulan PSL v2 for more details. */
 #include "record_printer.h"
 
 // 目前的索引匹配规则为：完全匹配索引字段，且全部为单点查询，不会自动调整where条件的顺序
+//UPDTAE： HQZ ： 对这里的条件进行改进
 bool Planner::get_index_cols(std::string tab_name, std::vector<Condition> curr_conds, std::vector<std::string> &index_col_names)
 {
     index_col_names.clear();
-    for (auto &cond : curr_conds)
-    {
-        if (cond.is_rhs_val && cond.op == OP_EQ && cond.lhs_col.tab_name.compare(tab_name) == 0)
-            index_col_names.push_back(cond.lhs_col.col_name);
+    
+    // 收集可用于索引的条件列名（等值和范围条件）
+    std::map<std::string, std::vector<CompOp>> col_ops;
+    for (auto &cond : curr_conds) {
+        if (cond.is_rhs_val && cond.lhs_col.tab_name == tab_name) {
+            // 支持等值和范围条件
+            if (cond.op == OP_EQ || cond.op == OP_LT || cond.op == OP_LE || 
+                cond.op == OP_GT || cond.op == OP_GE) {
+                col_ops[cond.lhs_col.col_name].push_back(cond.op);
+            }
+        }
     }
+    
+    if (col_ops.empty()) return false;
+    
     TabMeta &tab = sm_manager_->db_.get_table(tab_name);
-    if (tab.is_index(index_col_names))
-        return true;
+    
+    // 寻找最匹配的索引
+    int best_score = 0;
+    std::vector<std::string> best_index;
+    
+    for (auto &index : tab.indexes) {
+        std::vector<std::string> index_cols;
+        for (auto &col : index.cols) {
+            index_cols.push_back(col.name);
+        }
+        
+        // 计算索引匹配得分
+        int score = 0;
+        int usable_prefix = 0;
+        
+        for (size_t i = 0; i < index_cols.size(); i++) {
+            auto it = col_ops.find(index_cols[i]);
+            if (it == col_ops.end()) {
+                break; // 索引必须是连续前缀
+            }
+            
+            // 检查操作类型
+            bool has_equal = false;
+            bool has_range = false;
+            for (auto op : it->second) {
+                if (op == OP_EQ) has_equal = true;
+                else has_range = true;
+            }
+            
+            if (has_equal) {
+                score += 10; // 等值条件得分高
+                usable_prefix++;
+            } else if (has_range) {
+                score += 5;  // 范围条件得分低
+                usable_prefix++;
+                break; // 范围条件后不能再使用索引的其他列
+            }
+        }
+        
+        if (score > best_score) {
+            best_score = score;
+            best_index = index_cols;
+        }
+    }
+    
+    if (best_score > 0) {
+        // 返回可用的索引前缀
+        int usable_count = 0;
+        for (auto &col : best_index) {
+            if (col_ops.find(col) != col_ops.end()) {
+                index_col_names.push_back(col);
+                usable_count++;
+                
+                // 检查是否有范围条件，如果有则停止
+                bool has_range = false;
+                for (auto op : col_ops[col]) {
+                    if (op != OP_EQ) {
+                        has_range = true;
+                        break;
+                    }
+                }
+                if (has_range) break;
+            } else {
+                break;
+            }
+        }
+        return !index_col_names.empty();
+    }
+    
     return false;
 }
 
