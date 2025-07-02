@@ -101,9 +101,6 @@ private:
                     col.type = TYPE_INT; // COUNT(*) 返回整数
                     curr_offset += col.len;
                 }
-                
-                
-                
             }
             else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM){
                 auto pos = get_col(prev_cols, sel_col);
@@ -113,7 +110,10 @@ private:
                 
                 offsets.push_back(col.offset); // 保存当前列再原始列中的的偏移量
                 col.offset = curr_offset;//在结果列的
-                if(col.type == TYPE_FLOAT) {
+                if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG) {
+                    col.len = sizeof(float);
+                    col.type = TYPE_FLOAT; // AVG总是返回浮点数
+                }else if(col.type == TYPE_FLOAT) {
                     col.len = sizeof(float); // AVG 返回浮点数
                 } else {
                     col.len = sizeof(int); // MAX, MIN, SUM 返回整数
