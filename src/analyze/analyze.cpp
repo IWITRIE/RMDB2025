@@ -276,6 +276,11 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
                 tab_name = col.tab_name;
             }
         }
+        if (tab_name.empty() && target.aggr == ast::AggregationType::AGGR_TYPE_COUNT && target.col_name == "*")
+        {
+            tab_name = all_cols[0].tab_name; // 如果是count(*)，则取第一个表的名字
+        }
+
         if (tab_name.empty())
         { // 没找到对应列名
             throw ColumnNotFoundError(target.col_name);
