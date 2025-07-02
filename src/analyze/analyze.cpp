@@ -60,6 +60,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             }
             TabCol sel_col = {.tab_name = sv_sel_col->tab_name, .col_name = sv_sel_col->col_name, .aggr = sv_sel_col->aggr_type};
             query->cols.push_back(sel_col);
+            query->col_aliases.push_back(sv_sel_col->alias); // 添加投影列的别名
         }
 
         query->has_aggr = has_aggr;

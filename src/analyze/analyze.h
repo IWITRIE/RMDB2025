@@ -30,9 +30,11 @@ class Query{
     std::vector<Condition> conds;
     // 投影列
     std::vector<TabCol> cols;
+    //投影列的别名
+    std::vector<std::string> col_aliases;
     // 表名
     std::vector<std::string> tables;
-    //别名
+    //表的别名
     std::vector<std::string> alias;
     // update 的set 值
     std::vector<SetClause> set_clauses;

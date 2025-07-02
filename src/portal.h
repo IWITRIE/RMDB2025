@@ -183,10 +183,10 @@ public:
         {
             if(x->has_agg_){
                 return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
-                                                        x->sel_cols_, x->tbName_, x->alias_,x->group_cols_,x->having_conds_);
+                                                        x->sel_cols_,x->sel_col_alias_, x->tbName_, x->alias_,x->group_cols_,x->having_conds_);
             }
             return std::make_unique<ProjectionExecutor>(convert_plan_executor(x->subplan_, context),
-                                                        x->sel_cols_, x->tbName_, x->alias_);
+                                                        x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_);
         }
         else if (auto x = std::dynamic_pointer_cast<ScanPlan>(plan))
         {

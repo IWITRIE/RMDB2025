@@ -12,17 +12,19 @@
 class AggregationExecutor : public AbstractExecutor {
 public:
     AggregationExecutor(std::unique_ptr<AbstractExecutor> prev_executor,
-                                       const std::vector<TabCol>& sel_cols,
-                                       const std::vector<std::string>& tbName,
-                                       const std::vector<std::string>& alias,
-                                       const std::vector<TabCol>& group_cols,
-                                       const std::vector<Condition>& having_conds)
-        : prev_(std::move(prev_executor)), sel_cols_(sel_cols), tbName_(tbName), 
-        alias_(alias), group_cols_(group_cols), having_conds_(having_conds),
-        has_next_(false), result_idx_(0) {
-            // 初始化输出列信息
-            initOutputCols();
-        }
+                        const std::vector<TabCol> &sel_cols,
+                        const std::vector<std::string> &sel_col_alias,
+                        const std::vector<std::string> &tbName,
+                        const std::vector<std::string> &alias,
+                        const std::vector<TabCol> &group_cols,
+                        const std::vector<Condition> &having_conds)
+        : prev_(std::move(prev_executor)), sel_cols_(sel_cols), sel_col_alias_(sel_col_alias), tbName_(tbName),
+          alias_(alias), group_cols_(group_cols), having_conds_(having_conds),
+          has_next_(false), result_idx_(0)
+    {
+        // 初始化输出列信息
+        initOutputCols();
+    }
 
     void beginTuple() override {
         prev_->beginTuple();
@@ -51,9 +53,12 @@ public:
     
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
+    std::vector<std::string> &sel_col_alias() { return sel_col_alias_; }
+
 private:
     std::unique_ptr<AbstractExecutor> prev_;
     std::vector<TabCol> sel_cols_;
+    std::vector<std::string> sel_col_alias_;//表的别名
     std::vector<std::string> tbName_;
     std::vector<std::string> alias_;
     std::vector<TabCol> group_cols_;
@@ -184,4 +189,6 @@ private:
             aggregation_results_.push_back(result);
         }
     }
+
+    
 };

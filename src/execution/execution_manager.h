@@ -54,4 +54,7 @@ class QlManager {
     std::string get_tag_name(PlanTag tag);
     std::string condition_to_string(const Condition &cond, std::string left_alias, std::string right_alias);
     std::set<std::string> collect_table_names(std::shared_ptr<Plan> plan);  
+    
+    //HP:聚合函数类型转字符串
+    std::string aggregation_type_to_string(ast::AggregationType aggr_type);
 };
