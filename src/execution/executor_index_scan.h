@@ -182,7 +182,7 @@ public:
         // 打开索引文件,获取索引管理
         IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index_col_names_)).get();
         // 创建空key
-        char *key = new char[tab_.get_col_total_len()];
+        char *key = new char[index_meta_.col_tot_len];
         int offset = build_equal_key(key);
         build_lower_key(key, offset);
         build_range_key(key, offset, true);
