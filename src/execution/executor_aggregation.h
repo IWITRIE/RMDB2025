@@ -71,25 +71,61 @@ private:
     bool has_next_;
     size_t result_idx_;
     size_t len_; // 输出一行的长度
+    std::vector<int> offsets; // 投影列在结果中的索引
 
     // 初始化输出列信息
     void initOutputCols() {
         size_t curr_offset = 0;
-        auto &prev_cols = prev_->cols();
+        auto &prev_cols = prev_->cols();//这个是所有的cols
         
         for (auto &sel_col : sel_cols_) {
             ColMeta col;
             // 检查是否为聚合函数
             if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
-                col.name = sel_col.col_name;
-                col.type = TYPE_INT;  // COUNT返回整数
-                col.len = sizeof(int);
-                col.offset = curr_offset;
+                if(sel_col.col_name == "*"){
+                    col.offset = curr_offset; // 在结果列的
+                    curr_offset += sizeof(int); // COUNT(*) 返回整数
+                    col.len = sizeof(int);
+                    col.type = TYPE_INT; // COUNT(*) 返回整数
+                    offsets.push_back(0); // 保存当前列再原始列中的的偏移量,count*直接取0
+                }
+                else{
+                    auto pos = get_col(prev_cols, sel_col);
+                    col = *pos; // 获取原始列信息
+
+                    col.name = sel_col.col_name;
+
+                    offsets.push_back(col.offset); // 保存当前列再原始列中的的偏移量
+                    col.offset = curr_offset;      // 在结果列的
+                    col.len = sizeof(int);
+                    col.type = TYPE_INT; // COUNT(*) 返回整数
+                    curr_offset += col.len;
+                }
+                
+                
+                
+            }
+            else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM){
+                auto pos = get_col(prev_cols, sel_col);
+                col = *pos; // 获取原始列信息
+                
+                col.name = sel_col.col_name;//别名
+                
+                offsets.push_back(col.offset); // 保存当前列再原始列中的的偏移量
+                col.offset = curr_offset;//在结果列的
+                if(col.type == TYPE_FLOAT) {
+                    col.len = sizeof(float); // AVG 返回浮点数
+                } else {
+                    col.len = sizeof(int); // MAX, MIN, SUM 返回整数
+                }
                 curr_offset += col.len;
-            } else {//如果和聚合函数没关系，就是普通列
+            }
+            else
+            { // 如果和聚合函数没关系，就是普通列
                 // 普通列或分组列
                 auto pos = get_col(prev_cols, sel_col);
                 col = *pos;
+                offsets.push_back(col.offset); // 保存当前列再原始列中的的偏移量
                 col.offset = curr_offset;
                 curr_offset += col.len;
             }
@@ -101,19 +137,25 @@ private:
     /**
      * HP:获取某一列的数据，来计算聚合结果
      */
-    void get_col_val_aggr(std::unique_ptr<RmRecord> &rec, ColType type, int &val_int, float &val_float, ColMeta col, TabCol sel_col)
+    void get_col_val_aggr(std::unique_ptr<RmRecord> &rec, ColType type, int &val_int, float &val_float, ColMeta col, TabCol sel_col, int offset)
     {
+        if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
+            // COUNT函数直接返回1
+            val_int = 1;
+            val_float = 0.0f;
+            return;
+        }
         val_float = 0;
         val_int = 0;
         // 获取数据中具体某个列的数据
         if (type == TYPE_INT)
         {
-            size_t col_offset = col.offset;
+            size_t col_offset = offset;
             val_int = *reinterpret_cast<int *>(rec->data + col_offset);
         }
         else if (type == TYPE_FLOAT)
         {
-            size_t col_offset = col.offset;
+            size_t col_offset = offset;
             val_float = *reinterpret_cast<float *>(rec->data + col_offset);
         }
         else // 聚合函数不能有字符串
@@ -153,18 +195,18 @@ private:
                     //获取对应列的数据
                     int int_val = 0;
                     float float_val = 0;
-                    get_col_val_aggr(rec, cols_[i].type, int_val, float_val, cols_[i], sel_col);
+                    get_col_val_aggr(rec, cols_[i].type, int_val, float_val, cols_[i], sel_col,offsets[i]);
 
                     // 如果是第一次遇到这个聚合列，初始化为0
                     if (agg_results.find(sel_col) == agg_results.end())
                     {
                         agg_results[sel_col] = 0.0f;
                         if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX) {
-                            avg_count = int_val + float_val; // 初始化MAX
+                            agg_results[sel_col] = int_val + float_val; // 初始化MAX
                         }
                         else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN)
                         {
-                            avg_count = int_val + float_val; // 初始化MIN
+                            agg_results[sel_col] = int_val + float_val; // 初始化MIN
                         }
                     }
 
@@ -215,14 +257,14 @@ private:
                 memcpy(result.data + offset, &count_val, sizeof(int));
                 offset += sizeof(int);
             }
-            if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
+            else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
             {
                 float avg_val = float(agg_results[sel_col]);
                 avg_val /= avg_count; // 计算平均值
                 memcpy(result.data + offset, &avg_val, sizeof(float));
                 offset += sizeof(float);
             }
-            if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
+            else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
             {
                 if (cols_[i].type == TYPE_INT){
                     int val = int(agg_results[sel_col]);
