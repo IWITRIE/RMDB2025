@@ -26,11 +26,22 @@ compile_project() {
     log_info "开始编译项目..."
     cd "$PROJECT_ROOT"
     
-    if bash run.sh > /dev/null 2>&1; then
+    if bash run.sh >run_compile.log 2>&1; then
         log_info "编译完成"
+        # 检查可执行文件是否生成
+        if [ ! -f "$PROJECT_ROOT/build/bin/rmdb" ]; then
+            log_error "编译后未找到服务端可执行文件: $PROJECT_ROOT/build/bin/rmdb"
+            log_error "build/bin 目录下文件列表如下："
+            ls -l "$PROJECT_ROOT/build/bin"
+            log_error "run.sh 编译日志如下："
+            cat run_compile.log
+            return 1
+        fi
         return 0
     else
         log_error "编译失败"
+        log_error "run.sh 编译日志如下："
+        cat run_compile.log
         return 1
     fi
 }
@@ -39,18 +50,34 @@ compile_project() {
 start_server() {
     log_info "启动服务端..."
     cd "$PROJECT_ROOT/build"
-    
-    ./bin/rmdb test > /dev/null 2>&1 &
+
+    # 检查可执行文件是否存在且可执行
+    if [ ! -f "./bin/rmdb" ]; then
+        log_error "服务端可执行文件不存在: $PROJECT_ROOT/build/bin/rmdb"
+        ls -l ./bin 2>/dev/null
+        return 1
+    fi
+    if [ ! -x "./bin/rmdb" ]; then
+        log_error "服务端可执行文件没有执行权限: $PROJECT_ROOT/build/bin/rmdb"
+        ls -l ./bin/rmdb
+        chmod +x ./bin/rmdb
+        log_info "已尝试添加执行权限"
+    fi
+
+    # 尝试启动服务端并输出错误日志
+    ./bin/rmdb test > /dev/null 2>rmdb_server_error.log &
     SERVER_PID=$!
-    
+
     # 等待服务端启动
     sleep 3
-    
+
     if kill -0 $SERVER_PID 2>/dev/null; then
         log_info "服务端启动成功 (PID: $SERVER_PID)"
         return 0
     else
         log_error "服务端启动失败"
+        log_error "服务端错误日志如下："
+        cat rmdb_server_error.log
         return 1
     fi
 }

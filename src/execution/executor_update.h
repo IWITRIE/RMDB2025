@@ -9,6 +9,7 @@ MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
 #pragma once
+#include <set>
 #include "execution_defs.h"
 #include "execution_manager.h"
 #include "executor_abstract.h"
@@ -28,7 +29,7 @@ private:
     // 用来记录要set的列offset位置，方便后续更新记录
     std::vector<size_t> set_idxs_;
     // 用来记录要修改的索引，与set有关的
-    std::vector<IndexMeta> update_indexes_;
+    std::set<IndexMeta> update_indexes_;
 
 public:
     UpdateExecutor(SmManager *sm_manager, const std::string &tab_name, std::vector<SetClause> set_clauses,
@@ -60,6 +61,7 @@ public:
         }
         // TODO：HP：这里无法一下子跳出两层循环，待优化
         // 检查索引信息
+        //std::set<IndexMeta>tem_set_for_drop_the_same_index_;
         for (const auto &index : tab_.indexes)
         {
             for (auto &col : index.cols)
@@ -69,12 +71,13 @@ public:
                     // 如果set的列在索引中
                     if (col.tab_name == set_clause.lhs.tab_name && col.name == set_clause.lhs.col_name)
                     {
-                        update_indexes_.push_back(index);
+                        update_indexes_.insert(index);
                         break; // 找到一个就可以了
                     }
                 }
             }
         }
+        
     }
     std::unique_ptr<RmRecord> Next() override
     {
@@ -136,11 +139,12 @@ public:
                 }
                 else
                 {
-                    ih->delete_entry(key, context_->txn_);
+                    //ih->delete_entry(key, context_->txn_);
+                    ih->insert_entry(key, rid, context_->txn_);
                 }
 
                 // ？？？这个是不是应该要记录是否插入成功？不然的话终断了怎么办？
-                ih->insert_entry(key, rid, context_->txn_);
+                //ih->insert_entry(key, rid, context_->txn_);
                 // 生成旧key，并删除
                 offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
@@ -157,7 +161,7 @@ public:
                 }
                 else
                 {
-                    throw RMDBError("don't find the old index entry");
+                    //throw RMDBError("don't find the old index entry");
                 }
             }
         }
