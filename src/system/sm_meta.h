@@ -113,6 +113,11 @@ struct TabMeta {
     /* 判断当前表上是否建有指定索引，索引包含的字段为col_names */
     /* 判断col_names是不是当前表上的索引，索引包含的字段为col_names，顺序匹配注意！ */
     bool is_index(const std::vector<std::string>& col_names) const {
+        /**
+         * HQZ: 对这里的逻辑进行修改，先找完全匹配的索引元数据，找不到再去寻找匹配前缀的索引，让匹配前缀的也返回True
+         */
+        
+        // 第一步：寻找完全匹配的索引
         for(auto& index: indexes) {
             if(index.col_num == col_names.size()) {
                 size_t i = 0;
@@ -120,7 +125,21 @@ struct TabMeta {
                     if(index.cols[i].name.compare(col_names[i]) != 0)
                         break;
                 }
-                if(i == index.col_num) return true;
+                if(i == index.col_num) return true; // 完全匹配
+            }
+        }
+        
+        // 第二步：寻找前缀匹配的索引
+        for(auto& index: indexes) {
+            // 索引列数必须大于等于查询列数（前缀匹配）
+            if(index.col_num >= col_names.size()) {
+                size_t i = 0;
+                // 检查查询列是否是索引列的前缀
+                for(; i < col_names.size(); ++i) {
+                    if(index.cols[i].name.compare(col_names[i]) != 0)
+                        break;
+                }
+                if(i == col_names.size()) return true; // 前缀匹配
             }
         }
 
