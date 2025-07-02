@@ -150,7 +150,7 @@ public:
             else if (other_col_range[i].has_lower_bound || other_col_range[i].has_upper_bound)
             {
                 // 如果没有等值条件，但是有上下限条件，说明这个列不是连续的
-                equal_col_num = 0;
+                //equal_col_num = 0;
                 break;
             }
         }
@@ -277,25 +277,113 @@ private:
         return offset;
     }
 
+    // void build_lower_key(char *key, int offset)
+    // {
+    //     for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
+    //     {
+    //         switch (index_meta_.cols[i].type)
+    //         {
+    //         case TYPE_INT:
+    //             *(int *)(key + offset) = std::numeric_limits<int>::min();
+    //             break;
+    //         case TYPE_FLOAT:
+    //             *(float *)(key + offset) = std::numeric_limits<float>::min();
+    //             break;
+    //         case TYPE_STRING:
+    //             memset(key + offset, 0, index_meta_.cols[i].len);
+    //             break;
+    //         default:
+    //             break;
+    //         }
+    //         offset += index_meta_.cols[i].len;
+    //     }
+    // }
+
+    // void build_upper_key(char *key, int offset)
+    // {
+    //     for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
+    //     {
+    //         switch (index_meta_.cols[i].type)
+    //         {
+    //         case TYPE_INT:
+    //             *(int *)(key + offset) = std::numeric_limits<int>::max();
+    //             break;
+    //         case TYPE_FLOAT:
+    //             *(float *)(key + offset) = std::numeric_limits<float>::max();
+    //             break;
+    //         case TYPE_STRING:
+    //             memset(key + offset, 0xFF, index_meta_.cols[i].len);
+    //             break;
+    //         default:
+    //             break;
+    //         }
+    //         offset += index_meta_.cols[i].len;
+    //     }
+    // }
     void build_lower_key(char *key, int offset)
     {
         for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
         {
-            switch (index_meta_.cols[i].type)
-            {
-            case TYPE_INT:
-                *(int *)(key + offset) = std::numeric_limits<int>::min();
-                break;
-            case TYPE_FLOAT:
-                *(float *)(key + offset) = std::numeric_limits<float>::min();
-                break;
-            case TYPE_STRING:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                break;
-            default:
-                break;
+            // 检查当前列是否有范围条件
+            if (other_col_range[i].has_lower_bound) {
+                // 有下界条件，使用实际值
+                Value &val = other_col_range[i].lower_val;
+                val.tocast(index_meta_.cols[i].type);
+                switch (index_meta_.cols[i].type)
+                {
+                case TYPE_INT:
+                    memcpy(key + offset, &val.int_val, sizeof(int));
+                    break;
+                case TYPE_FLOAT:
+                    memcpy(key + offset, &val.float_val, sizeof(float));
+                    break;
+                case TYPE_STRING:
+                    memset(key + offset, 0, index_meta_.cols[i].len);
+                    memcpy(key + offset, val.str_val.c_str(), 
+                        std::min(static_cast<size_t>(index_meta_.cols[i].len), 
+                                static_cast<size_t>(val.str_len)));
+                    break;
+                default:
+                    break;
+                }
+                offset += index_meta_.cols[i].len;
+                // 找到第一个范围条件后，后续列设为最小值
+                for (int j = i + 1; j < (int)index_meta_.col_num; j++) {
+                    switch (index_meta_.cols[j].type)
+                    {
+                    case TYPE_INT:
+                        *(int *)(key + offset) = std::numeric_limits<int>::min();
+                        break;
+                    case TYPE_FLOAT:
+                        *(float *)(key + offset) = std::numeric_limits<float>::lowest();
+                        break;
+                    case TYPE_STRING:
+                        memset(key + offset, 0, index_meta_.cols[j].len);
+                        break;
+                    default:
+                        break;
+                    }
+                    offset += index_meta_.cols[j].len;
+                }
+                return;
+            } else {
+                // 没有范围条件，设置为最小值
+                switch (index_meta_.cols[i].type)
+                {
+                case TYPE_INT:
+                    *(int *)(key + offset) = std::numeric_limits<int>::min();
+                    break;
+                case TYPE_FLOAT:
+                    *(float *)(key + offset) = std::numeric_limits<float>::lowest();
+                    break;
+                case TYPE_STRING:
+                    memset(key + offset, 0, index_meta_.cols[i].len);
+                    break;
+                default:
+                    break;
+                }
+                offset += index_meta_.cols[i].len;
             }
-            offset += index_meta_.cols[i].len;
         }
     }
 
@@ -303,24 +391,68 @@ private:
     {
         for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
         {
-            switch (index_meta_.cols[i].type)
-            {
-            case TYPE_INT:
-                *(int *)(key + offset) = std::numeric_limits<int>::max();
-                break;
-            case TYPE_FLOAT:
-                *(float *)(key + offset) = std::numeric_limits<float>::max();
-                break;
-            case TYPE_STRING:
-                memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                break;
-            default:
-                break;
+            // 检查当前列是否有范围条件
+            if (other_col_range[i].has_upper_bound) {
+                // 有上界条件，使用实际值
+                Value &val = other_col_range[i].upper_val;
+                val.tocast(index_meta_.cols[i].type);
+                switch (index_meta_.cols[i].type)
+                {
+                case TYPE_INT:
+                    memcpy(key + offset, &val.int_val, sizeof(int));
+                    break;
+                case TYPE_FLOAT:
+                    memcpy(key + offset, &val.float_val, sizeof(float));
+                    break;
+                case TYPE_STRING:
+                    memset(key + offset, 0, index_meta_.cols[i].len);
+                    memcpy(key + offset, val.str_val.c_str(), 
+                        std::min(static_cast<size_t>(index_meta_.cols[i].len), 
+                                static_cast<size_t>(val.str_len)));
+                    break;
+                default:
+                    break;
+                }
+                offset += index_meta_.cols[i].len;
+                // 找到第一个范围条件后，后续列设为最大值
+                for (int j = i + 1; j < (int)index_meta_.col_num; j++) {
+                    switch (index_meta_.cols[j].type)
+                    {
+                    case TYPE_INT:
+                        *(int *)(key + offset) = std::numeric_limits<int>::max();
+                        break;
+                    case TYPE_FLOAT:
+                        *(float *)(key + offset) = std::numeric_limits<float>::max();
+                        break;
+                    case TYPE_STRING:
+                        memset(key + offset, 0xFF, index_meta_.cols[j].len);
+                        break;
+                    default:
+                        break;
+                    }
+                    offset += index_meta_.cols[j].len;
+                }
+                return;
+            } else {
+                // 没有范围条件，设置为最大值
+                switch (index_meta_.cols[i].type)
+                {
+                case TYPE_INT:
+                    *(int *)(key + offset) = std::numeric_limits<int>::max();
+                    break;
+                case TYPE_FLOAT:
+                    *(float *)(key + offset) = std::numeric_limits<float>::max();
+                    break;
+                case TYPE_STRING:
+                    memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                    break;
+                default:
+                    break;
+                }
+                offset += index_meta_.cols[i].len;
             }
-            offset += index_meta_.cols[i].len;
         }
     }
-
     // 构建范围键
     void build_range_key(char *key, int start, bool is_lower_bound)
     {
