@@ -150,7 +150,7 @@ public:
             else if (other_col_range[i].has_lower_bound || other_col_range[i].has_upper_bound)
             {
                 // 如果没有等值条件，但是有上下限条件，说明这个列不是连续的
-                equal_col_num = 0;
+                //equal_col_num = 0;
                 break;
             }
         }

@@ -2,16 +2,15 @@ mkdir: cannot create directory ‘build’: File exists
 -- Configuring done (0.2s)
 -- Generating done (0.1s)
 -- Build files have been written to: /root/sqldb/db/build
-[  2%] Building CXX object src/common/CMakeFiles/common.dir/condition.cpp.o
-[  8%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
-[  8%] Building CXX object src/analyze/CMakeFiles/analyze.dir/analyze.cpp.o
-[ 20%] Built target storage
-[ 28%] Built target index
-[ 31%] Building CXX object src/recovery/CMakeFiles/recovery.dir/log_recovery.cpp.o
-/root/sqldb/db/src/analyze/analyze.cpp:72:14: warning: variable 'has_semi_join' set but not used [-Wunused-but-set-variable]
-   72 |         bool has_semi_join = false;
-      |              ^
-[ 34%] Linking CXX static library ../../lib/libcommon.a
+[  5%] Built target common
+[ 11%] Built target analyze
+[ 14%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
+[ 25%] Built target storage
+[ 34%] Built target index
+[ 42%] Built target recovery
+[ 54%] Built target transaction
+[ 60%] Built target system
+[ 68%] Built target record
 In file included from /root/sqldb/db/src/optimizer/planner.cpp:15:
 /root/sqldb/db/src/execution/executor_delete.h:51:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
    51 |                 char key[index.col_tot_len];
@@ -20,26 +19,13 @@ In file included from /root/sqldb/db/src/optimizer/planner.cpp:15:
 /root/sqldb/db/src/execution/executor_delete.h:49:23: note: declared here
    49 |             for(auto& index :tab_.indexes){
       |                       ^
-[ 34%] Built target common
 In file included from /root/sqldb/db/src/optimizer/planner.cpp:16:
 /root/sqldb/db/src/execution/executor_index_scan.h:72:14: warning: unused variable 'is_prefix_match' [-Wunused-variable]
    72 |         bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
       |              ^~~~~~~~~~~~~~~
-[ 37%] Linking CXX static library ../../lib/librecovery.a
-[ 40%] Built target recovery
-[ 42%] Building CXX object src/transaction/CMakeFiles/transaction.dir/transaction_manager.cpp.o
-1 warning generated.
-[ 45%] Linking CXX static library ../../lib/libanalyze.a
-[ 45%] Built target analyze
-[ 48%] Linking CXX static library ../../lib/libtransaction.a
 2 warnings generated.
-[ 54%] Built target transaction
-[ 57%] Linking CXX static library ../../lib/libplanner.a
-[ 60%] Building CXX object src/system/CMakeFiles/system.dir/sm_manager.cpp.o
-[ 60%] Built target planner
-[ 62%] Linking CXX static library ../../lib/libsystem.a
-[ 62%] Built target system
-[ 71%] Built target record
+[ 71%] Linking CXX static library ../../lib/libplanner.a
+[ 71%] Built target planner
 [ 74%] Building CXX object src/execution/CMakeFiles/execution.dir/execution_manager.cpp.o
 In file included from /root/sqldb/db/src/execution/execution_manager.cpp:13:
 /root/sqldb/db/src/execution/executor_delete.h:51:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
