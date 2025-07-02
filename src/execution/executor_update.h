@@ -82,6 +82,20 @@ public:
     std::unique_ptr<RmRecord> Next() override
     {
         char *key = new char[tab_.get_col_total_len()];
+                // Done： 唯一性检查
+        for (auto &index : update_indexes_)
+        {
+            // 获取索引管理
+            std::vector<Rid> result;
+            auto ih_tmp = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
+            if (ih_tmp->get_value(key, &result, context_->txn_))
+            {
+                throw IndexDuplicateKeyError();
+                break;
+            }
+        }
+
+
         for (auto &rid : rids_)
         {
             auto rec = fh_->get_record(rid, context_);

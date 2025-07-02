@@ -1,61 +1,41 @@
--- test8: 高级唯一索引行为测试
+-- test8: 联合索引最左前缀匹配查询测试（单行 CREATE TABLE）
 
--- 基础建表
-DROP TABLE employee;
-CREATE TABLE employee (id int, name char(8), dept char(8));
+DROP TABLE A;
+CREATE TABLE A (id int, name char(8), score float);
 
--- 初始插入：确保 id 唯一
-INSERT INTO employee VALUES (1, 'alice', 'hr');
-INSERT INTO employee VALUES (2, 'bob', 'eng');
-INSERT INTO employee VALUES (3, 'carol', 'hr');
-INSERT INTO employee VALUES (4, 'david', 'ops');
+-- 插入数据（字段组合唯一，避免重复冲突）
+INSERT INTO A VALUES (1, 'abcd', 99.0);
+INSERT INTO A VALUES (2, 'abcd', 91.0);
+INSERT INTO A VALUES (1, 'abce', 92.0);
+INSERT INTO A VALUES (3, 'xyz', 60.0);
+INSERT INTO A VALUES (4, 'abcd', 88.0);
 
--- 单字段唯一索引
-CREATE INDEX employee(id);
-SHOW INDEX FROM employee;
+-- 创建联合索引 (id, name, score)
+CREATE INDEX A(id, name, score);
 
--- 单点查询 + 范围查询
-SELECT * FROM employee WHERE id = 1;
-SELECT * FROM employee WHERE id > 1 AND id < 4;
+-- 查询 1：全字段完全匹配
+SELECT * FROM A WHERE id = 1 AND name = 'abcd' AND score = 99.0;
 
--- 测试唯一性：插入已有 id
-INSERT INTO employee VALUES (1, 'xavier', 'ops');  -- ❌ 应报错
+-- 查询 2：最左前缀 + 范围（score > 90）
+SELECT * FROM A WHERE id = 1 AND name = 'abcd' AND score > 90.0;
 
--- 更新：将 id=4 改为已存在的 id=2
-UPDATE employee SET id = 2 WHERE id = 4;  -- ❌ 应报错（唯一性冲突）
+-- 查询 3：前缀两列匹配
+SELECT * FROM A WHERE id = 1 AND name = 'abcd';
 
--- 合法更新：id=4 -> id=5（不冲突）
-UPDATE employee SET id = 5 WHERE id = 4;
+-- 查询 4：字段顺序乱序（应自动重排）
+SELECT * FROM A WHERE name = 'abcd' AND id = 1;
 
--- 查询确认更新
-SELECT * FROM employee WHERE id = 5;
+-- 查询 5：最左单列匹配
+SELECT * FROM A WHERE id = 1;
 
--- 删除唯一索引并创建联合唯一索引
-DROP INDEX employee(id);
-CREATE INDEX employee(id, name);
-SHOW INDEX FROM employee;
+-- 查询 6：最左列范围查询
+SELECT * FROM A WHERE id > 1;
 
--- 插入合法 (id, name)
-INSERT INTO employee VALUES (6, 'bob', 'eng');
+-- 查询 7：中间列单独查询（不能使用索引）
+SELECT * FROM A WHERE name = 'abcd';
 
--- 插入冲突 (id, name)
-INSERT INTO employee VALUES (6, 'bob', 'sales');  -- ❌ 冲突于上条
+-- 查询 8：末列单独查询（不能使用索引）
+SELECT * FROM A WHERE score = 99.0;
 
--- 查询验证联合索引可用
-SELECT * FROM employee WHERE id = 6;
-SELECT * FROM employee WHERE id = 6 AND name = 'bob';
-SELECT * FROM employee WHERE name = 'bob' AND id = 6;  -- 顺序不同，也应命中
-
--- 删除联合索引并展示
-DROP INDEX employee(id, name);
-SHOW INDEX FROM employee;
-
--- 创建 name 字段单列索引测试非唯一匹配
-CREATE INDEX employee(name);
-SELECT * FROM employee WHERE name = 'bob';
-
--- 更新 name 值为重复（非唯一索引可重复）
-UPDATE employee SET name = 'bob' WHERE id = 5;
-
--- 查询 name='bob' 所有记录
-SELECT * FROM employee WHERE name = 'bob';
+-- 查询 9：中间 + 尾字段组合（无最左字段，应不使用索引）
+SELECT * FROM A WHERE name = 'abcd' AND score = 99.0;

@@ -55,7 +55,7 @@ class InsertExecutor : public AbstractExecutor {
         // unique check
         for(auto &index : tab_.indexes) {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-            char key[index.col_tot_len];
+            char *key = new char[index.col_tot_len];
             int offset = 0;
             for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++) {
                 memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
@@ -64,19 +64,22 @@ class InsertExecutor : public AbstractExecutor {
             // if(!ih->unique_check(key, context_->txn_)) {
             //     throw UniqueCheckError();
             // }
+            delete[]key;
+
         }
         // Insert into record file
         rid_ = fh_->insert_record(rec.data, context_);
         // Insert into index
         for (auto &index : tab_.indexes) {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-            char key[index.col_tot_len];
+            char *key = new char[index.col_tot_len];
             int offset = 0;
             for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++) {
                 memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
                 offset += index.cols.at(j).len;
             }
             ih->insert_entry(key, rid_, context_->txn_);
+            delete[] key;
         }
 
         // // 记录事务信息
