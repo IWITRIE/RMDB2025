@@ -308,16 +308,17 @@ private:
                 break;
             case TYPE_STRING:
                 memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_len);
+                memcpy(key + offset, val.str_val.c_str(), 
+                       std::min(static_cast<size_t>(index_meta_.cols[i].len), 
+                               static_cast<size_t>(val.str_len)));
                 break;
             default:
                 break;
             }
             offset += index_meta_.cols[i].len;
         }
-        return offset;
+        return offset;  // 添加这行
     }
-
     // void build_lower_key(char *key, int offset)
     // {
     //     for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
