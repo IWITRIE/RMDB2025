@@ -35,8 +35,8 @@
    especially those whose name start with YY_ or yy_.  They are
    private implementation details that can be changed or removed.  */
 
-#ifndef YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
-# define YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+#ifndef YY_YY_ROOT_SQLDB_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+# define YY_YY_ROOT_SQLDB_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
 /* Debug traces.  */
 #ifndef YYDEBUG
 # define YYDEBUG 0
@@ -83,33 +83,34 @@ extern int yydebug;
     INT = 284,                     /* INT  */
     CHAR = 285,                    /* CHAR  */
     FLOAT = 286,                   /* FLOAT  */
-    INDEX = 287,                   /* INDEX  */
-    AND = 288,                     /* AND  */
-    JOIN = 289,                    /* JOIN  */
-    EXIT = 290,                    /* EXIT  */
-    HELP = 291,                    /* HELP  */
-    TXN_BEGIN = 292,               /* TXN_BEGIN  */
-    TXN_COMMIT = 293,              /* TXN_COMMIT  */
-    TXN_ABORT = 294,               /* TXN_ABORT  */
-    TXN_ROLLBACK = 295,            /* TXN_ROLLBACK  */
-    ORDER_BY = 296,                /* ORDER_BY  */
-    ENABLE_NESTLOOP = 297,         /* ENABLE_NESTLOOP  */
-    ENABLE_SORTMERGE = 298,        /* ENABLE_SORTMERGE  */
-    EXPLAIN = 299,                 /* EXPLAIN  */
-    MAX = 300,                     /* MAX  */
-    MIN = 301,                     /* MIN  */
-    SUM = 302,                     /* SUM  */
-    COUNT = 303,                   /* COUNT  */
-    AVG = 304,                     /* AVG  */
-    LEQ = 305,                     /* LEQ  */
-    NEQ = 306,                     /* NEQ  */
-    GEQ = 307,                     /* GEQ  */
-    T_EOF = 308,                   /* T_EOF  */
-    IDENTIFIER = 309,              /* IDENTIFIER  */
-    VALUE_STRING = 310,            /* VALUE_STRING  */
-    VALUE_INT = 311,               /* VALUE_INT  */
-    VALUE_FLOAT = 312,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 313               /* VALUE_BOOL  */
+    TIMESTAMP = 287,               /* TIMESTAMP  */
+    INDEX = 288,                   /* INDEX  */
+    AND = 289,                     /* AND  */
+    JOIN = 290,                    /* JOIN  */
+    EXIT = 291,                    /* EXIT  */
+    HELP = 292,                    /* HELP  */
+    TXN_BEGIN = 293,               /* TXN_BEGIN  */
+    TXN_COMMIT = 294,              /* TXN_COMMIT  */
+    TXN_ABORT = 295,               /* TXN_ABORT  */
+    TXN_ROLLBACK = 296,            /* TXN_ROLLBACK  */
+    ORDER_BY = 297,                /* ORDER_BY  */
+    ENABLE_NESTLOOP = 298,         /* ENABLE_NESTLOOP  */
+    ENABLE_SORTMERGE = 299,        /* ENABLE_SORTMERGE  */
+    EXPLAIN = 300,                 /* EXPLAIN  */
+    MAX = 301,                     /* MAX  */
+    MIN = 302,                     /* MIN  */
+    SUM = 303,                     /* SUM  */
+    COUNT = 304,                   /* COUNT  */
+    AVG = 305,                     /* AVG  */
+    LEQ = 306,                     /* LEQ  */
+    NEQ = 307,                     /* NEQ  */
+    GEQ = 308,                     /* GEQ  */
+    T_EOF = 309,                   /* T_EOF  */
+    IDENTIFIER = 310,              /* IDENTIFIER  */
+    VALUE_STRING = 311,            /* VALUE_STRING  */
+    VALUE_INT = 312,               /* VALUE_INT  */
+    VALUE_FLOAT = 313,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 314               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -118,7 +119,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 16 "/Users/linshangjin/db/src/parser/yacc.y"
+#line 16 "/root/sqldb/db/src/parser/yacc.y"
 
     std::string* sv_str;
     int sv_int;
@@ -152,7 +153,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 156 "/Users/linshangjin/db/src/parser/yacc.tab.h"
+#line 157 "/root/sqldb/db/src/parser/yacc.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -180,4 +181,4 @@ struct YYLTYPE
 int yyparse (void);
 
 
-#endif /* !YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */
+#endif /* !YY_YY_ROOT_SQLDB_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */

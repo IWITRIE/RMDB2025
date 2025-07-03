@@ -473,9 +473,100 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
                     std::sort(tables_b.begin(), tables_b.end());
                     return tables_a < tables_b;
                 }
-                // 对于 Filter 和 Project，规范要求按其内容排序，这比较复杂
-                // 通常测试用例不会在同一层级出现多个Filter或Project，因此按类型排序已足够
-                // 如果需要，可以进一步实现其内容的排序键生成
+                if (type_a == "Filter") {
+                    auto scan_a = std::dynamic_pointer_cast<FilterPlan>(a.second);
+                    auto scan_b = std::dynamic_pointer_cast<FilterPlan>(b.second);
+                    auto filter_a = std::dynamic_pointer_cast<FilterPlan>(a.second);
+                    auto filter_b = std::dynamic_pointer_cast<FilterPlan>(b.second);
+
+                    // 提取条件字符串并排序
+                    std::vector<std::string> conds_a, conds_b;
+                    // 获取表名和别名信息
+                    std::vector<std::string> table_names_a, aliases_a, table_names_b, aliases_b;
+                    if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(filter_a->subplan_)) {
+                        table_names_a.push_back(scan_plan->tab_name_);
+                        aliases_a.push_back(scan_plan->alias_);
+                    } else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(filter_a->subplan_)) {
+                        table_names_a = join_plan->tbName_;
+                        aliases_a = join_plan->alias_;
+                    }
+                    if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(filter_b->subplan_)) {
+                        table_names_b.push_back(scan_plan->tab_name_);
+                        aliases_b.push_back(scan_plan->alias_);
+                    } else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(filter_b->subplan_)) {
+                        table_names_b = join_plan->tbName_;
+                        aliases_b = join_plan->alias_;
+                    }
+                    for (const auto& cond : filter_a->conds_) {
+                        std::string left_alias, right_alias;
+                        for (size_t j = 0; j < table_names_a.size(); j++) {
+                            if (cond.lhs_col.tab_name == table_names_a[j]) {
+                                left_alias = aliases_a[j].empty() ? table_names_a[j] : aliases_a[j];
+                                break;
+                            }
+                        }
+                        if (!cond.is_rhs_val) {
+                            for (size_t j = 0; j < table_names_a.size(); j++) {
+                                if (cond.rhs_col.tab_name == table_names_a[j]) {
+                                    right_alias = aliases_a[j].empty() ? table_names_a[j] : aliases_a[j];
+                                    break;
+                                }
+                            }
+                        }
+                        conds_a.push_back(condition_to_string(cond, left_alias, right_alias));
+                    }
+                    for (const auto& cond : filter_b->conds_) {
+                        std::string left_alias, right_alias;
+                        for (size_t j = 0; j < table_names_b.size(); j++) {
+                            if (cond.lhs_col.tab_name == table_names_b[j]) {
+                                left_alias = aliases_b[j].empty() ? table_names_b[j] : aliases_b[j];
+                                break;
+                            }
+                        }
+                        if (!cond.is_rhs_val) {
+                            for (size_t j = 0; j < table_names_b.size(); j++) {
+                                if (cond.rhs_col.tab_name == table_names_b[j]) {
+                                    right_alias = aliases_b[j].empty() ? table_names_b[j] : aliases_b[j];
+                                    break;
+                                }
+                            }
+                        }
+                        conds_b.push_back(condition_to_string(cond, left_alias, right_alias));
+                    }
+                    std::sort(conds_a.begin(), conds_a.end());
+                    std::sort(conds_b.begin(), conds_b.end());
+                    return conds_a < conds_b;
+                }
+                if  (type_a == "Project"){
+                    auto proj_a = std::dynamic_pointer_cast<ProjectionPlan>(a.second);
+                    auto proj_b = std::dynamic_pointer_cast<ProjectionPlan>(b.second);
+
+                    // 提取“表名.列名”字符串并排序
+                    std::vector<std::string> cols_a, cols_b;
+                    for (const auto& sel_col : proj_a->sel_cols_) {
+                        std::string col_tab_name;
+                        for (int j = 0; j < proj_a->tbName_.size(); ++j) {
+                            if (proj_a->tbName_[j] == sel_col.tab_name) {
+                                col_tab_name = proj_a->alias_[j].empty() ? proj_a->tbName_[j] : proj_a->alias_[j];
+                                break;
+                            }
+                        }
+                        cols_a.push_back(col_tab_name + "." + sel_col.col_name);
+                    }
+                    for (const auto& sel_col : proj_b->sel_cols_) {
+                        std::string col_tab_name;
+                        for (int j = 0; j < proj_b->tbName_.size(); ++j) {
+                            if (proj_b->tbName_[j] == sel_col.tab_name) {
+                                col_tab_name = proj_b->alias_[j].empty() ? proj_b->tbName_[j] : proj_b->alias_[j];
+                                break;
+                            }
+                        }
+                        cols_b.push_back(col_tab_name + "." + sel_col.col_name);
+                    }
+                    std::sort(cols_a.begin(), cols_a.end());
+                    std::sort(cols_b.begin(), cols_b.end());
+                    return cols_a < cols_b;                    
+                }
                 return false; // 保持原始顺序
         });
         
@@ -566,13 +657,13 @@ std::string QlManager::condition_to_string(const Condition &cond, std::string le
     
     // 操作符
     switch (cond.op) {
-        case OP_EQ: result += " = "; break;
-        case OP_NE: result += " <> "; break;
-        case OP_LT: result += " < "; break;
-        case OP_GT: result += " > "; break;
-        case OP_LE: result += " <= "; break;
-        case OP_GE: result += " >= "; break;
-        default: result += " ? "; break;
+        case OP_EQ: result += "="; break;
+        case OP_NE: result += "<>"; break;
+        case OP_LT: result += "<"; break;
+        case OP_GT: result += ">"; break;
+        case OP_LE: result += "<="; break;
+        case OP_GE: result += ">="; break;
+        default: result += "?"; break;
     }
     
     // 右操作数

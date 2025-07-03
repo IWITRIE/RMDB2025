@@ -1,6 +1,6 @@
-#line 2 "lex.yy.cpp"
+#line 2 "/root/sqldb/db/src/parser/lex.yy.cpp"
 
-#line 4 "lex.yy.cpp"
+#line 4 "/root/sqldb/db/src/parser/lex.yy.cpp"
 
 #define  YY_INT_ALIGNED short int
 
@@ -683,9 +683,9 @@ char *yytext;
         } \
     }
 
-#line 687 "lex.yy.cpp"
+#line 687 "/root/sqldb/db/src/parser/lex.yy.cpp"
 
-#line 689 "lex.yy.cpp"
+#line 689 "/root/sqldb/db/src/parser/lex.yy.cpp"
 
 #define INITIAL 0
 #define STATE_COMMENT 1
@@ -923,7 +923,7 @@ YY_DECL
 
 #line 48 "lex.l"
     /* block comment */
-#line 927 "lex.yy.cpp"
+#line 927 "/root/sqldb/db/src/parser/lex.yy.cpp"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -1341,7 +1341,7 @@ YY_RULE_SETUP
 #line 142 "lex.l"
 ECHO;
 	YY_BREAK
-#line 1345 "lex.yy.cpp"
+#line 1345 "/root/sqldb/db/src/parser/lex.yy.cpp"
 
 	case YY_END_OF_BUFFER:
 		{
