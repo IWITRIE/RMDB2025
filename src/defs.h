@@ -40,8 +40,13 @@ struct Rid {
 };
 
 //属性列的元信息，属于什么类型，现在只支持三种类型：INT, FLOAT, STRING
-enum ColType {
-    TYPE_INT, TYPE_FLOAT, TYPE_STRING
+enum ColType
+{
+    TYPE_INT,
+    TYPE_FLOAT,
+    TYPE_STRING,
+    TYPE_TIMESTAMP,
+    TYPE_DATE
 };
 
 // 打印ColType的字符串表示
@@ -49,7 +54,9 @@ inline std::string coltype2str(ColType type) {
     std::map<ColType, std::string> m = {
             {TYPE_INT,    "INT"},
             {TYPE_FLOAT,  "FLOAT"},
-            {TYPE_STRING, "STRING"}
+            {TYPE_STRING, "STRING"},
+            {TYPE_TIMESTAMP, "TIMESTAMP"},
+            {TYPE_DATE, "DATE"}
     };
     return m.at(type);
 }

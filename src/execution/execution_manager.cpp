@@ -252,6 +252,17 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
                 col_str = std::string((char *)rec_buf, col.len);
                 col_str.resize(strlen(col_str.c_str()));
             }
+            else if (col.type == TYPE_TIMESTAMP) {
+                col_str = std::string((char *)rec_buf, col.len);
+                col_str.resize(strlen(col_str.c_str()));
+            } else if (col.type == TYPE_DATE)
+            {
+                col_str = std::string((char *)rec_buf, col.len);
+                col_str.resize(strlen(col_str.c_str()));
+            } else
+            {
+                throw IncompatibleTypeError(coltype2str(col.type), "不支持的列类型");
+            }
             columns.push_back(col_str);
         }
         // print record into buffer

@@ -393,6 +393,7 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
 }
 
 // 把ast::Value转换成Value对象
+// 这里顺便把类型格式检查一下，新增一个参数传入数据类型
 Value Analyze::convert_sv_value(const std::shared_ptr<ast::Value> &sv_val)
 {
     Value val;
