@@ -113,8 +113,6 @@ class JoinPlan : public Plan
 
             tbName_=std::move(tbName);
             alias_ = std::move(alias);
-
-            
         }
         ~JoinPlan(){}
         // 左节点

@@ -236,6 +236,11 @@ public:
             return std::make_unique<SortExecutor>(convert_plan_executor(x->subplan_, context),
                                                   x->sel_col_, x->is_desc_);
         }
+        else if (auto x = std::dynamic_pointer_cast<FilterPlan>(plan))
+        {
+            // FilterPlan 不创建执行器，直接返回其子节点的执行器
+            return convert_plan_executor(x->subplan_, context);
+        }
         return nullptr;
     }
 };

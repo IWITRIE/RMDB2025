@@ -58,9 +58,18 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
     int slot_no = Bitmap::first_bit(0, page_handle.bitmap, file_hdr_.num_records_per_page);
     if (slot_no == file_hdr_.num_records_per_page)
     {
-        throw InternalError("No free slot in page");
+        //throw InternalError("No free slot in page");
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        page_handle = create_new_page_handle();
+        slot_no = Bitmap::first_bit(0, page_handle.bitmap, file_hdr_.num_records_per_page);
+    }
+    if (slot_no >= file_hdr_.num_records_per_page) {
+        throw InternalError("Cannot find available slot");
     }
     char *slot = page_handle.get_slot(slot_no);
+    if (!slot) {
+        throw InternalError("Invalid slot pointer");
+    }
     
     // 3. 将buf复制到空闲slot位置
     // if(strlen(buf) > file_hdr_.record_size){
@@ -77,6 +86,7 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
         file_hdr_.first_free_page_no = page_handle.page_hdr->next_free_page_no; // 更新文件头中的第一个空闲页号
         //这里要改吗？？？
         page_handle.page_hdr->next_free_page_no = RM_NO_PAGE;
+        disk_manager_->write_page(fd_, RM_FILE_HDR_PAGE, (char *)&file_hdr_, sizeof(file_hdr_));
     }
 
     Bitmap::set(page_handle.bitmap, slot_no);

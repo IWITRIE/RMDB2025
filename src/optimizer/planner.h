@@ -79,4 +79,16 @@ class Planner {
      * HQZ: 在这里添加在scan节点添加Filter的节点的功能
      */
     std::shared_ptr<Plan> add_filter_to_scan_nodes(std::shared_ptr<Plan> plan);
+    /**
+     * HQZ: 添加投影下推优化函数
+     */
+    std::shared_ptr<Plan> apply_projection_pushdown(std::shared_ptr<Plan> plan, 
+                                                   const std::set<std::string>& required_columns);
+
+    
+    std::set<std::string> get_columns_from_conditions(const std::vector<Condition>& conds);
+    
+    std::set<std::string> get_columns_from_tabcols(const std::vector<TabCol>& cols);
+
+    std::set<std::string> collect_table_names_from_plan(std::shared_ptr<Plan> plan);
 };

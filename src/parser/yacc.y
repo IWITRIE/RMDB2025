@@ -237,6 +237,12 @@ joinExpr:
             std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
             $$ = std::make_shared<JoinExpr>($1, std::static_pointer_cast<TreeNode>($3), empty_conds, INNER_JOIN);
         } 
+    | tableSource ',' tbName_alias 
+        {
+        // 逗号分隔的表也是一种隐式的笛卡尔积连接，没有 ON 条件
+            std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
+            $$ = std::make_shared<JoinExpr>($1, std::static_pointer_cast<TreeNode>($3), empty_conds, INNER_JOIN);
+        }
     |  tableSource JOIN tbName_alias ON condition 
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $5 };
