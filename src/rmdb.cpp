@@ -204,9 +204,11 @@ void *client_handler(void *sock_fd)
         {
             txn_manager->commit(context->txn_, context->log_mgr_);
         }
+        delete context;
     }
 
     // Clear
+    delete[] data_send; // 添加删除数组
     std::cout << "Terminating current client_connection..." << std::endl;
     close(fd);          // close a file descriptor.
     pthread_exit(NULL); // terminate calling thread!

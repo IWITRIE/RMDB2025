@@ -250,7 +250,13 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
                 col_str = std::to_string(*(float *)rec_buf);
             } else if (col.type == TYPE_STRING) {
                 col_str = std::string((char *)rec_buf, col.len);
-                col_str.resize(strlen(col_str.c_str()));
+                //col_str.resize(strlen(col_str.c_str()));
+                size_t end_pos = col_str.find_last_not_of('\0');
+                if (std::string::npos != end_pos) {
+                    col_str.resize(end_pos + 1);
+                } else {
+                    col_str.clear(); // 整个字段都是'\0'
+                }
             }
             columns.push_back(col_str);
         }
