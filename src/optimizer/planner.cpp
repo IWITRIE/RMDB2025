@@ -206,8 +206,10 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
     {
         return table_scan_executors[0];
     }
+    query->join_conds.insert(query->join_conds.end(),query->conds.begin(),query->conds.end());
+    return build_join_plan_from_ast(query, table_scan_executors);
     //if (!query->jointree.empty()) {
-        return build_join_plan_from_ast(query, table_scan_executors);
+        //return build_join_plan_from_ast(query, table_scan_executors);
     //}
     // 如果没有join，那么肯定是单表，这里是不是不会进入这个return
     //return build_join_plan_from_where(query, table_scan_executors);
@@ -589,43 +591,6 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
         }
         join_conditions.push_back(cond);
     }
-    
-    // **从query->conds中寻找匹配当前JOIN的条件**
-    std::vector<Condition> w_conds;
-    auto it = query->conds.begin();
-    while (it != query->conds.end()) {
-        bool should_add_to_current_join = false;
-        
-        // **检查条件是否适合当前JOIN层级**
-        if (!it->is_rhs_val) {
-            // 只处理列与列的比较条件
-            std::string left_table = it->lhs_col.tab_name;
-            std::string right_table = it->rhs_col.tab_name;
-            
-            // **关键逻辑：检查条件的左右两端是否分别位于当前JOIN的左右子树**
-            bool left_in_left_subtree = (left_tables.find(left_table) != left_tables.end());
-            bool left_in_right_subtree = (right_tables.find(left_table) != right_tables.end());
-            bool right_in_left_subtree = (left_tables.find(right_table) != left_tables.end());
-            bool right_in_right_subtree = (right_tables.find(right_table) != right_tables.end());
-            
-            // **只有当条件的两端分别位于左右子树时，才添加到当前JOIN**
-            if ((left_in_left_subtree && right_in_right_subtree) || 
-                (left_in_right_subtree && right_in_left_subtree)) {
-                should_add_to_current_join = true;
-            }
-        }
-        
-        if (should_add_to_current_join) {
-            // **将条件添加到当前JOIN的条件列表中**
-            w_conds.push_back(*it);
-            it = query->conds.erase(it);  // 从原始条件列表中移除
-        } else {
-            ++it;
-        }
-    }
-    
-    // **将匹配的WHERE条件添加到JOIN条件中**
-    join_conditions.insert(join_conditions.end(), w_conds.begin(), w_conds.end());
     
     // 创建 JOIN Plan
     PlanTag join_type;
