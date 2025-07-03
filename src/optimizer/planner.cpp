@@ -875,10 +875,6 @@ std::shared_ptr<Plan> Planner::add_filter_to_scan_nodes(std::shared_ptr<Plan> pl
         // 递归处理左右子树，
         join_plan->left_ = add_filter_to_scan_nodes(join_plan->left_);
         join_plan->right_ = add_filter_to_scan_nodes(join_plan->right_);
-        if (!join_plan->w_conds_.empty()) {
-            auto filter_plan = std::make_shared<FilterPlan>(T_Filter, join_plan, join_plan->w_conds_);
-            return filter_plan;
-        }
         return join_plan;
     }
     // 处理SortPlan节点

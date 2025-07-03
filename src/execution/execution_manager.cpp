@@ -364,35 +364,7 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         // Condition的输出格式和原始的SQL语句保持一致！！！这里其实不用排序了
         std::vector<Condition> conds_to_print;
         for (const auto& cond : x->conds_) {
-            bool found_in_w_conds = false;
-            for (const auto& w_cond : x->w_conds_) {
-                // 假设 Condition 结构体可以比较。这里需要一个完整的比较逻辑。
-                // 比较操作符、左操作数、右操作数类型和值
-                if (cond.op == w_cond.op &&
-                    cond.lhs_col.tab_name == w_cond.lhs_col.tab_name &&
-                    cond.lhs_col.col_name == w_cond.lhs_col.col_name &&
-                    cond.is_rhs_val == w_cond.is_rhs_val) {
-                    
-                    if (cond.is_rhs_val) {
-                        // 比较右侧值
-                        if (cond.rhs_val.type == w_cond.rhs_val.type) {
-                            // 实际比较值
-                            found_in_w_conds = true; // 简化比较，假设类型相同即为相同
-                            break;
-                        }
-                    } else {
-                        // 比较右侧列
-                        if (cond.rhs_col.tab_name == w_cond.rhs_col.tab_name &&
-                            cond.rhs_col.col_name == w_cond.rhs_col.col_name) {
-                            found_in_w_conds = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (!found_in_w_conds) {
-                conds_to_print.push_back(cond);
-            }
+            conds_to_print.push_back(cond);
         }
 
         // **使用筛选后的条件列表进行输出**
