@@ -40,6 +40,10 @@ struct TabCol
     {
         return std::make_pair(x.tab_name, x.col_name) < std::make_pair(y.tab_name, y.col_name);
     }
+    bool operator==(const TabCol &other) const
+    {
+        return col_name == other.col_name && tab_name == other.tab_name && aggr == other.aggr;
+    }
 };
 
 struct Value

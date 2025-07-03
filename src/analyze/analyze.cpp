@@ -132,6 +132,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             // 检查having的条件
             get_clause(x->group->conds, query->having_conds);
             check_clause(query->tables,query->alias, query->having_conds);
+            //这里需要把having的条件配对后面的recode格式，和投影的格式相同
 
             // 检查合法性、给 group by 子句中的列补全表名
             for (auto &group_col : query->group_cols)
