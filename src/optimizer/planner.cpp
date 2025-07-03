@@ -619,7 +619,24 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
                 break;
             }
         }
-        
+        if (cond.lhs_col.tab_name.empty()) {
+            for (const auto& table_name : tbNames) {
+                try {
+                    const TabMeta &tab = sm_manager_->db_.get_table(table_name);
+                    for (const auto& col : tab.cols) {
+                        if (col.name == cond.lhs_col.col_name) {
+                            cond.lhs_col.tab_name = table_name;
+                            break;
+                        }
+                    }
+                    if (!cond.lhs_col.tab_name.empty()) {
+                        break; // 找到匹配的表，退出循环
+                    }
+                } catch (...) {
+                    // 忽略表不存在的错误
+                }
+            }
+        }
         cond.op = convert_sv_comp_op(ast_cond->op);
         
         if (auto rhs_val = std::dynamic_pointer_cast<ast::Value>(ast_cond->rhs)) {
@@ -633,6 +650,25 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
                 if (tbAlias[i] == cond.rhs_col.tab_name) {
                     cond.rhs_col.tab_name = tbNames[i];
                     break;
+                }
+            }
+            // 如果右侧表名为空，同样尝试推导
+            if (cond.rhs_col.tab_name.empty()) {
+                for (const auto& table_name : tbNames) {
+                    try {
+                        const TabMeta &tab = sm_manager_->db_.get_table(table_name);
+                        for (const auto& col : tab.cols) {
+                            if (col.name == cond.rhs_col.col_name) {
+                                cond.rhs_col.tab_name = table_name;
+                                break;
+                            }
+                        }
+                        if (!cond.rhs_col.tab_name.empty()) {
+                            break; // 找到匹配的表，退出循环
+                        }
+                    } catch (...) {
+                        // 忽略表不存在的错误
+                    }
                 }
             }
         }

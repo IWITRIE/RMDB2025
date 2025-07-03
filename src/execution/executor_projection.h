@@ -96,4 +96,6 @@ class ProjectionExecutor : public AbstractExecutor {
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
     std::vector<std::string> &sel_col_alias() { return sel_col_alias_; }
+    
+    size_t tupleLen() const override { return len_; }
 };

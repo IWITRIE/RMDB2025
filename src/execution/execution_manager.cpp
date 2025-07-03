@@ -447,9 +447,9 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         
         // 按节点类型名称排序
         std::sort(child_plans.begin(), child_plans.end(), 
-            [&](const std::shared_ptr<Plan>& a, const std::shared_ptr<Plan>& b) {
-                std::string type_a = get_plan_type_name(a);
-                std::string type_b = get_plan_type_name(b);
+            [&](const std::pair<std::string, std::shared_ptr<Plan>>& a, const std::pair<std::string, std::shared_ptr<Plan>>& b) {
+                std::string type_a = get_plan_type_name(a.second);
+                std::string type_b = get_plan_type_name(b.second);
 
                 if (type_a != type_b) {
                     return type_a < type_b; // 主要按类型名排序
@@ -457,13 +457,13 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
 
                 // **次要排序逻辑：处理相同类型的节点**
                 if (type_a == "Scan") {
-                    auto scan_a = std::dynamic_pointer_cast<ScanPlan>(a);
-                    auto scan_b = std::dynamic_pointer_cast<ScanPlan>(b);
+                    auto scan_a = std::dynamic_pointer_cast<ScanPlan>(a.second);
+                    auto scan_b = std::dynamic_pointer_cast<ScanPlan>(b.second);
                     return scan_a->tab_name_ < scan_b->tab_name_;
                 }
                 if (type_a == "Join") {
-                    auto join_a = std::dynamic_pointer_cast<JoinPlan>(a);
-                    auto join_b = std::dynamic_pointer_cast<JoinPlan>(b);
+                    auto join_a = std::dynamic_pointer_cast<JoinPlan>(a.second);
+                    auto join_b = std::dynamic_pointer_cast<JoinPlan>(b.second);
                     // 获取并排序表名以创建稳定的排序键
                     auto tables_a_set = collect_table_names(join_a);
                     auto tables_b_set = collect_table_names(join_b);
