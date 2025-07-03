@@ -1,61 +1,67 @@
--- test8: 高级唯一索引行为测试
+-- test11_fixed: 索引唯一性修复 + 多索引 + 多条件查询验证
 
--- 基础建表
 DROP TABLE employee;
-CREATE TABLE employee (id int, name char(8), dept char(8));
+CREATE TABLE employee (age int, dept char(8), salary float);
 
--- 初始插入：确保 id 唯一
-INSERT INTO employee VALUES (1, 'alice', 'hr');
-INSERT INTO employee VALUES (2, 'bob', 'eng');
-INSERT INTO employee VALUES (3, 'carol', 'hr');
-INSERT INTO employee VALUES (4, 'david', 'ops');
+-- 插入数据（确保 age + dept 唯一，无重复索引键）
+INSERT INTO employee VALUES (25, 'dev', 5000.0);
+INSERT INTO employee VALUES (26, 'dev', 5200.0);
+INSERT INTO employee VALUES (27, 'dev', 5400.0);
+INSERT INTO employee VALUES (28, 'hr', 5300.0);
+INSERT INTO employee VALUES (29, 'hr', 5800.0);
+INSERT INTO employee VALUES (30, 'ops', 5900.0);
+INSERT INTO employee VALUES (31, 'ops', 5950.0);
+INSERT INTO employee VALUES (32, 'dev', 6000.0);
+INSERT INTO employee VALUES (33, 'hr', 6100.0);
+INSERT INTO employee VALUES (34, 'ops', 6200.0);
+INSERT INTO employee VALUES (35, 'dev', 6300.0);
+INSERT INTO employee VALUES (36, 'hr', 6500.0);
+INSERT INTO employee VALUES (37, 'ops', 6600.0);
+INSERT INTO employee VALUES (38, 'dev', 6800.0);
+INSERT INTO employee VALUES (39, 'hr', 7000.0);
+INSERT INTO employee VALUES (40, 'ops', 7100.0);
+INSERT INTO employee VALUES (41, 'dev', 7200.0);
+INSERT INTO employee VALUES (42, 'hr', 7300.0);
+INSERT INTO employee VALUES (43, 'ops', 7400.0);
+INSERT INTO employee VALUES (44, 'dev', 8000.0);
 
--- 单字段唯一索引
-CREATE INDEX employee(id);
-SHOW INDEX FROM employee;
+-- 创建联合索引与辅助索引
+CREATE INDEX employee(age, dept, salary);
+CREATE INDEX employee(dept, age);
+CREATE INDEX employee(salary);
 
--- 单点查询 + 范围查询
-SELECT * FROM employee WHERE id = 1;
-SELECT * FROM employee WHERE id > 1 AND id < 4;
+-- 查询 1：完全匹配联合索引
+SELECT * FROM employee WHERE age = 25 AND dept = 'dev' AND salary = 5000.0;
 
--- 测试唯一性：插入已有 id
-INSERT INTO employee VALUES (1, 'xavier', 'ops');  -- ❌ 应报错
+-- 查询 2：前缀两列匹配
+SELECT * FROM employee WHERE age = 25 AND dept = 'dev';
 
--- 更新：将 id=4 改为已存在的 id=2
-UPDATE employee SET id = 2 WHERE id = 4;  -- ❌ 应报错（唯一性冲突）
+-- 查询 3：最左单列匹配
+SELECT * FROM employee WHERE age = 25;
 
--- 合法更新：id=4 -> id=5（不冲突）
-UPDATE employee SET id = 5 WHERE id = 4;
+-- 查询 4：age + salary（跳过中列，应回表）
+SELECT * FROM employee WHERE age = 26 AND salary > 5000.0;
 
--- 查询确认更新
-SELECT * FROM employee WHERE id = 5;
+-- 查询 5：字段乱序（应重排）
+SELECT * FROM employee WHERE salary = 5400.0 AND dept = 'dev' AND age = 27;
 
--- 删除唯一索引并创建联合唯一索引
-DROP INDEX employee(id);
-CREATE INDEX employee(id, name);
-SHOW INDEX FROM employee;
+-- 查询 6：age 范围 + dept 精确
+SELECT * FROM employee WHERE age > 30 AND dept = 'hr';
 
--- 插入合法 (id, name)
-INSERT INTO employee VALUES (6, 'bob', 'eng');
+-- 查询 7：只匹配 dept，走 (dept, age) 索引
+SELECT * FROM employee WHERE dept = 'hr';
 
--- 插入冲突 (id, name)
-INSERT INTO employee VALUES (6, 'bob', 'sales');  -- ❌ 冲突于上条
+-- 查询 8：dept + age 范围（(dept, age)索引测试）
+SELECT * FROM employee WHERE dept = 'ops' AND age > 30;
 
--- 查询验证联合索引可用
-SELECT * FROM employee WHERE id = 6;
-SELECT * FROM employee WHERE id = 6 AND name = 'bob';
-SELECT * FROM employee WHERE name = 'bob' AND id = 6;  -- 顺序不同，也应命中
+-- 查询 9：只匹配 salary（走单列索引）
+SELECT * FROM employee WHERE salary >= 7000.0 AND salary < 7500.0;
 
--- 删除联合索引并展示
-DROP INDEX employee(id, name);
-SHOW INDEX FROM employee;
+-- 查询 10：非最左字段组合（不应命中索引）
+SELECT * FROM employee WHERE salary = 8000.0 AND dept = 'dev';
 
--- 创建 name 字段单列索引测试非唯一匹配
-CREATE INDEX employee(name);
-SELECT * FROM employee WHERE name = 'bob';
+-- 查询 11：全表扫描验证
+SELECT * FROM employee;
 
--- 更新 name 值为重复（非唯一索引可重复）
-UPDATE employee SET name = 'bob' WHERE id = 5;
-
--- 查询 name='bob' 所有记录
-SELECT * FROM employee WHERE name = 'bob';
+-- 查询 12：age 精确 + 非索引字段组合过滤
+SELECT * FROM employee WHERE age = 35 AND salary < 7000.0;

@@ -61,7 +61,7 @@ public:
         }
         // TODO：HP：这里无法一下子跳出两层循环，待优化
         // 检查索引信息
-        //std::set<IndexMeta>tem_set_for_drop_the_same_index_;
+        // std::set<IndexMeta>tem_set_for_drop_the_same_index_;
         for (const auto &index : tab_.indexes)
         {
             for (auto &col : index.cols)
@@ -77,14 +77,28 @@ public:
                 }
             }
         }
-        
     }
     std::unique_ptr<RmRecord> Next() override
     {
         char *key = new char[tab_.get_col_total_len()];
+        // Done： 唯一性检查
+        for (auto &index : update_indexes_)
+        {
+            // 获取索引管理
+            std::vector<Rid> result;
+            auto ih_tmp = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
+            if (ih_tmp->get_value(key, &result, context_->txn_))
+            {
+                throw IndexDuplicateKeyError();
+                break;
+            }
+        }
+
         for (auto &rid : rids_)
         {
             auto rec = fh_->get_record(rid, context_);
+            RmRecord old_rec(*rec);
+            // 检查记录是否存在
             if (rec == nullptr)
             {
                 delete[] key;
@@ -114,7 +128,7 @@ public:
                 if (success && !(tmp_result2.size() == 1 && tmp_result2[0] == rid))
                 {
                     delete[] key;
-                    throw RMDBError("has the same index entry");
+                    throw RMDBError("failure");
                 }
             }
 
@@ -144,13 +158,30 @@ public:
                 }
                 ih->insert_entry(key, rid, context_->txn_);
             }
+            // TODO: 检查begin()中是否需要函数，考虑极端情况
+            // 此时记录事务
+            TransactionRecord(context_->txn_, rid, tab_name_, old_rec, set_clauses_, set_idxs_);
 
             // 最后更新记录
             fh_->update_record(rid, rec_new->data, context_);
         }
+        // TODO: 检查begin()中是否需要函数
         delete[] key;
         return nullptr;
     }
 
     Rid &rid() override { return _abstract_rid; }
+
+    // 实现update记录的事务记录，向wrtie_set中添加记录,我们这里需要引入update的set_clauses和set_idxs
+    //  WYM: 最后也没有用到hh，懒得删除了
+    void TransactionRecord(Transaction *txn, Rid rid, std::string tab_name, RmRecord rec, std::vector<SetClause> set_clauses, std::vector<size_t> set_idxs)
+    {
+        if (!txn)
+            return;
+        if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
+        {
+            auto write_record = new WriteRecord(WType::UPDATE_TUPLE, tab_name, rid, rec, set_clauses, set_idxs);
+            txn->append_write_record(write_record);
+        }
+    }
 };

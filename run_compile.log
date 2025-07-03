@@ -1,120 +1,18 @@
 mkdir: cannot create directory ‘build’: File exists
--- Configuring done (0.3s)
--- Generating done (0.1s)
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
 -- Build files have been written to: /root/sqldb/db/build
-[  5%] Built target analyze
-[ 11%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
-[ 14%] Built target common
-[ 25%] Built target storage
-[ 34%] Built target index
-[ 42%] Built target recovery
-[ 54%] Built target transaction
-[ 60%] Built target system
-[ 68%] Built target record
-In file included from /root/sqldb/db/src/optimizer/planner.cpp:15:
-/root/sqldb/db/src/execution/executor_delete.h:51:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   51 |                 char key[index.col_tot_len];
-      |                          ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_delete.h:51:26: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_delete.h:49:23: note: declared here
-   49 |             for(auto& index :tab_.indexes){
-      |                       ^
-In file included from /root/sqldb/db/src/optimizer/planner.cpp:16:
-/root/sqldb/db/src/execution/executor_index_scan.h:72:14: warning: unused variable 'is_prefix_match' [-Wunused-variable]
-   72 |         bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
-      |              ^~~~~~~~~~~~~~~
-In file included from /root/sqldb/db/src/optimizer/planner.cpp:17:
-/root/sqldb/db/src/execution/executor_insert.h:58:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   58 |             char key[index.col_tot_len];
-      |                      ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_insert.h:58:22: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_insert.h:56:19: note: declared here
-   56 |         for(auto &index : tab_.indexes) {
-      |                   ^
-/root/sqldb/db/src/execution/executor_insert.h:57:18: warning: unused variable 'ih' [-Wunused-variable]
-   57 |             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-      |                  ^~
-/root/sqldb/db/src/execution/executor_insert.h:73:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   73 |             char key[index.col_tot_len];
-      |                      ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_insert.h:73:22: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_insert.h:71:20: note: declared here
-   71 |         for (auto &index : tab_.indexes) {
-      |                    ^
-5 warnings generated.
-[ 71%] Linking CXX static library ../../lib/libplanner.a
-[ 71%] Built target planner
-[ 74%] Building CXX object src/execution/CMakeFiles/execution.dir/execution_manager.cpp.o
-In file included from /root/sqldb/db/src/execution/execution_manager.cpp:13:
-/root/sqldb/db/src/execution/executor_delete.h:51:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   51 |                 char key[index.col_tot_len];
-      |                          ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_delete.h:51:26: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_delete.h:49:23: note: declared here
-   49 |             for(auto& index :tab_.indexes){
-      |                       ^
-In file included from /root/sqldb/db/src/execution/execution_manager.cpp:14:
-/root/sqldb/db/src/execution/executor_index_scan.h:72:14: warning: unused variable 'is_prefix_match' [-Wunused-variable]
-   72 |         bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
-      |              ^~~~~~~~~~~~~~~
-In file included from /root/sqldb/db/src/execution/execution_manager.cpp:15:
-/root/sqldb/db/src/execution/executor_insert.h:58:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   58 |             char key[index.col_tot_len];
-      |                      ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_insert.h:58:22: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_insert.h:56:19: note: declared here
-   56 |         for(auto &index : tab_.indexes) {
-      |                   ^
-/root/sqldb/db/src/execution/executor_insert.h:57:18: warning: unused variable 'ih' [-Wunused-variable]
-   57 |             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-      |                  ^~
-/root/sqldb/db/src/execution/executor_insert.h:73:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   73 |             char key[index.col_tot_len];
-      |                      ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_insert.h:73:22: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_insert.h:71:20: note: declared here
-   71 |         for (auto &index : tab_.indexes) {
-      |                    ^
-5 warnings generated.
-[ 77%] Linking CXX static library ../../lib/libexecution.a
+[ 17%] Built target planner
+[ 17%] Built target common
+[ 17%] Built target analyze
+[ 28%] Built target storage
+[ 37%] Built target index
+[ 45%] Built target recovery
+[ 57%] Built target transaction
+[ 62%] Built target system
+[ 71%] Built target record
 [ 77%] Built target execution
 [ 94%] Built target parser
-[ 97%] Building CXX object src/CMakeFiles/rmdb.dir/rmdb.cpp.o
-In file included from /root/sqldb/db/src/rmdb.cpp:24:
-In file included from /root/sqldb/db/src/portal.h:21:
-/root/sqldb/db/src/execution/executor_index_scan.h:72:14: warning: unused variable 'is_prefix_match' [-Wunused-variable]
-   72 |         bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
-      |              ^~~~~~~~~~~~~~~
-In file included from /root/sqldb/db/src/rmdb.cpp:24:
-In file included from /root/sqldb/db/src/portal.h:23:
-/root/sqldb/db/src/execution/executor_insert.h:58:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   58 |             char key[index.col_tot_len];
-      |                      ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_insert.h:58:22: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_insert.h:56:19: note: declared here
-   56 |         for(auto &index : tab_.indexes) {
-      |                   ^
-/root/sqldb/db/src/execution/executor_insert.h:57:18: warning: unused variable 'ih' [-Wunused-variable]
-   57 |             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-      |                  ^~
-/root/sqldb/db/src/execution/executor_insert.h:73:22: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   73 |             char key[index.col_tot_len];
-      |                      ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_insert.h:73:22: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_insert.h:71:20: note: declared here
-   71 |         for (auto &index : tab_.indexes) {
-      |                    ^
-In file included from /root/sqldb/db/src/rmdb.cpp:24:
-In file included from /root/sqldb/db/src/portal.h:24:
-/root/sqldb/db/src/execution/executor_delete.h:51:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
-   51 |                 char key[index.col_tot_len];
-      |                          ^~~~~~~~~~~~~~~~~
-/root/sqldb/db/src/execution/executor_delete.h:51:26: note: initializer of 'index' is not a constant expression
-/root/sqldb/db/src/execution/executor_delete.h:49:23: note: declared here
-   49 |             for(auto& index :tab_.indexes){
-      |                       ^
-5 warnings generated.
-[100%] Linking CXX executable ../bin/rmdb
 [100%] Built target rmdb
 mkdir: cannot create directory ‘build’: File exists
 -- Configuring done (0.0s)

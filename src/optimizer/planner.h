@@ -74,4 +74,9 @@ class Planner {
                                                     std::vector<std::shared_ptr<Plan>>& table_plans);
     Value convert_sv_value(const std::shared_ptr<ast::Value> &sv_val);
     CompOp convert_sv_comp_op(ast::SvCompOp op);
+
+    /**
+     * HQZ: 在这里添加在scan节点添加Filter的节点的功能
+     */
+    std::shared_ptr<Plan> add_filter_to_scan_nodes(std::shared_ptr<Plan> plan);
 };

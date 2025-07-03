@@ -44,7 +44,8 @@ typedef enum PlanTag{
     T_SortMerge,    // sort merge join
     T_Sort,
     T_Projection,
-    T_Explain // 添加对Explain的支持 BY：HQZ
+    T_Explain, // 添加对Explain的支持 BY：HQZ
+    T_Filter// 添加对T_Filter的支持 BY：HQZ
 } PlanTag;
 
 // 查询执行计划
