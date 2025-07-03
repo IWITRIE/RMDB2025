@@ -40,6 +40,10 @@ inline int ix_compare(const char *a, const char *b, ColType type, int col_len)
     }
     case TYPE_STRING:
         return memcmp(a, b, col_len);
+    case TYPE_TIMESTAMP:
+        return memcmp(a, b, col_len); // 时间戳也是字符串处理
+    case TYPE_DATE:
+        return memcmp(a, b, col_len); // 日期也是字符串处理    
     default:
         throw InternalError("Unexpected data type");
     }

@@ -270,6 +270,10 @@ struct Value
         case TYPE_STRING:
             // return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
             return str_val == other.str_val;
+        case TYPE_TIMESTAMP:
+            return str_val == other.str_val; // 这里比较字符串
+        case TYPE_DATE:
+            return str_val == other.str_val; // 这里比较字符串
         default:
             throw InternalError("Unknown value type");
         }
@@ -294,6 +298,10 @@ struct Value
             // ？？？这里有什么区别需要注意吗
             //  return strncmp(str_val.c_str(), rhs.str_val.c_str(), str_len) == 0;
             return str_val < other.str_val;
+        case TYPE_TIMESTAMP:
+            return str_val < other.str_val; // 这里比较字符串
+        case TYPE_DATE:
+            return str_val < other.str_val; // 这里比较字符串
         default:
             throw InternalError("Unknown value type");
         }
@@ -312,6 +320,10 @@ struct Value
             return float_val > other.float_val;
         case TYPE_STRING:
             return str_val > other.str_val;
+        case TYPE_TIMESTAMP:
+            return str_val > other.str_val; // 这里比较字符串
+        case TYPE_DATE:
+            return str_val > other.str_val; // 这里比较字符串
         default:
             throw InternalError("Unknown value type");
         }

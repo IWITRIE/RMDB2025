@@ -267,7 +267,7 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
                 col_str.resize(strlen(col_str.c_str()));
             } else
             {
-                throw IncompatibleTypeError(coltype2str(col.type), "不支持的列类型");
+                throw IncompatibleTypeError(coltype2str(col.type), "Unsupported column type");
             }
             columns.push_back(col_str);
         }
