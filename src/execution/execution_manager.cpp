@@ -498,7 +498,7 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         if (x->subplan_) result += get_plan_string(x->subplan_, depth);
     }
     else if(auto x = std::dynamic_pointer_cast<FilterPlan>(plan)){
-        result += indent + "Filter(conditions=[";
+        result += indent + "Filter(condition=[";
         
         std::vector<std::string> condition_strings;
         
