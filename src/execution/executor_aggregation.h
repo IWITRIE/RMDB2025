@@ -193,7 +193,7 @@ private:
         }
         else // 聚合函数不能有字符串
         {
-            throw IncompatibleTypeError(coltype2str(col.type), "聚合函数 requires numeric type");
+            throw IncompatibleTypeError(coltype2str(col.type), "aggr requires numeric type");
         }
         return;
     }
@@ -317,12 +317,12 @@ private:
                 }
                 else{
         
-                    throw IncompatibleTypeError(coltype2str(cols_[i].type), "聚合函数 requires numeric type");
+                    throw IncompatibleTypeError(coltype2str(cols_[i].type), "aggr requires numeric type");
                 }
             }
             else//如果不是聚合函数,报错，当有聚合函数的时候，一定全部都是聚合函数
             {
-                throw InternalError("没有groupby的情况下同时出现了聚合函数和投影列");
+                throw InternalError("An aggregate function and a projected column appear together without a GROUP BY clause.");
             }
         }
         //没有分组的时候，只有一个结果记录
@@ -440,7 +440,7 @@ private:
                         memcpy(result.data + offset, &val, sizeof(float));
                         offset += sizeof(float);
                     } else {
-                        throw IncompatibleTypeError(coltype2str(cols_[i].type), "聚合函数 requires numeric type");
+                        throw IncompatibleTypeError(coltype2str(cols_[i].type), "aggr requires numeric type");
                     }
                 }
                 else{//如果不是聚合函数，那么只能为分组列
@@ -462,7 +462,7 @@ private:
                         key_offset+= col_len; // 如果没有找到-更新key中偏移量
                     }
                     if (!has_found) {
-                        throw InternalError("投影列不为聚合函数但是在分组列中没有找到");
+                        throw InternalError("The projected column is not an aggregate function and is not found in the GROUP BY clause.");
                     }
                 }
             }
