@@ -364,7 +364,7 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
     }
     
     /**
-     * HQZ: 在这里实现投影下推
+     * HQZ: 在这里实现投影下推，刚刚发现已经实现 了下推
      */
     if (auto projection_plan = std::dynamic_pointer_cast<ProjectionPlan>(plannerRoot)) {
         // 收集顶层投影所需的列
