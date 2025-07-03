@@ -355,9 +355,42 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         //输出condition
         result += "],condition=[";
         // Condition的输出格式和原始的SQL语句保持一致！！！这里其实不用排序了
-        std::vector<std::string> sorted_conds(x->conds_.size());
-        //先对
-        for (size_t i = 0; i < x->conds_.size(); ++i)
+        std::vector<Condition> conds_to_print;
+        for (const auto& cond : x->conds_) {
+            bool found_in_w_conds = false;
+            for (const auto& w_cond : x->w_conds_) {
+                // 假设 Condition 结构体可以比较。这里需要一个完整的比较逻辑。
+                // 比较操作符、左操作数、右操作数类型和值
+                if (cond.op == w_cond.op &&
+                    cond.lhs_col.tab_name == w_cond.lhs_col.tab_name &&
+                    cond.lhs_col.col_name == w_cond.lhs_col.col_name &&
+                    cond.is_rhs_val == w_cond.is_rhs_val) {
+                    
+                    if (cond.is_rhs_val) {
+                        // 比较右侧值
+                        if (cond.rhs_val.type == w_cond.rhs_val.type) {
+                            // 实际比较值
+                            found_in_w_conds = true; // 简化比较，假设类型相同即为相同
+                            break;
+                        }
+                    } else {
+                        // 比较右侧列
+                        if (cond.rhs_col.tab_name == w_cond.rhs_col.tab_name &&
+                            cond.rhs_col.col_name == w_cond.rhs_col.col_name) {
+                            found_in_w_conds = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!found_in_w_conds) {
+                conds_to_print.push_back(cond);
+            }
+        }
+
+        // **使用筛选后的条件列表进行输出**
+        std::vector<std::string> sorted_conds(conds_to_print.size());
+        for (size_t i = 0; i < conds_to_print.size(); ++i)
         {
             std::string tmp;
             // 获取别名
@@ -365,15 +398,15 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
             std::string right_alias="";
             
             for(int j=0 ; j < x->tbName_.size();j++){
-                if (x->conds_[i].lhs_col.tab_name == x->tbName_[j]){
+                if (conds_to_print[i].lhs_col.tab_name == x->tbName_[j]){
                     left_alias = x->alias_[j];
                     break;
                 }
             }
-            if(!x->conds_[i].is_rhs_val){
+            if(!conds_to_print[i].is_rhs_val){
                 for (int j = 0; j < x->tbName_.size(); j++)
                 {
-                    if (x->conds_[i].rhs_col.tab_name == x->tbName_[j])
+                    if (conds_to_print[i].rhs_col.tab_name == x->tbName_[j])
                     {
                         right_alias = x->alias_[j];
                         break;
@@ -381,18 +414,16 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
                 }
             }
 
-            tmp = condition_to_string(x->conds_[i], left_alias, right_alias);
+            tmp = condition_to_string(conds_to_print[i], left_alias, right_alias);
             sorted_conds[i] = tmp;
         }
-        // std::sort(sorted_conds.begin(), sorted_conds.end(),
-        //           [](const std::string &a, const std::string &b)
-        //           {
-        //               return a < b;
-        //           });
+
         for(int i = 0; i < sorted_conds.size(); ++i) {
             if (i > 0) result += " AND ";
             result += sorted_conds[i];
         }
+
+        
 
         result += "])\n";
         

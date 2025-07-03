@@ -543,7 +543,6 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     
     // 处理左子树
     if (auto left_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->left)) {
-        // auto table_key = left_table->alias.empty() ? left_table->tab_name : left_table->alias;
         auto table_key = left_table->tab_name;
         left_plan = table_map[table_key];
     } else if (auto left_join = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->left)) {
@@ -552,7 +551,6 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     
     // 处理右子树
     if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right)) {
-        // auto table_key = right_table->alias.empty() ? right_table->tab_name : right_table->alias;
         auto table_key = right_table->tab_name;
         right_plan = table_map[table_key];
     } else if (auto right_join = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->right)) {
@@ -562,16 +560,61 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     std::vector<std::string> tbNames = query->tables;
     std::vector<std::string> tbAlias = query->alias;
     
-    // 转换 JOIN 条件 - 从 AST 的 BinaryExpr 转换为 Condition
-    // 获取 ON 条件
+    // **获取左右子树涉及的表名**
+    std::set<std::string> left_tables;
+    std::set<std::string> right_tables;
+    
+    // 收集左子树的表名
+    if (auto left_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->left)) {
+        left_tables.insert(left_table->tab_name);
+    } else if (auto left_join = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->left)) {
+        // 递归收集左子树的所有表名
+        std::function<void(std::shared_ptr<ast::JoinExpr>, std::set<std::string>&)> collect_left_tables = 
+            [&](std::shared_ptr<ast::JoinExpr> join, std::set<std::string>& tables) {
+                if (auto left_tab = std::dynamic_pointer_cast<ast::TableRef>(join->left)) {
+                    tables.insert(left_tab->tab_name);
+                } else if (auto left_j = std::dynamic_pointer_cast<ast::JoinExpr>(join->left)) {
+                    collect_left_tables(left_j, tables);
+                }
+                if (auto right_tab = std::dynamic_pointer_cast<ast::TableRef>(join->right)) {
+                    tables.insert(right_tab->tab_name);
+                } else if (auto right_j = std::dynamic_pointer_cast<ast::JoinExpr>(join->right)) {
+                    collect_left_tables(right_j, tables);
+                }
+            };
+        collect_left_tables(left_join, left_tables);
+    }
+    
+    // 收集右子树的表名
+    if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right)) {
+        right_tables.insert(right_table->tab_name);
+    } else if (auto right_join = std::dynamic_pointer_cast<ast::JoinExpr>(join_expr->right)) {
+        // 递归收集右子树的所有表名
+        std::function<void(std::shared_ptr<ast::JoinExpr>, std::set<std::string>&)> collect_right_tables = 
+            [&](std::shared_ptr<ast::JoinExpr> join, std::set<std::string>& tables) {
+                if (auto left_tab = std::dynamic_pointer_cast<ast::TableRef>(join->left)) {
+                    tables.insert(left_tab->tab_name);
+                } else if (auto left_j = std::dynamic_pointer_cast<ast::JoinExpr>(join->left)) {
+                    collect_right_tables(left_j, tables);
+                }
+                if (auto right_tab = std::dynamic_pointer_cast<ast::TableRef>(join->right)) {
+                    tables.insert(right_tab->tab_name);
+                } else if (auto right_j = std::dynamic_pointer_cast<ast::JoinExpr>(join->right)) {
+                    collect_right_tables(right_j, tables);
+                }
+            };
+        collect_right_tables(right_join, right_tables);
+    }
+    
+    // 处理ON条件
     std::vector<Condition> join_conditions;
     for (const auto& ast_cond : join_expr->on_conds) {
         Condition cond;
         cond.lhs_col = {.tab_name = ast_cond->lhs->tab_name, .col_name = ast_cond->lhs->col_name};
-        // //转换成表名
+        
+        // 转换别名为表名
         for(int i = 0; i < tbNames.size(); i++) {
-            if (tbAlias[i] == cond.lhs_col.tab_name)
-            {
+            if (tbAlias[i] == cond.lhs_col.tab_name) {
                 cond.lhs_col.tab_name = tbNames[i];
                 break;
             }
@@ -587,8 +630,7 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
             cond.rhs_col = {.tab_name = rhs_col->tab_name, .col_name = rhs_col->col_name};
             
             for(int i = 0; i < tbNames.size(); i++) {
-                if (tbAlias[i] == cond.rhs_col.tab_name)
-                {
+                if (tbAlias[i] == cond.rhs_col.tab_name) {
                     cond.rhs_col.tab_name = tbNames[i];
                     break;
                 }
@@ -596,7 +638,44 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
         }
         join_conditions.push_back(cond);
     }
+    
+    // **从query->conds中寻找匹配当前JOIN的条件**
+    std::vector<Condition> w_conds;
+    auto it = query->conds.begin();
+    while (it != query->conds.end()) {
+        bool should_add_to_current_join = false;
         
+        // **检查条件是否适合当前JOIN层级**
+        if (!it->is_rhs_val) {
+            // 只处理列与列的比较条件
+            std::string left_table = it->lhs_col.tab_name;
+            std::string right_table = it->rhs_col.tab_name;
+            
+            // **关键逻辑：检查条件的左右两端是否分别位于当前JOIN的左右子树**
+            bool left_in_left_subtree = (left_tables.find(left_table) != left_tables.end());
+            bool left_in_right_subtree = (right_tables.find(left_table) != right_tables.end());
+            bool right_in_left_subtree = (left_tables.find(right_table) != left_tables.end());
+            bool right_in_right_subtree = (right_tables.find(right_table) != right_tables.end());
+            
+            // **只有当条件的两端分别位于左右子树时，才添加到当前JOIN**
+            if ((left_in_left_subtree && right_in_right_subtree) || 
+                (left_in_right_subtree && right_in_left_subtree)) {
+                should_add_to_current_join = true;
+            }
+        }
+        
+        if (should_add_to_current_join) {
+            // **将条件添加到当前JOIN的条件列表中**
+            w_conds.push_back(*it);
+            it = query->conds.erase(it);  // 从原始条件列表中移除
+        } else {
+            ++it;
+        }
+    }
+    
+    // **将匹配的WHERE条件添加到JOIN条件中**
+    join_conditions.insert(join_conditions.end(), w_conds.begin(), w_conds.end());
+    
     // 创建 JOIN Plan
     PlanTag join_type;
     switch (join_expr->type) {
@@ -615,7 +694,7 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     }
     
     return std::make_shared<JoinPlan>(join_type, left_plan, right_plan, join_conditions, 
-                                    query->tables, query->alias,join_expr->type);
+                                    query->tables, query->alias,w_conds, join_expr->type);
 }
 
 // 原有的基于 WHERE 条件的 JOIN 逻辑
@@ -758,6 +837,10 @@ std::shared_ptr<Plan> Planner::add_filter_to_scan_nodes(std::shared_ptr<Plan> pl
         // 递归处理左右子树，
         join_plan->left_ = add_filter_to_scan_nodes(join_plan->left_);
         join_plan->right_ = add_filter_to_scan_nodes(join_plan->right_);
+        if (!join_plan->w_conds_.empty()) {
+            auto filter_plan = std::make_shared<FilterPlan>(T_Filter, join_plan, join_plan->w_conds_);
+            return filter_plan;
+        }
         return join_plan;
     }
     // 处理SortPlan节点

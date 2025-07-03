@@ -116,6 +116,19 @@ class JoinPlan : public Plan
 
             
         }
+        JoinPlan(PlanTag tag, std::shared_ptr<Plan> left, std::shared_ptr<Plan> right, std::vector<Condition> conds,std::vector<std::string> tbName,std::vector<std::string> alias,std::vector<Condition>w_conds,JoinType _type=INNER_JOIN)
+        {
+            Plan::tag = tag;
+            left_ = std::move(left);
+            right_ = std::move(right);
+            conds_ = std::move(conds);
+            type = _type;
+
+            tbName_=std::move(tbName);
+            alias_ = std::move(alias);
+            w_conds_=std::move(w_conds);
+            
+        }
         ~JoinPlan(){}
         // 左节点
         std::shared_ptr<Plan> left_;
@@ -128,6 +141,7 @@ class JoinPlan : public Plan
         // 表名和别名，用来修改explain输出
         std::vector<std::string> alias_;
         std::vector<std::string> tbName_;
+        std::vector<Condition> w_conds_;
 };
 
 class ProjectionPlan : public Plan
