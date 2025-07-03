@@ -27,10 +27,13 @@ enum AggregationType {
     AGGR_TYPE_AVG
 };
 
-
-
-enum SvType {
-    SV_TYPE_INT, SV_TYPE_FLOAT, SV_TYPE_STRING, SV_TYPE_BOOL
+enum SvType
+{
+    SV_TYPE_INT,
+    SV_TYPE_FLOAT,
+    SV_TYPE_STRING,
+    SV_TYPE_BOOL,
+    SV_TYPE_TIMESTAMP
 };
 
 enum SvCompOp {
