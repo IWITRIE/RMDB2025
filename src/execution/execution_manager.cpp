@@ -149,6 +149,7 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
     } else if(auto x = std::dynamic_pointer_cast<ExplainPlan>(plan)) {
         // 处理 EXPLAIN 计划
         print_plan(x->subplan_, context);
+
     }
 }
 
@@ -286,6 +287,10 @@ void QlManager::print_plan(std::shared_ptr<Plan> plan, Context *context) {
     // 输出到客户端
     memcpy(context->data_send_ + *(context->offset_), plan_str.c_str(), plan_str.length());
     *(context->offset_) = plan_str.length();
+    std::fstream outfile;
+    outfile.open("output.txt", std::ios::out | std::ios::app);
+    outfile << plan_str;
+    outfile.close();
 }
 
 std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
