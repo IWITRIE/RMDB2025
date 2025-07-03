@@ -157,6 +157,7 @@ std::shared_ptr<Query> Planner::logical_optimization(std::shared_ptr<Query> quer
      */
     
     // TODO 实现逻辑优化规则
+    
 
     return query;
 }
@@ -164,12 +165,15 @@ std::shared_ptr<Query> Planner::logical_optimization(std::shared_ptr<Query> quer
 std::shared_ptr<Plan> Planner::physical_optimization(std::shared_ptr<Query> query, Context *context)
 {
     std::shared_ptr<Plan> plan = make_one_rel(query);
-
+    
     // 其他物理优化
 
     // 处理orderby
     plan = generate_sort_plan(query, std::move(plan));
-
+    /**
+     * HQZ: 在这里添加调用
+     */
+    plan=add_filter_to_scan_nodes(plan);
     return plan;
 }
 
@@ -362,7 +366,7 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
                                                    std::move(sel_col_alias),query->tables, query->alias,query->group_cols,query->having_conds, query->is_select_all,query->has_aggr);
     }
     
-    
+
     return plannerRoot;
 }
 
@@ -734,4 +738,68 @@ CompOp Planner::convert_sv_comp_op(ast::SvCompOp op) {
         {ast::SV_OP_GT, OP_GT}, {ast::SV_OP_LE, OP_LE}, {ast::SV_OP_GE, OP_GE},
     };
     return m.at(op);
+}
+
+
+/**
+ * HQZ: 遍历Plan树，为每个有条件的scan节点添加Filter节点
+ */
+std::shared_ptr<Plan> Planner::add_filter_to_scan_nodes(std::shared_ptr<Plan> plan) {
+    if (!plan) return plan;
+    if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(plan)) {
+        // 如果ScanPlan有条件，就在上面添加FilterPlan节点
+        if (!scan_plan->fed_conds_.empty()) {
+            auto filter_plan = std::make_shared<FilterPlan>(T_Filter, scan_plan, scan_plan->fed_conds_);
+            return filter_plan;  // 返回新的FilterPlan，替换原来的ScanPlan
+        }
+        return scan_plan;
+    }
+    else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(plan)) {
+        // 递归处理左右子树，
+        join_plan->left_ = add_filter_to_scan_nodes(join_plan->left_);
+        join_plan->right_ = add_filter_to_scan_nodes(join_plan->right_);
+        return join_plan;
+    }
+    // 处理SortPlan节点
+    else if (auto sort_plan = std::dynamic_pointer_cast<SortPlan>(plan)) {
+        sort_plan->subplan_ = add_filter_to_scan_nodes(sort_plan->subplan_);
+        return sort_plan;
+    }
+    // 处理ProjectionPlan节点
+    else if (auto proj_plan = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
+        proj_plan->subplan_ = add_filter_to_scan_nodes(proj_plan->subplan_);
+        return proj_plan;
+    }
+    // 处理DMLPlan节点
+    else if (auto dml_plan = std::dynamic_pointer_cast<DMLPlan>(plan)) {
+        if (dml_plan->subplan_) {
+            dml_plan->subplan_ = add_filter_to_scan_nodes(dml_plan->subplan_);
+        }
+        return dml_plan;
+    }
+    // 添加ExplainPlan 节点
+    else if(auto exp_plan = std::dynamic_pointer_cast<ExplainPlan>(plan)){
+        if(exp_plan->subplan_){
+            exp_plan->subplan_ = add_filter_to_scan_nodes(exp_plan->subplan_);
+        }
+        return exp_plan;
+    }
+    // 添加DDLPLAN 节点
+    else if(auto ddl_plan = std::dynamic_pointer_cast<DDLPlan>(plan)){
+        return exp_plan;
+    }
+    // 添加SETKnob 节点
+    else if(auto setKnob_plan = std::dynamic_pointer_cast<SetKnobPlan>(plan)){
+        return setKnob_plan;
+    }
+    // 添加OtherPlan 节点
+    else if(auto oth_plan = std::dynamic_pointer_cast<ExplainPlan>(plan)){
+        if(oth_plan->subplan_){
+            oth_plan->subplan_ = add_filter_to_scan_nodes(oth_plan->subplan_);
+        }
+        return oth_plan;
+    }
+    
+    // 处理其他Plan节点类型...
+    return plan;
 }
