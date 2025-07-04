@@ -207,8 +207,8 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
         return table_scan_executors[0];
     }
     query->join_conds.insert(query->join_conds.end(),query->conds.begin(),query->conds.end());
-    //return build_optimized_join_plan(query,table_scan_executors);
-    return build_join_plan_from_ast(query, table_scan_executors);
+    return build_optimized_join_plan(query,table_scan_executors);
+    //return build_join_plan_from_ast(query, table_scan_executors);
     //if (!query->jointree.empty()) {
         //return build_join_plan_from_ast(query, table_scan_executors);
     //}
@@ -893,7 +893,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
             }
             
             // 检查右子树的表
-            //if (!found_in_left) {
+            if (!found_in_left) {
                 if (auto right_scan = std::dynamic_pointer_cast<ScanPlan>(join_plan->right_)) {
                     if (col.find(right_scan->tab_name_ + ".") == 0) {
                         right_required.insert(col);
@@ -909,7 +909,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
                         }
                     }
                 }
-            //}
+            }
         }
         
         // 3. 递归对左右子树应用投影下推
