@@ -24,7 +24,7 @@ private:
     size_t len_;                       // 选取出来的一条记录的长度
 
     IndexMeta index_meta_;                     // index scan涉及到的索引元数据
-
+    std::vector<Condition> conds_;
     std::vector<Condition> use_index_conds_; //使用Index 索引的条件
     std::vector<Condition> unuse_index_conds_; // 不使用Index索引的条件
     
@@ -62,6 +62,7 @@ public:
         len_=tab_meta_.get_col_total_len();
         context_ = context;
         cols_ = tab_meta_.cols;
+        conds_=conds;
         //2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
         index_meta_=*(tab_meta_.get_index_meta(index_col_names_));
         //3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
@@ -136,7 +137,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(unuse_index_conds_, rec))
+            if (check_Conditions(conds_, rec))
                 break;
             scan_->next();
         }
@@ -156,7 +157,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(unuse_index_conds_, rec))
+            if (check_Conditions(conds_, rec))
                 break;
         }
     }
