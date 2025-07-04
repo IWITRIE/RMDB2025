@@ -30,16 +30,60 @@ See the Mulan PSL v2 for more details. */
  */
 bool Planner::get_index_cols(std::string tab_name, std::vector<Condition> curr_conds, std::vector<std::string> &index_col_names)
 {
-    
     index_col_names.clear();
+    
+    // 收集所有可用的查询条件列
+    std::set<std::string> available_cols;
     for (auto &cond : curr_conds)
     {
         if (cond.is_rhs_val && cond.op != OP_NE && cond.lhs_col.tab_name.compare(tab_name) == 0)
-            index_col_names.push_back(cond.lhs_col.col_name);
+        {
+            available_cols.insert(cond.lhs_col.col_name);
+        }
     }
+    
+    if (available_cols.empty()) {
+        return false;
+    }
+    
     TabMeta &tab = sm_manager_->db_.get_table(tab_name);
-    if (tab.is_index(index_col_names))
+    
+    // 手动实现最左前缀匹配，而不依赖 is_index 修改参数
+    std::vector<std::string> best_match_cols;
+    int best_consecutive_match = 0;
+    
+    for (const auto &index : tab.indexes) {
+        if (index.col_num > 0) {
+            // 检查是否包含索引的第一列
+            std::string first_index_col = index.cols[0].name;
+            
+            if (available_cols.find(first_index_col) != available_cols.end()) {
+                // 计算连续匹配的列数
+                std::vector<std::string> current_match;
+                int consecutive_match = 0;
+                
+                for (size_t i = 0; i < index.col_num; ++i) {
+                    if (available_cols.find(index.cols[i].name) != available_cols.end()) {
+                        current_match.push_back(index.cols[i].name);
+                        consecutive_match++;
+                    } else {
+                        break; // 连续匹配中断
+                    }
+                }
+                
+                // 更新最佳匹配
+                if (consecutive_match > best_consecutive_match) {
+                    best_consecutive_match = consecutive_match;
+                    best_match_cols = current_match;
+                }
+            }
+        }
+    }
+    
+    if (best_consecutive_match > 0) {
+        index_col_names = best_match_cols; // 这里是按索引顺序的列名
         return true;
+    }
     
     return false;
 }
