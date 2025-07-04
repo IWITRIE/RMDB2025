@@ -82,6 +82,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "DATE" { return DATE; }
 "TIME" { return TIME; }
 "YEAR" { return YEAR; }
+"DATETIME" { return DATETIME; }
 
 "INDEX" { return INDEX; }
 "AND" { return AND; }

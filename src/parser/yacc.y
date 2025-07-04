@@ -360,6 +360,11 @@ type:
         $$ = std::make_shared<TypeLen>(SV_TYPE_TIMESTAMP, 19*sizeof(char));
     }
 
+    |   DATETIME
+    {
+        $$ = std::make_shared<TypeLen>(SV_TYPE_TIMESTAMP, 19*sizeof(char));
+    }
+
     |   TIME
     {
         $$ = std::make_shared<TypeLen>(SV_TYPE_TIME, 8*sizeof(char));
