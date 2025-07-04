@@ -41,10 +41,11 @@ public:
         tab_ = sm_manager_->db_.get_table(tab_name);
         fh_ = sm_manager_->fhs_.at(tab_name).get();
         conds_ = conds;
-        rids_ = rids; // 这里的rids是已经处理好的，包含了所有满足条件的记录的rid
+        rids_ = rids; // 所有满足条件的记录的rid
         context_ = context;
 
-        // 先检查set的信息
+        // 先检查set的信息，为什么要在这里检查信息？？？
+        // 在前面已经检查过了
         for (auto &set_clause : set_clauses_)
         {
             // 获取列的元数据的迭代器（指针）
@@ -52,8 +53,7 @@ public:
             // 检查类型
             if (col_meta_iter->type != set_clause.rhs.type)
             {
-                // 类型转换
-                set_clause.rhs.tocast(col_meta_iter->type);
+                set_clause.rhs.tocast(col_meta_iter->type); // 类型转换
             }
             set_clause.rhs.init_raw(col_meta_iter->len);
             // 将set的列的下标位置存储起来
@@ -61,7 +61,6 @@ public:
         }
         // TODO：HP：这里无法一下子跳出两层循环，待优化
         // 检查索引信息
-        // std::set<IndexMeta>tem_set_for_drop_the_same_index_;
         for (const auto &index : tab_.indexes)
         {
             for (auto &col : index.cols)

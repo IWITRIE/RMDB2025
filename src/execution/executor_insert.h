@@ -32,47 +32,46 @@ public:
         context_ = context;
     };
 
+    /**
+     * 思路：
+     *  1. 先构建记录
+     *  2. 检查所有索引的唯一性
+     *  3. 插入数据
+     *  4. 插入索引
+     *  5. 事务相关(未查)
+     */
     std::unique_ptr<RmRecord> Next() override
     {
         // 获取insert操作的表级排它锁
         context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
+        
         // Make record buffer
+        // 构建记录
         RmRecord rec(fh_->get_file_hdr().record_size);
         for (size_t i = 0; i < values_.size(); i++)
         {
             const auto &col = tab_.cols[i];
             auto &val = values_[i];
-            //插入之前检查类型是否匹配,无法转换就会报错
+            //插入之前检查类型
             if(col.type != val.type){
-                val.tocast(col.type); // 强制转换类型
+                val.tocast(col.type); // 强制转换
             }
-            // if (col.type == TYPE_FLOAT && val.type == TYPE_INT)
-            // {
-            //     val.type = TYPE_FLOAT;
-            //     val.raw = std::make_shared<RmRecord>(4);
-            //     *(float *)(val.raw->data) = (float)val.int_val;
-            // }
-            // else if (col.type != val.type)
-            // {
-            //     throw IncompatibleTypeError(coltype2str(col.type), coltype2str(val.type));
-            // }
-            // else
-            // {
-            //     val.init_raw(col.len);
-            // }
             val.init_raw(col.len);
             memcpy(rec.data + col.offset, val.raw->data, col.len);
         }
+        
         // unique check
+        // 索引的唯一性检查(这里需要检查完全部之后才能插入，并插入所有相关的索引)
         for (auto &index : tab_.indexes)
         {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
             char *key = new char[index.col_tot_len];
             int offset = 0;
-            for (size_t j = 0; j < static_cast<size_t>(index.col_num); j++)
+            for (int j = 0; j < index.col_num; j++)
             {
-                memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
-                offset += index.cols.at(j).len;
+                int len = index.cols.at(j).len;
+                memcpy(key + offset, rec.data + index.cols.at(j).offset, len);
+                offset += len;
             }
             std::vector<Rid> result;
             bool key_exists = ih->get_value(key, &result, context_->txn_);
@@ -86,9 +85,13 @@ public:
 
             delete[] key;
         }
+        
         // Insert into record file
+        // 插入记录
         rid_ = fh_->insert_record(rec.data, context_);
+        
         // Insert into index
+        // 插入新索引
         for (auto &index : tab_.indexes)
         {
             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
@@ -102,16 +105,12 @@ public:
             ih->insert_entry(key, rid_, context_->txn_);
             delete[] key;
         }
+        // 以上HP检查完毕，如果动了请告知HP或者韩哥
+
 
         // TODO: 检查begin()中是否需要函数，考虑极端情况
         TransactionRecord(context_->txn_, rid_, tab_name_);
-        // // 记录事务信息
-        // auto write_record = WriteRecord(WType::INSERT_TUPLE, tab_name_, rid_);
-        // context_->txn_->append_write_record(write_record);
 
-        // //记录日志
-        // InsertLogRecord log_record(context_->txn_->get_transaction_id(), rec, rid_, tab_name_);
-        // context_->log_mgr_->add_log_to_buffer(&log_record);
         return nullptr;
     }
 
