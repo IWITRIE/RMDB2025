@@ -95,6 +95,7 @@ private:
     
     std::vector<TabCol> having_cols_; // 用于存储having条件中的列
     std::vector<ColMeta> having_cols_meta_; // 用于存储having条件中的列的元数据
+    std::vector<int> having_offsets; // 用于存储having条件中的列在结果中的偏移量
 
     // 初始化输出列信息,还要初始化having信息
     void initOutputCols() {
@@ -172,11 +173,13 @@ private:
                 col_meta.type = TYPE_INT; // COUNT(*) 返回整数
                 having_cols_meta_.push_back(col_meta);
                 having_cols_.push_back(col);
+                having_offsets.push_back(0); // COUNT(*) 在结果中的偏移量为0
             }
             else{
                 auto pos = get_col(prev_cols, col);
                 having_cols_meta_.push_back(*pos);
                 having_cols_.push_back(col);
+                having_offsets.push_back(pos->offset); // 保存当前列在原始列中的偏移量
             }
         }
     }
@@ -382,10 +385,10 @@ private:
                 }
 
                 // 对每个聚合函数进行计算
-                cul_every_aggr(sel_cols_,rec, group_key,  group_agg_results, group_count);
+                cul_every_aggr(sel_cols_, cols_, rec, group_key, group_agg_results, group_count,offsets);
                 // 
                 // 也要计算having中的结果
-                cul_every_aggr(having_cols_, rec, group_key, group_having_results, group_count);
+                cul_every_aggr(having_cols_,having_cols_meta_,  rec,group_key, group_having_results, group_count,having_offsets);
                 //增加计数成果
                 group_count[group_key]++;
             }
@@ -471,6 +474,7 @@ private:
                         // COUNT(*) 直接取值,整数
                         Value val;
                         val.set_int(int(group_pair.second[i]));
+                        val.init_raw(sizeof(int));
                         group_having_vals[group_pair.first].push_back(val);
                     }
                     else if (having_col.aggr != ast::NO_AGGR)
@@ -478,8 +482,10 @@ private:
                         Value val;
                         if (having_cols_meta_[i].type == TYPE_INT) {
                             val.set_int(group_pair.second[i]);
+                            val.init_raw(sizeof(int));
                         } else if (having_cols_meta_[i].type == TYPE_FLOAT) {
                             val.set_float(group_pair.second[i]);
+                            val.init_raw(sizeof(float));
                         } else {
                             throw IncompatibleTypeError(coltype2str(having_cols_meta_[i].type), "aggr requires numeric type");
                         }
@@ -513,7 +519,7 @@ private:
                                 {
                                     val.set_timestamp(std::string(group_pair.first.data() + key_offset, col_len));
                                 }
-                                //TODO:sb王ym的新数据类型
+                                //TODO：HP：sb王ym的新数据类型
                                 else
                                 {
                                     throw IncompatibleTypeError(coltype2str(cols_[i].type), "aggr requires numeric type");
@@ -562,7 +568,7 @@ private:
         }
     }
     // 对cols中每个聚合函数进行计算
-    void cul_every_aggr(std::vector<TabCol> &cols, std::unique_ptr<RmRecord> &rec, std::string &group_key, std::unordered_map<std::string, std::vector<float>> &results, std::unordered_map<std::string, int> &group_count)
+    void cul_every_aggr(std::vector<TabCol> &cols, std::vector<ColMeta> &col_metas, std::unique_ptr<RmRecord> &rec, std::string &group_key, std::unordered_map<std::string, std::vector<float>> &results, std::unordered_map<std::string, int> &group_count, std::vector<int> offsets)
     {
         for (int i = 0; i < cols.size(); i++)
         {
@@ -570,7 +576,7 @@ private:
             // 获取对应列的数据
             int int_val = 0;
             float float_val = 0;
-            get_col_val_aggr(rec, cols_[i].type, int_val, float_val, cols_[i], sel_col, offsets[i], 1);
+            get_col_val_aggr(rec, col_metas[i].type, int_val, float_val, col_metas[i], sel_col, offsets[i], 1);
 
             // 开始计算聚合结果
             // COUNT
