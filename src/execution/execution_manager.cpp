@@ -302,6 +302,16 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
                 col_str = std::string((char *)rec_buf, col.len);
                 col_str.resize(strlen(col_str.c_str()));
             }
+            else if (col.type == TYPE_TIME)
+            {
+                col_str = std::string((char *)rec_buf, col.len);
+                col_str.resize(strlen(col_str.c_str()));
+            }
+            else if (col.type == TYPE_YEAR)
+            {
+                col_str = std::string((char *)rec_buf, col.len);
+                col_str.resize(strlen(col_str.c_str()));
+            }
             else
             {
                 throw IncompatibleTypeError(coltype2str(col.type), "Unsupported column type");

@@ -86,14 +86,17 @@ public:
         // 构建列名到索引下标的map
         std::unordered_map<std::string, int> col_name_to_index;
         std::set<std::string> query_index_cols;
-        for (const auto& cond : conds_) {
-            if (cond.is_rhs_val) {
-                std::string col_name = (cond.lhs_col.tab_name == tab_name_) ? 
-                                    cond.lhs_col.col_name : cond.rhs_col.col_name;
-                
+        for (const auto &cond : conds_)
+        {
+            if (cond.is_rhs_val)
+            {
+                std::string col_name = (cond.lhs_col.tab_name == tab_name_) ? cond.lhs_col.col_name : cond.rhs_col.col_name;
+
                 // 检查是否是索引列
-                for (int i = 0; i < (int)index_meta_.col_num; i++) {
-                    if (index_meta_.cols[i].name == col_name) {
+                for (int i = 0; i < (int)index_meta_.col_num; i++)
+                {
+                    if (index_meta_.cols[i].name == col_name)
+                    {
                         query_index_cols.insert(col_name);
                         break;
                     }
@@ -102,19 +105,23 @@ public:
         }
         // 第二步：只为连续的最左前缀建立映射
         int usable_index_cols = 0;
-        for (int i = 0; i < (int)index_meta_.col_num; i++) {
+        for (int i = 0; i < (int)index_meta_.col_num; i++)
+        {
             std::string index_col_name = index_meta_.cols[i].name;
-            
-            if (query_index_cols.find(index_col_name) != query_index_cols.end()) {
+
+            if (query_index_cols.find(index_col_name) != query_index_cols.end())
+            {
                 // 找到匹配的查询列，添加到映射中
                 col_name_to_index[index_col_name] = i;
                 usable_index_cols++;
-            } else {
+            }
+            else
+            {
                 // 最左前缀中断，停止添加后续列
                 break;
             }
         }
-        
+
         fed_conds_.clear();
 
         // 更新包含连续的等值条件个数、非等值条件的个数
@@ -140,7 +147,7 @@ public:
             // 如果左边的列名不在索引中或者右边不是常量值，直接跳过
             if (col_name_to_index.find(cond.lhs_col.col_name) == col_name_to_index.end() || !cond.is_rhs_val)
             {
-                //fed_conds_.push_back(cond);
+                // fed_conds_.push_back(cond);
                 continue;
             }
             ColRange &other_col = other_col_range[col_name_to_index[cond.lhs_col.col_name]];
@@ -186,7 +193,7 @@ public:
             else if (other_col_range[i].has_lower_bound || other_col_range[i].has_upper_bound)
             {
                 // 如果没有等值条件，但是有上下限条件，说明这个列不是连续的
-                //equal_col_num = 0;
+                // equal_col_num = 0;
                 break;
             }
         }
@@ -203,7 +210,7 @@ public:
                 // 被索引处理的条件，检查是否需要额外过滤
                 auto &cond = conds_[i];
                 int col_idx = col_name_to_index[cond.lhs_col.col_name];
-                
+
                 // 只有超出连续等值条件范围的条件才需要额外过滤
                 if (col_idx >= equal_col_num)
                 {
@@ -233,9 +240,10 @@ public:
     void beginTuple() override
     {
         // 打开索引文件,获取索引管理
-        //添加实现，来保证可以正确打开匹配到的索引文件
+        // 添加实现，来保证可以正确打开匹配到的索引文件
         std::vector<std::string> full_index_col_names;
-        for (const auto& col : index_meta_.cols) {
+        for (const auto &col : index_meta_.cols)
+        {
             full_index_col_names.push_back(col.name);
         }
         IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
@@ -328,7 +336,14 @@ private:
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 memcpy(key + offset, val.str_val.c_str(), val.str_len);
                 break;
-
+            case TYPE_TIME:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_len);
+                break;
+            case TYPE_YEAR:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_len);
+                break;
             default:
                 break;
             }
@@ -356,6 +371,12 @@ private:
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 break;
             case TYPE_DATE:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                break;
+            case TYPE_TIME:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                break;
+            case TYPE_YEAR:
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 break;
             default:
@@ -386,6 +407,12 @@ private:
             case TYPE_DATE:
                 memset(key + offset, 0xFF, index_meta_.cols[i].len);
                 break;
+            case TYPE_TIME:
+                memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                break;
+            case TYPE_YEAR:
+                memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                break;
             default:
                 break;
             }
@@ -400,34 +427,59 @@ private:
         for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
         {
             bool is_beyond_query_cols = (i >= (int)index_col_names_.size());
-            
-            if (is_beyond_query_cols) {
+
+            if (is_beyond_query_cols)
+            {
                 // 对于超出查询范围的列，设置为边界值
                 switch (index_meta_.cols[i].type)
                 {
                 case TYPE_INT:
-                    *(int *)(key + offset) = is_lower_bound ? 
-                        std::numeric_limits<int>::min() : std::numeric_limits<int>::max();
+                    *(int *)(key + offset) = is_lower_bound ? std::numeric_limits<int>::min() : std::numeric_limits<int>::max();
                     break;
                 case TYPE_FLOAT:
-                    *(float *)(key + offset) = is_lower_bound ? 
-                        std::numeric_limits<float>::lowest() : std::numeric_limits<float>::max();
+                    *(float *)(key + offset) = is_lower_bound ? std::numeric_limits<float>::lowest() : std::numeric_limits<float>::max();
                     break;
                 case TYPE_STRING:
-                    if (is_lower_bound) {
+                    if (is_lower_bound)
+                    {
                         memset(key + offset, 0, index_meta_.cols[i].len);
-                    } else {
+                    }
+                    else
+                    {
                         memset(key + offset, 0xFF, index_meta_.cols[i].len);
                     }
                     break;
                 case TYPE_TIMESTAMP:
-                    if (is_lower_bound) {
+                    if (is_lower_bound)
+                    {
                         memset(key + offset, 0, index_meta_.cols[i].len);
-                    } else {
+                    }
+                    else
+                    {
                         memset(key + offset, 0xFF, index_meta_.cols[i].len);
                     }
                     break;
                 case TYPE_DATE:
+                    if (is_lower_bound)
+                    {
+                        memset(key + offset, 0, index_meta_.cols[i].len);
+                    }
+                    else
+                    {
+                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                    }
+                    break;
+                case TYPE_TIME:
+                    if (is_lower_bound)
+                    {
+                        memset(key + offset, 0, index_meta_.cols[i].len);
+                    }
+                    else
+                    {
+                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                    }
+                    break;
+                case TYPE_YEAR:
                     if (is_lower_bound)
                     {
                         memset(key + offset, 0, index_meta_.cols[i].len);
@@ -443,7 +495,7 @@ private:
                 offset += index_meta_.cols[i].len;
                 continue;
             }
-            
+
             bool need_fill = is_lower_bound ? other_col_range[i].has_lower_bound : other_col_range[i].has_upper_bound;
             Value &val = is_lower_bound ? other_col_range[i].lower_val : other_col_range[i].upper_val;
             if (!need_fill)
@@ -470,6 +522,14 @@ private:
                 memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
                 break;
             case TYPE_DATE:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
+                break;
+            case TYPE_TIME:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
+                break;
+            case TYPE_YEAR:
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
                 break;
