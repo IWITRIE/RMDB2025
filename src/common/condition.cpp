@@ -13,7 +13,8 @@
  * @param rec 记录指针
  * @param len 数据的长度
  */
-static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmRecord>& rec, int len){
+static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmRecord> &rec, int len)
+{
     Value val;
     switch (col_type)
     {
@@ -23,24 +24,44 @@ static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmR
     case ColType::TYPE_FLOAT:
         val.set_float(*(float *)(uintptr_t)(rec->data + offset));
         break;
-    case ColType::TYPE_STRING:{
+    case ColType::TYPE_STRING:
+    {
         std::string str((char *)(rec->data + offset), len);
         // 去掉末尾的'\0'
         str.resize(std::min(str.find('\0'), (size_t)len));
         val.set_str(str);
-        break;}
-    case ColType::TYPE_TIMESTAMP:{
+        break;
+    }
+    case ColType::TYPE_TIMESTAMP:
+    {
         // 这里假设时间戳是以字符串形式存储的
         std::string timestamp_str((char *)(rec->data + offset), len);
         timestamp_str.resize(std::min(timestamp_str.find('\0'), (size_t)len));
         val.set_timestamp(timestamp_str);
         break;
     }
-    case ColType::TYPE_DATE:{
+    case ColType::TYPE_DATE:
+    {
         // 这里假设日期是以字符串形式存储的
         std::string date_str((char *)(rec->data + offset), len);
         date_str.resize(std::min(date_str.find('\0'), (size_t)len));
         val.set_date(date_str);
+        break;
+    }
+    case ColType::TYPE_TIME:
+    {
+        // 这里假设时间是以字符串形式存储的
+        std::string time_str((char *)(rec->data + offset), len);
+        time_str.resize(std::min(time_str.find('\0'), (size_t)len));
+        val.set_time(time_str);
+        break;
+    }
+    case ColType::TYPE_YEAR:
+    {
+        // 这里假设年份是以字符串形式存储的
+        std::string year_str((char *)(rec->data + offset), len);
+        year_str.resize(std::min(year_str.find('\0'), (size_t)len));
+        val.set_year(year_str);
         break;
     }
     default:
@@ -56,18 +77,19 @@ bool check_Condition(Condition cond, std::unique_ptr<RmRecord> &record)
     Value lhs_val = build_value(lhs_colmeta_iter->type, lhs_colmeta_iter->offset, record, lhs_colmeta_iter->len);
 
     Value rhs_val;
-    //如果右边是常量值
+    // 如果右边是常量值
     if (cond.is_rhs_val)
     {
         rhs_val = cond.rhs_val;
-        //强制转换
+        // 强制转换
         if (rhs_val.type != lhs_colmeta_iter->type)
         {
             rhs_val.tocast(lhs_colmeta_iter->type);
         }
     }
-    //如果右边是属性列
-    else{
+    // 如果右边是属性列
+    else
+    {
         auto &rhs_colmeta_iter = cond.rhs_colmeta_iter;
         rhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset, record, rhs_colmeta_iter->len);
     }
