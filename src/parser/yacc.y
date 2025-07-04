@@ -208,9 +208,9 @@ dml:
     {
         $$ = std::make_shared<UpdateStmt>($2, $4, $5);
     }
-    |   SELECT selector FROM fromClause optWhereClause opt_order_clause opt_group_clause
+    |   SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause 
     {
-        $$ = std::make_shared<SelectStmt>($2, $4, $5, $6, $7);
+        $$ = std::make_shared<SelectStmt>($2, $4, $5, $7, $6);
     }
     ;
 

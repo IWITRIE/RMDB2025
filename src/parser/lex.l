@@ -83,7 +83,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "TIME" { return TIME; }
 "YEAR" { return YEAR; }
 "DATETIME" { return DATETIME; }
-
+"HAVING"        { return HAVING; }
 "INDEX" { return INDEX; }
 "AND" { return AND; }
 "JOIN" {return JOIN;}
