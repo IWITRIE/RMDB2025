@@ -246,11 +246,11 @@ namespace ast
 
     struct OrderBy : public TreeNode
     {
-        std::shared_ptr<Col> cols;
+        std::shared_ptr<Col> col;
         // 排序类型
         OrderByDir orderby_dir;
         
-        OrderBy(std::shared_ptr<Col> cols_, OrderByDir orderby_dir_) : cols(std::move(cols_)), orderby_dir(std::move(orderby_dir_)) {}
+        OrderBy(std::shared_ptr<Col> col_, OrderByDir orderby_dir_) : col(std::move(col_)), orderby_dir(std::move(orderby_dir_)) {}
     };
 
     struct GroupBy : public TreeNode
@@ -484,7 +484,7 @@ namespace ast
         std::vector<std::shared_ptr<BinaryExpr>> sv_conds;
 
         std::shared_ptr<OrderBy> sv_orderby;
-        std::vector<std::shared_ptr<OrderBy>> sv_orderbys;
+        std::vector<std::shared_ptr<OrderBy>> sv_orderby_list;
 
         std::shared_ptr<GroupBy> sv_groupby;
 

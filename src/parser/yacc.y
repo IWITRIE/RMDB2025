@@ -595,7 +595,7 @@ order_clause:
       col  opt_asc_desc 
     { 
         auto order_by = std::make_shared<OrderBy>($1, $2);
-        $$ = std::vector<std::shared_ptr<OrderBy>>{order_by}
+        $$ = std::vector<std::shared_ptr<OrderBy>>{order_by};
     }
     |   order_clause ',' col opt_asc_desc
     {

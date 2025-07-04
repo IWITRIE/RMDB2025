@@ -21,6 +21,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_update.h"
 #include "index/ix.h"
 #include "record_printer.h"
+#include "analyze/analyze.h"
 
 // 目前的索引匹配规则为：完全匹配索引字段，且全部为单点查询，不会自动调整where条件的顺序
 /**
@@ -264,23 +265,49 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
     { // 不需要排序
         return plan;
     }
-    throw InternalError("Sort plan is not supported yet!");
+
     std::vector<std::string> tables = query->tables;
     std::vector<ColMeta> all_cols;
     for (auto &sel_tab_name : tables)
     {
-        // 这里db_不能写成get_db(), 注意要传指针
+        // 获取所有表的所有colmeta
         const auto &sel_tab_cols = sm_manager_->db_.get_table(sel_tab_name).cols;
         all_cols.insert(all_cols.end(), sel_tab_cols.begin(), sel_tab_cols.end());
     }
-    TabCol sel_col;
-    for (auto &col : all_cols)
+    // 对每个排序的属性找到表里面对应的列（注意这里可能出现别名的情况）
+    std::vector<std::string> alias = query->col_aliases;
+    std::vector<TabCol> sel_cols = query->cols;
+    
+    std::vector<TabCol> sort_cols(x->orders.size());  // 用于存储排序的列
+    std::vector<ast::OrderByDir> order_dirs(x->orders.size()); // 用于存储排序的方向
+    for(auto &order : x->orders)
     {
-        if (col.name.compare(x->order->cols->col_name) == 0)
-            sel_col = {.tab_name = col.tab_name, .col_name = col.name};
+        if (order->col->aggr_type != ast::NO_AGGR)
+        { // 如果是聚合函数，那么报错
+            throw InternalError("Sort attribution can't be aggregate function.");
+        }
+        
+        TabCol sort_col;
+        sort_col.tab_name = order->col->tab_name; // 获取表名,可能为空
+        sort_col.col_name = order->col->col_name; // 获取列名
+        
+        // 如果是用别名表示的，那么它的列名将会是别名
+        for(size_t i = 0; i < alias.size(); i++)
+        {
+            if (alias[i] == sort_col.col_name)
+            {
+                sort_col.col_name = sel_cols[i].col_name; // 将别名转换为实际列名
+                sort_col.tab_name = sel_cols[i].tab_name; // 将别名转换为实际表名
+                break;
+            }
+        }
+        check_column(all_cols, sort_col, query->tables, query->alias); // 检查列是否存在，可能会抛出异常
+        
+        sort_cols.push_back(sort_col);
+        order_dirs.push_back(order->orderby_dir); // 获取排序方向
     }
-    return std::make_shared<SortPlan>(T_Sort, std::move(plan), sel_col,
-                                      x->order->orderby_dir == ast::OrderBy_DESC);
+    return std::make_shared<SortPlan>(T_Sort, std::move(plan), sort_cols,
+                                      order_dirs);
 }
 
 /**
@@ -1552,4 +1579,54 @@ std::shared_ptr<Plan> Planner::build_optimized_join_plan(std::shared_ptr<Query> 
     }
     
     return result_plan;
+}
+
+// 同analyze的实现，详情看那里，这里删减了注释
+TabCol Planner::check_column(const std::vector<ColMeta> &all_cols, TabCol &target, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias)
+{
+    if (!target.tab_name.empty())
+    {
+        for (int i = 0; i < alias.size(); i++)
+        {
+            if (alias[i] == target.tab_name)
+            {
+                target.tab_name = tab_names[i];
+                break;
+            }
+        }
+    }
+    if (target.tab_name.empty())
+    {
+        std::string tab_name;
+        for (auto &col : all_cols)
+        {
+
+            if (col.name == target.col_name)
+            {
+                if (!tab_name.empty())
+                {
+                    throw AmbiguousColumnError(target.col_name);
+                }
+                tab_name = col.tab_name;
+            }
+        }
+
+        if (tab_name.empty())
+        {
+            throw ColumnNotFoundError(target.col_name);
+        }
+        target.tab_name = tab_name;
+    }
+    else
+    {
+        for (auto &col : all_cols)
+        {
+            if (col.tab_name == target.tab_name && col.name == target.col_name)
+            {
+                return target;
+            }
+        }
+        throw ColumnNotFoundError(target.col_name);
+    }
+    return target;
 }

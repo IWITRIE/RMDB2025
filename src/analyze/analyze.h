@@ -71,7 +71,7 @@ public:
     ~Analyze(){}
 
     std::shared_ptr<Query> do_analyze(std::shared_ptr<ast::TreeNode> root);
-
+    
 private:
     TabCol check_column(const std::vector<ColMeta> &all_cols, TabCol &target, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias);
     void get_all_cols(const std::vector<std::string> &tab_names, std::vector<ColMeta> &all_cols);

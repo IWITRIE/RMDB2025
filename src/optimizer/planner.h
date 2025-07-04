@@ -126,4 +126,11 @@ private:
      */
     std::shared_ptr<Plan> build_optimized_join_plan(std::shared_ptr<Query> query,
                                                     std::vector<std::shared_ptr<Plan>> &table_plans);
+                                                    
+    /**
+     * HP: 照搬自Analyze的check_column函数
+     * 用于检查target是否在all_cols中存在，并且自动推断表名
+     * 这里用于order，因为order的解析在plan优化才执行，所以不能直接调用
+     */
+    TabCol check_column(const std::vector<ColMeta> &all_cols, TabCol &target, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias);
 };
