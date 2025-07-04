@@ -56,7 +56,7 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING LIMIT
 WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG 
 // non-keywords
 %token LEQ NEQ GEQ T_EOF 
@@ -91,6 +91,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 %type <sv_cond> condition
 %type <sv_conds> whereClause optWhereClause optJoinonClause
 %type <sv_orderby_list>  order_clause opt_order_clause
+%token <sv_int> opt_limit
 %type <sv_orderby_dir> opt_asc_desc
 %type <sv_groupby>  opt_group_clause
 %type <sv_setKnobType> set_knob_type
@@ -209,9 +210,9 @@ dml:
     {
         $$ = std::make_shared<UpdateStmt>($2, $4, $5);
     }
-    |   SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause 
+    |   SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause opt_limit
     {
-        $$ = std::make_shared<SelectStmt>($2, $4, $5, $7, $6);
+        $$ = std::make_shared<SelectStmt>($2, $4, $5, $7, $6, $8);
     }
     ;
 
@@ -632,6 +633,18 @@ opt_asc_desc:
         $$ = OrderBy_DEFAULT; 
     }
     ;    
+
+opt_limit:
+    /* epsilon */ { $$ = -1; }  // 默认没有限制
+    |   LIMIT VALUE_INT
+    {
+        if ($2 < 0) {
+            yyerror(yylloc, "LIMIT value cannot be negative");
+            YYERROR;
+        }
+        $$ = $2;
+    }
+    ;
 
 set_knob_type:
     ENABLE_NESTLOOP { $$ = EnableNestLoop; }

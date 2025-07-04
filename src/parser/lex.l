@@ -91,7 +91,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "HELP" { return HELP; }
 "ORDER" { return ORDER; }
 "BY" {  return BY;  }
-
+"LIMIT" { return LIMIT; }
 "ASC" { return ASC; }
 "AS" {return AS; }
 "ON" { return ON; }
