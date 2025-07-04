@@ -213,7 +213,7 @@ private:
                     if (best_lower_cond.op == OP_EQ || 
                         best_lower_cond.op == OP_GT || 
                         best_lower_cond.op == OP_GE) {
-                        write_condition_rhs_val_to_key(key + offset, best_lower_cond);
+                        write_condition_rhs_val_to_key(key + offset, best_lower_cond,col.len);
                     } else {
                         write_min_to_key(key + offset, col.type, col.len);
                     }
@@ -263,7 +263,7 @@ private:
                     if (best_upper_cond.op == OP_EQ || 
                         best_upper_cond.op == OP_LT || 
                         best_upper_cond.op == OP_LE) {
-                        write_condition_rhs_val_to_key(key + offset, best_upper_cond);
+                        write_condition_rhs_val_to_key(key + offset, best_upper_cond,col.len);
                     } else {
                         write_max_to_key(key + offset, col.type, col.len);
                     }
@@ -279,7 +279,7 @@ private:
     /**
      * HQZ: 实现将condition的右值写入key的函数
      */
-    void write_condition_rhs_val_to_key(char *key, const Condition &cond){
+    void write_condition_rhs_val_to_key(char *key, const Condition &cond,int len=0){
         switch (cond.rhs_val.type)
         {
         case TYPE_INT:
@@ -289,7 +289,11 @@ private:
             *reinterpret_cast<float*>(key) = cond.rhs_val.float_val;
             break;
         default:
-            memcpy(key,cond.rhs_val.str_val.c_str(),cond.rhs_val.str_len);
+            memset(key, 0, len);
+            if (len > 0 && !cond.rhs_val.str_val.empty()) {
+                int copy_len = std::min((int)cond.rhs_val.str_val.length(), len);
+                memcpy(key, cond.rhs_val.str_val.c_str(), copy_len);
+            }
             break;
         }
     }
