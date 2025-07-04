@@ -7,7 +7,25 @@
 #include "executor_abstract.h"
 #include "index/ix.h"
 #include "system/sm.h"
+#include "common/condition.h"
 #include <map>
+
+namespace std
+{
+    template <>
+    struct hash<TabCol>
+    {
+        size_t operator()(const TabCol &col) const
+        {
+            size_t h1 = std::hash<std::string>()(col.col_name);
+            size_t h2 = std::hash<std::string>()(col.tab_name);
+            size_t h3 = std::hash<int>()(col.aggr);
+
+            // 使用标准的哈希混合公式
+            return h1 ^ (h2 * 31) ^ (h3 * 17);
+        }
+    };
+} // namespace std
 
 class AggregationExecutor : public AbstractExecutor {
 public:
@@ -28,7 +46,8 @@ public:
 
     void beginTuple() override {
         prev_->beginTuple();
-        performAggregation();
+        performAggregation();//一下子计算全部结果
+        
         has_next_ = !aggregation_results_.empty();
         result_idx_ = 0;
     }
@@ -65,7 +84,8 @@ private:
     std::vector<Condition> having_conds_;//having条件
     
     // 聚合相关成员变量
-    std::vector<ColMeta> cols_;
+    std::vector<ColMeta> cols_; //记录打印信息，这里记录的不是原始列
+    // std::vector<size_t> sel_idxs_; // 选择的列在原始列中的索引
     std::vector<RmRecord> aggregation_results_;
     std::vector<int> avg_num_;//记录每组的平均值
     bool has_next_;
@@ -77,8 +97,14 @@ private:
     void initOutputCols() {
         size_t curr_offset = 0;
         auto &prev_cols = prev_->cols();//这个是所有的cols
-        
+
         for (auto &sel_col : sel_cols_) {
+            /**
+             * 用一个col记录信息，需要记录：
+             * tpye：这一列在记录中的类型
+             * 
+             */
+            
             ColMeta col;
             // 检查是否为聚合函数
             if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
@@ -135,7 +161,14 @@ private:
     }
 
     /**
-     * HP:获取某一列的数据，来计算聚合结果
+     * HP:获取某一列的数据，来计算聚合结果，结果输出两个值，如果为整数，那么浮点数输出为0
+     * @param rec: 当前记录
+     * @param type: 列的数据类型
+     * @param val_int: 输出整数值
+     * @param val_float: 输出浮点数值
+     * @param col: 列的元数据（没用到）
+     * @param sel_col: 选择的列信息
+     * @param offset: 列在记录中的偏移量
      */
     void get_col_val_aggr(std::unique_ptr<RmRecord> &rec, ColType type, int &val_int, float &val_float, ColMeta col, TabCol sel_col, int offset)
     {
@@ -160,11 +193,12 @@ private:
         }
         else // 聚合函数不能有字符串
         {
-            throw IncompatibleTypeError(coltype2str(col.type), "聚合函数 requires numeric type");
+            throw IncompatibleTypeError(coltype2str(col.type), "aggr requires numeric type");
         }
         return;
     }
-
+    
+    //计算聚合函数
     void performAggregation() {
         aggregation_results_.clear();
         
@@ -180,8 +214,12 @@ private:
     void performGlobalAggregation() {
         //所有聚合函数的结果都是整数或者浮点数
         //最后输出的时候转换整数即可
-        std::map<TabCol, float> agg_results;
+        //TODO:HP:这里不能直接TabCol
+        std::vector<float> agg_results;
         int avg_count = 0; // 用于计算AVG的计数器
+        
+        // 初始化聚合结果
+        agg_results.resize(sel_cols_.size(), 0.0f); // 初始化为0
         
         // 遍历所有记录进行聚合计算
         // 这里假设前面已经检查合法性（在分析部分做了
@@ -198,48 +236,48 @@ private:
                     get_col_val_aggr(rec, cols_[i].type, int_val, float_val, cols_[i], sel_col,offsets[i]);
 
                     // 如果是第一次遇到这个聚合列，初始化为0
-                    if (agg_results.find(sel_col) == agg_results.end())
+                    if (avg_count == 0)
                     {
-                        agg_results[sel_col] = 0.0f;
                         if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX) {
-                            agg_results[sel_col] = int_val + float_val; // 初始化MAX
+                            agg_results[i] = int_val + float_val; // 初始化MAX
                         }
                         else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN)
                         {
-                            agg_results[sel_col] = int_val + float_val; // 初始化MIN
+                            agg_results[i] = int_val + float_val; // 初始化MIN
                         }
                     }
 
                     //COUNT
                     if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
-                        agg_results[sel_col]+=1;
+                        agg_results[i]+=1;
                     }
                     //AVG
                     else if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG){
                         //获取数据中具体某个列的数据
                         //其中有一个会是0，根据数据类型决定的
-                        agg_results[sel_col]+=int_val + float_val;
-                        avg_count++;
+                        agg_results[i]+=int_val + float_val;
+                        
                     }
                     //SUM
                     else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
                     {
-                        agg_results[sel_col] += int_val + float_val;
+                        agg_results[i] += int_val + float_val;
                     }
                     //MAX
                     else if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX){
-                        if(agg_results[sel_col] < int_val + float_val) {
-                            agg_results[sel_col] = int_val + float_val;
+                        if(agg_results[i] < int_val + float_val) {
+                            agg_results[i] = int_val + float_val;
                         }
                     }
                     //MIN
                     else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN)
                     {
-                        if(agg_results[sel_col] > int_val + float_val) {
-                            agg_results[sel_col] = int_val + float_val;
+                        if(agg_results[i] > int_val + float_val) {
+                            agg_results[i] = int_val + float_val;
                         }
                     }
                 }
+                avg_count++;
             }
             prev_->nextTuple();
         }
@@ -253,45 +291,50 @@ private:
             auto sel_col = sel_cols_[i];
             if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT)
             {
-                int count_val = int(agg_results[sel_col]);
+                int count_val = int(agg_results[i]);
                 memcpy(result.data + offset, &count_val, sizeof(int));
                 offset += sizeof(int);
             }
             else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
             {
-                float avg_val = float(agg_results[sel_col]);
+                float avg_val = float(agg_results[i]);
                 avg_val /= avg_count; // 计算平均值
                 memcpy(result.data + offset, &avg_val, sizeof(float));
                 offset += sizeof(float);
             }
             else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
             {
+            
                 if (cols_[i].type == TYPE_INT){
-                    int val = int(agg_results[sel_col]);
+                    int val = int(agg_results[i]);
                     memcpy(result.data + offset, &val, sizeof(int));
                     offset += sizeof(int);
                 }
                 else if(cols_[i].type == TYPE_FLOAT){
-                    float val = float(agg_results[sel_col]);
+                    float val = float(agg_results[i]);
                     memcpy(result.data + offset, &val, sizeof(float));
                     offset += sizeof(float);
                 }
                 else{
-                    throw IncompatibleTypeError(coltype2str(cols_[i].type), "聚合函数 requires numeric type");
+        
+                    throw IncompatibleTypeError(coltype2str(cols_[i].type), "aggr requires numeric type");
                 }
             }
             else//如果不是聚合函数,报错，当有聚合函数的时候，一定全部都是聚合函数
             {
-                throw InternalError("没有groupby的情况下同时出现了聚合函数和投影列");
+                throw InternalError("An aggregate function and a projected column appear together without a GROUP BY clause.");
             }
         }
         //没有分组的时候，只有一个结果记录
         aggregation_results_.push_back(result);
     }
     
+                // 对每个聚合函数进行计算
     void performGroupAggregation() {
-        std::map<std::string, std::map<ast::AggregationType, int>> group_agg_results;
+        std::unordered_map<std::string, std::vector<float>> group_agg_results;
+        std::unordered_map<std::string, int> group_count; // 用于COUNT聚合函数,其实主要还是用来avg计算平均数
         auto &prev_cols = prev_->cols();
+        
         
         // 遍历所有记录进行分组聚合
         while (!prev_->is_end()) {
@@ -304,13 +347,64 @@ private:
                     size_t col_offset = pos->offset;
                     group_key += std::string(rec->data + col_offset, pos->len);
                 }
-                
-                // 对每个聚合函数进行计算
-                for (auto &sel_col : sel_cols_) {
-                    if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
-                        group_agg_results[group_key][ast::AggregationType::AGGR_TYPE_COUNT]++;
-                    }
+
+                // 如果是第一次遇到这个分组键，初始化结果
+                // MAX和MIN的初始化在扫描的时候初始化
+                if (group_agg_results.find(group_key) == group_agg_results.end())
+                {
+                    group_agg_results[group_key].resize(sel_cols_.size(), 0.0f); // 初始化为0
+                    group_count[group_key] = 0; // 初始化计数器
                 }
+
+                // 对每个聚合函数进行计算
+                for (int i = 0; i < sel_cols_.size(); i++)
+                {
+                    auto sel_col = sel_cols_[i];
+                    //获取对应列的数据
+                    int int_val = 0;
+                    float float_val = 0;
+                    get_col_val_aggr(rec, cols_[i].type, int_val, float_val, cols_[i], sel_col, offsets[i]);
+
+                    // 开始计算聚合结果
+                    //COUNT
+                    if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
+                        group_agg_results[group_key][i] += 1;
+                    }
+                    //AVG
+                    else if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG){
+                        group_agg_results[group_key][i] += int_val + float_val;
+                    }
+                    //SUM
+                    else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
+                    {
+                        group_agg_results[group_key][i] += int_val + float_val;
+                    }
+                    //MAX
+                    else if(sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX){
+                        
+                        if(group_count[group_key] == 0) {//这个key第一次计算max
+                            group_agg_results[group_key][i] = int_val + float_val; // 初始化MAX
+                        }
+                        else if(group_agg_results[group_key][i] < int_val + float_val) {
+                            group_agg_results[group_key][i] = int_val + float_val;
+                        }
+                    }
+                    //MIN
+                    else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN)
+                    {
+                        if (group_count[group_key] == 0)
+                        {                                                                // 这个key第一次计算min
+                            group_agg_results[group_key][i] = int_val + float_val;       // 初始化MIN
+                        }
+                        else if(group_agg_results[group_key][i] > int_val + float_val)
+                        {
+                            group_agg_results[group_key][i] = int_val + float_val;
+                        }
+                    }
+                    
+                }
+                //增加计数成果
+                group_count[group_key]++;
             }
             prev_->nextTuple();
         }
@@ -321,19 +415,79 @@ private:
             size_t offset = 0;
             
             for (size_t i = 0; i < sel_cols_.size(); i++) {
-                if (sel_cols_[i].aggr == ast::AggregationType::AGGR_TYPE_COUNT) {
-                    int count_val = group_pair.second[ast::AggregationType::AGGR_TYPE_COUNT];
+                auto sel_col = sel_cols_[i];
+                if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_COUNT)
+                {
+                    int count_val = group_pair.second[i];
                     memcpy(result.data + offset, &count_val, sizeof(int));
                     offset += sizeof(int);
-                } else {
-                    // 处理分组列和其他列
-                    offset += cols_[i].len;
+                }
+                else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
+                {
+                    float avg_val = group_pair.second[i];
+                    avg_val /= group_count[group_pair.first]; // 计算平均值
+                    memcpy(result.data + offset, &avg_val, sizeof(float));
+                    offset += sizeof(float);
+                }
+                else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
+                {
+                    if (cols_[i].type == TYPE_INT) {
+                        int val = int(group_pair.second[i]);
+                        memcpy(result.data + offset, &val, sizeof(int));
+                        offset += sizeof(int);
+                    } else if (cols_[i].type == TYPE_FLOAT) {
+                        float val = float(group_pair.second[i]);
+                        memcpy(result.data + offset, &val, sizeof(float));
+                        offset += sizeof(float);
+                    } else {
+                        throw IncompatibleTypeError(coltype2str(cols_[i].type), "aggr requires numeric type");
+                    }
+                }
+                else{//如果不是聚合函数，那么只能为分组列
+                    // 从group-key里面拆
+                    int key_offset = 0;//记录在key里面的偏移量
+                    int col_len = 0;
+                    
+                    bool has_found = false;
+                    for(auto &group_col : group_cols_) {
+                        auto pos = get_col(prev_cols, group_col);
+                        auto colmeta = *pos;
+                        col_len = colmeta.len;
+                        if (group_col.col_name == sel_col.col_name && group_col.tab_name == sel_col.tab_name) {
+                            memcpy(result.data + offset, group_pair.first.data() + key_offset, col_len);
+                            offset += col_len;//更新输出里面的偏移量
+                            has_found = true;
+                            break;
+                        }
+                        key_offset+= col_len; // 如果没有找到-更新key中偏移量
+                    }
+                    if (!has_found) {
+                        throw InternalError("The projected column is not an aggregate function and is not found in the GROUP BY clause.");
+                    }
                 }
             }
             
             aggregation_results_.push_back(result);
         }
+        //Having处理
+        // //这里假设having_conds_已经检查过了，把所有的offsets都设置好了
+        // if (!having_conds_.empty()) {
+        //     std::vector<RmRecord> filtered_results;
+        //     //遍历每个聚合结果，检查HAVING条件
+        //     filtered_results.reserve(aggregation_results_.size());
+        //     for (auto &result : aggregation_results_) {
+        //         //检查条件
+        //         std::unique_ptr<RmRecord> rec_ptr = std::make_unique<RmRecord>(result);
+        //         if (check_Having_Conditions(having_conds, rec_ptr))
+        //         {
+        //             filtered_results.push_back(result);
+        //         }
+        //     }
+        //     aggregation_results_ = std::move(filtered_results);
+        // }
     }
+    
+   
 
     
 };

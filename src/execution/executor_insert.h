@@ -5,6 +5,7 @@
 #include "executor_abstract.h"
 #include "index/ix.h"
 #include "system/sm.h"
+#include "common/condition.h"
 
 class InsertExecutor : public AbstractExecutor
 {
@@ -41,25 +42,25 @@ public:
         {
             const auto &col = tab_.cols[i];
             auto &val = values_[i];
-            if (col.type != val.type)
-            {
-                // type check and cast
-                // value_type_check(col.type, val);
+            //插入之前检查类型是否匹配,无法转换就会报错
+            if(col.type != val.type){
+                val.tocast(col.type); // 强制转换类型
             }
-            if (col.type == TYPE_FLOAT && val.type == TYPE_INT)
-            {
-                val.type = TYPE_FLOAT;
-                val.raw = std::make_shared<RmRecord>(4);
-                *(float *)(val.raw->data) = (float)val.int_val;
-            }
-            else if (col.type != val.type)
-            {
-                throw IncompatibleTypeError(coltype2str(col.type), coltype2str(val.type));
-            }
-            else
-            {
-                val.init_raw(col.len);
-            }
+            // if (col.type == TYPE_FLOAT && val.type == TYPE_INT)
+            // {
+            //     val.type = TYPE_FLOAT;
+            //     val.raw = std::make_shared<RmRecord>(4);
+            //     *(float *)(val.raw->data) = (float)val.int_val;
+            // }
+            // else if (col.type != val.type)
+            // {
+            //     throw IncompatibleTypeError(coltype2str(col.type), coltype2str(val.type));
+            // }
+            // else
+            // {
+            //     val.init_raw(col.len);
+            // }
+            val.init_raw(col.len);
             memcpy(rec.data + col.offset, val.raw->data, col.len);
         }
         // unique check

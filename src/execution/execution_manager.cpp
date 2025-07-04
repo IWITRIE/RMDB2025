@@ -149,6 +149,7 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
     } else if(auto x = std::dynamic_pointer_cast<ExplainPlan>(plan)) {
         // 处理 EXPLAIN 计划
         print_plan(x->subplan_, context);
+
     }
 }
 
@@ -249,7 +250,24 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
                 col_str = std::to_string(*(float *)rec_buf);
             } else if (col.type == TYPE_STRING) {
                 col_str = std::string((char *)rec_buf, col.len);
+                //col_str.resize(strlen(col_str.c_str()));
+                size_t end_pos = col_str.find_last_not_of('\0');
+                if (std::string::npos != end_pos) {
+                    col_str.resize(end_pos + 1);
+                } else {
+                    col_str.clear(); // 整个字段都是'\0'
+                }
+            }
+            else if (col.type == TYPE_TIMESTAMP) {
+                col_str = std::string((char *)rec_buf, col.len);
                 col_str.resize(strlen(col_str.c_str()));
+            } else if (col.type == TYPE_DATE)
+            {
+                col_str = std::string((char *)rec_buf, col.len);
+                col_str.resize(strlen(col_str.c_str()));
+            } else
+            {
+                throw IncompatibleTypeError(coltype2str(col.type), "Unsupported column type");
             }
             columns.push_back(col_str);
         }
@@ -286,6 +304,10 @@ void QlManager::print_plan(std::shared_ptr<Plan> plan, Context *context) {
     // 输出到客户端
     memcpy(context->data_send_ + *(context->offset_), plan_str.c_str(), plan_str.length());
     *(context->offset_) = plan_str.length();
+    std::fstream outfile;
+    outfile.open("output.txt", std::ios::out | std::ios::app);
+    outfile << plan_str;
+    outfile.close();
 }
 
 std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
@@ -303,66 +325,30 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         auto scan_type="Scan";
         //HP:这里统一全部用别名了
         //HP2:现在改成用表名
+
         result += indent + scan_type + "(table=" + x->tab_name_ + ")\n";
-        
-        // 如果有条件，添加 Filter 节点
-        if (!x->fed_conds_.empty()) {
-            // 对条件进行排序
-            // std::vector<Condition> sorted_conds = x->fed_conds_;
-            // std::sort(sorted_conds.begin(), sorted_conds.end(), 
-            //     [this](const Condition& a, const Condition& b) {
-            //         return condition_to_string(a) < condition_to_string(b);
-            //     });
-            
-            result += indent + "\t" + "Filter(condition=[";
-
-            std::vector<std::string> sorted_conds_str(x->fed_conds_.size());
-
-            for (size_t i = 0; i < x->fed_conds_.size(); ++i)
-            {
-                std::string tmp;
-                // if (i > 0) result += " AND ";
-                //获取别名
-                //scan节点里面的where条件肯定是自己表名，所以别名都是自己的名字
-                std::string left_alias = x->alias_;
-                std::string right_alias = x->alias_;
-
-                tmp = condition_to_string(x->fed_conds_[i], left_alias, right_alias);
-                sorted_conds_str[i] = tmp;
-            }
-            std::sort(sorted_conds_str.begin(), sorted_conds_str.end(),
-                      [](const std::string &a, const std::string &b)
-                      {
-                          return a < b;
-                      });
-            for(int i = 0; i < sorted_conds_str.size(); ++i) {
-                if (i > 0) result += " AND ";
-                result += sorted_conds_str[i];
-            }
-            result += "])\n";
-        }
-        
     } else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
-        // Project 节点
-        /**
-         * HQZ: 这里如果是选择所有的话，应该在最后输出 *
-         */
         result += indent + "Project(columns=[";
         if(x->is_select_all_){
             result+="*";
         }else{
-            //这个映射成别名
-            for (size_t i = 0; i < x->sel_cols_.size(); ++i) {
+            // **将列名转换为字符串并排序**
+            std::vector<std::string> column_strings;
+            for (const auto& sel_col : x->sel_cols_) {
                 std::string col_tab_name;
                 for(int j = 0; j< x->tbName_.size(); ++j) {
-                    if(x->tbName_[j] == x->sel_cols_[i].tab_name) {
-                        col_tab_name = x->alias_[j];
+                    if(x->tbName_[j] == sel_col.tab_name) {
+                        col_tab_name = x->alias_[j].empty() ? x->tbName_[j] : x->alias_[j];
                         break;
                     }
                 }
+                column_strings.push_back(col_tab_name + "." + sel_col.col_name);
+            }
+            std::sort(column_strings.begin(), column_strings.end());
 
+            for (size_t i = 0; i < column_strings.size(); ++i) {
                 if (i > 0) result += ",";
-                result += col_tab_name + "." + x->sel_cols_[i].col_name;
+                result += column_strings[i];
             }
         }
         result += "])\n";
@@ -371,22 +357,12 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         if (x->subplan_) {
             result += get_plan_string(x->subplan_, depth + 1);
         }
-        
     } else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan)) {
         // Join 节点
         // 收集所有表名
-        std::set<std::string> table_names = collect_table_names(plan);
-        
-        // 对表名排序(生序),这里是setTAT
-        // std::sort(table_names.begin(), table_names.end());
-        
-        // // 对条件进行排序
-        
-        // std::sort(sorted_conds.begin(), sorted_conds.end(), 
-        //     [this](const Condition& a, const Condition& b) {
-        //         return condition_to_string(a) < condition_to_string(b);
-        //     });
-        
+        std::set<std::string> table_names_set = collect_table_names(plan);
+        std::vector<std::string> table_names(table_names_set.begin(), table_names_set.end());
+        std::sort(table_names.begin(), table_names.end());
         result += indent + "Join(tables=[";
         bool first_table = true;
         for (const auto& table_name : table_names) {
@@ -397,9 +373,14 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         //输出condition
         result += "],condition=[";
         // Condition的输出格式和原始的SQL语句保持一致！！！这里其实不用排序了
-        std::vector<std::string> sorted_conds(x->conds_.size());
-        //先对
-        for (size_t i = 0; i < x->conds_.size(); ++i)
+        std::vector<Condition> conds_to_print;
+        for (const auto& cond : x->conds_) {
+            conds_to_print.push_back(cond);
+        }
+
+        // **使用筛选后的条件列表进行输出**
+        std::vector<std::string> sorted_conds(conds_to_print.size());
+        for (size_t i = 0; i < conds_to_print.size(); ++i)
         {
             std::string tmp;
             // 获取别名
@@ -407,15 +388,15 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
             std::string right_alias="";
             
             for(int j=0 ; j < x->tbName_.size();j++){
-                if (x->conds_[i].lhs_col.tab_name == x->tbName_[j]){
+                if (conds_to_print[i].lhs_col.tab_name == x->tbName_[j]){
                     left_alias = x->alias_[j];
                     break;
                 }
             }
-            if(!x->conds_[i].is_rhs_val){
+            if(!conds_to_print[i].is_rhs_val){
                 for (int j = 0; j < x->tbName_.size(); j++)
                 {
-                    if (x->conds_[i].rhs_col.tab_name == x->tbName_[j])
+                    if (conds_to_print[i].rhs_col.tab_name == x->tbName_[j])
                     {
                         right_alias = x->alias_[j];
                         break;
@@ -423,29 +404,159 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
                 }
             }
 
-            tmp = condition_to_string(x->conds_[i], left_alias, right_alias);
+            tmp = condition_to_string(conds_to_print[i], left_alias, right_alias);
             sorted_conds[i] = tmp;
         }
-        std::sort(sorted_conds.begin(), sorted_conds.end(),
-                  [](const std::string &a, const std::string &b)
-                  {
-                      return a < b;
-                  });
+        std::sort(sorted_conds.begin(), sorted_conds.end());
         for(int i = 0; i < sorted_conds.size(); ++i) {
-            if (i > 0) result += " AND ";
+            if (i > 0) result += ",";
             result += sorted_conds[i];
         }
+
+        
 
         result += "])\n";
         
         // 递归处理左右子计划
+        std::vector<std::pair<std::string, std::shared_ptr<Plan>>> child_plans;
         if (x->left_) {
-            result += get_plan_string(x->left_, depth + 1);
+            std::string left_type = get_plan_type_name(x->left_);
+            child_plans.push_back({left_type, x->left_});
         }
         if (x->right_) {
-            result += get_plan_string(x->right_, depth + 1);
+            std::string right_type = get_plan_type_name(x->right_);
+            child_plans.push_back({right_type, x->right_});
         }
+        
+        // 按节点类型名称排序
+        std::sort(child_plans.begin(), child_plans.end(), 
+            [&](const std::pair<std::string, std::shared_ptr<Plan>>& a, const std::pair<std::string, std::shared_ptr<Plan>>& b) {
+                std::string type_a = get_plan_type_name(a.second);
+                std::string type_b = get_plan_type_name(b.second);
+
+                if (type_a != type_b) {
+                    return type_a < type_b; // 主要按类型名排序
+                }
+
+                // **次要排序逻辑：处理相同类型的节点**
+                if (type_a == "Scan") {
+                    auto scan_a = std::dynamic_pointer_cast<ScanPlan>(a.second);
+                    auto scan_b = std::dynamic_pointer_cast<ScanPlan>(b.second);
+                    return scan_a->tab_name_ < scan_b->tab_name_;
+                }
+                if (type_a == "Join") {
+                    auto join_a = std::dynamic_pointer_cast<JoinPlan>(a.second);
+                    auto join_b = std::dynamic_pointer_cast<JoinPlan>(b.second);
+                    // 获取并排序表名以创建稳定的排序键
+                    auto tables_a_set = collect_table_names(join_a);
+                    auto tables_b_set = collect_table_names(join_b);
+                    std::vector<std::string> tables_a(tables_a_set.begin(), tables_a_set.end());
+                    std::vector<std::string> tables_b(tables_b_set.begin(), tables_b_set.end());
+                    std::sort(tables_a.begin(), tables_a.end());
+                    std::sort(tables_b.begin(), tables_b.end());
+                    return tables_a < tables_b;
+                }
+                if (type_a == "Filter") {
+                    auto scan_a = std::dynamic_pointer_cast<FilterPlan>(a.second);
+                    auto scan_b = std::dynamic_pointer_cast<FilterPlan>(b.second);
+                    auto filter_a = std::dynamic_pointer_cast<FilterPlan>(a.second);
+                    auto filter_b = std::dynamic_pointer_cast<FilterPlan>(b.second);
+
+                    // 提取条件字符串并排序
+                    std::vector<std::string> conds_a, conds_b;
+                    // 获取表名和别名信息
+                    std::vector<std::string> table_names_a, aliases_a, table_names_b, aliases_b;
+                    if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(filter_a->subplan_)) {
+                        table_names_a.push_back(scan_plan->tab_name_);
+                        aliases_a.push_back(scan_plan->alias_);
+                    } else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(filter_a->subplan_)) {
+                        table_names_a = join_plan->tbName_;
+                        aliases_a = join_plan->alias_;
+                    }
+                    if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(filter_b->subplan_)) {
+                        table_names_b.push_back(scan_plan->tab_name_);
+                        aliases_b.push_back(scan_plan->alias_);
+                    } else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(filter_b->subplan_)) {
+                        table_names_b = join_plan->tbName_;
+                        aliases_b = join_plan->alias_;
+                    }
+                    for (const auto& cond : filter_a->conds_) {
+                        std::string left_alias, right_alias;
+                        for (size_t j = 0; j < table_names_a.size(); j++) {
+                            if (cond.lhs_col.tab_name == table_names_a[j]) {
+                                left_alias = aliases_a[j].empty() ? table_names_a[j] : aliases_a[j];
+                                break;
+                            }
+                        }
+                        if (!cond.is_rhs_val) {
+                            for (size_t j = 0; j < table_names_a.size(); j++) {
+                                if (cond.rhs_col.tab_name == table_names_a[j]) {
+                                    right_alias = aliases_a[j].empty() ? table_names_a[j] : aliases_a[j];
+                                    break;
+                                }
+                            }
+                        }
+                        conds_a.push_back(condition_to_string(cond, left_alias, right_alias));
+                    }
+                    for (const auto& cond : filter_b->conds_) {
+                        std::string left_alias, right_alias;
+                        for (size_t j = 0; j < table_names_b.size(); j++) {
+                            if (cond.lhs_col.tab_name == table_names_b[j]) {
+                                left_alias = aliases_b[j].empty() ? table_names_b[j] : aliases_b[j];
+                                break;
+                            }
+                        }
+                        if (!cond.is_rhs_val) {
+                            for (size_t j = 0; j < table_names_b.size(); j++) {
+                                if (cond.rhs_col.tab_name == table_names_b[j]) {
+                                    right_alias = aliases_b[j].empty() ? table_names_b[j] : aliases_b[j];
+                                    break;
+                                }
+                            }
+                        }
+                        conds_b.push_back(condition_to_string(cond, left_alias, right_alias));
+                    }
+                    std::sort(conds_a.begin(), conds_a.end());
+                    std::sort(conds_b.begin(), conds_b.end());
+                    return conds_a < conds_b;
+                }
+                if  (type_a == "Project"){
+                    auto proj_a = std::dynamic_pointer_cast<ProjectionPlan>(a.second);
+                    auto proj_b = std::dynamic_pointer_cast<ProjectionPlan>(b.second);
+
+                    // 提取“表名.列名”字符串并排序
+                    std::vector<std::string> cols_a, cols_b;
+                    for (const auto& sel_col : proj_a->sel_cols_) {
+                        std::string col_tab_name;
+                        for (int j = 0; j < proj_a->tbName_.size(); ++j) {
+                            if (proj_a->tbName_[j] == sel_col.tab_name) {
+                                col_tab_name = proj_a->alias_[j].empty() ? proj_a->tbName_[j] : proj_a->alias_[j];
+                                break;
+                            }
+                        }
+                        cols_a.push_back(col_tab_name + "." + sel_col.col_name);
+                    }
+                    for (const auto& sel_col : proj_b->sel_cols_) {
+                        std::string col_tab_name;
+                        for (int j = 0; j < proj_b->tbName_.size(); ++j) {
+                            if (proj_b->tbName_[j] == sel_col.tab_name) {
+                                col_tab_name = proj_b->alias_[j].empty() ? proj_b->tbName_[j] : proj_b->alias_[j];
+                                break;
+                            }
+                        }
+                        cols_b.push_back(col_tab_name + "." + sel_col.col_name);
+                    }
+                    std::sort(cols_a.begin(), cols_a.end());
+                    std::sort(cols_b.begin(), cols_b.end());
+                    return cols_a < cols_b;                    
+                }
+                return false; // 保持原始顺序
+        });
+        
+        for (const auto& child : child_plans) {
+            result += get_plan_string(child.second, depth + 1);
         }
+    }
     else if (auto x = std::dynamic_pointer_cast<DMLPlan>(plan)) {
         // DML 节点
 
@@ -459,6 +570,57 @@ std::string QlManager::get_plan_string(std::shared_ptr<Plan> plan, int depth) {
         //     result += get_plan_string(x->subplan_, depth + 1);
         // }
         if (x->subplan_) result += get_plan_string(x->subplan_, depth);
+    }
+    else if(auto x = std::dynamic_pointer_cast<FilterPlan>(plan)){
+        result += indent + "Filter(condition=[";
+        
+        std::vector<std::string> condition_strings;
+        
+        // **从子计划中收集表名和别名信息**
+        std::vector<std::string> table_names;
+        std::vector<std::string> aliases;
+        if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)) {
+            table_names.push_back(scan_plan->tab_name_);
+            aliases.push_back(scan_plan->alias_);
+        } else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(x->subplan_)) {
+            table_names = join_plan->tbName_;
+            aliases = join_plan->alias_;
+        }
+        
+        for (const auto& cond : x->conds_) {
+            std::string left_alias;
+            std::string right_alias="";
+            
+            // 查找左操作数的别名
+            for (size_t j = 0; j < table_names.size(); j++) {
+                if (cond.lhs_col.tab_name == table_names[j]) {
+                    left_alias = aliases[j].empty() ? table_names[j] : aliases[j];
+                    break;
+                }
+            }
+            
+            // 查找右操作数的别名
+            if (!cond.is_rhs_val) {
+                for (size_t j = 0; j < table_names.size(); j++) {
+                    if (cond.rhs_col.tab_name == table_names[j]) {
+                        right_alias = aliases[j].empty() ? table_names[j] : aliases[j];
+                        break;
+                    }
+                }
+            }
+            condition_strings.push_back(condition_to_string(cond, left_alias, right_alias));
+        }
+        std::sort(condition_strings.begin(), condition_strings.end());
+        
+        for (size_t i = 0; i < condition_strings.size(); ++i) {
+            if (i > 0) result += ",";
+            result += condition_strings[i];
+        }
+        
+        result += "])\n";
+        if (x->subplan_) {
+            result += get_plan_string(x->subplan_, depth + 1);
+        }
     }
     
     return result;
@@ -478,13 +640,13 @@ std::string QlManager::condition_to_string(const Condition &cond, std::string le
     
     // 操作符
     switch (cond.op) {
-        case OP_EQ: result += " = "; break;
-        case OP_NE: result += " <> "; break;
-        case OP_LT: result += " < "; break;
-        case OP_GT: result += " > "; break;
-        case OP_LE: result += " <= "; break;
-        case OP_GE: result += " >= "; break;
-        default: result += " ? "; break;
+        case OP_EQ: result += "="; break;
+        case OP_NE: result += "<>"; break;
+        case OP_LT: result += "<"; break;
+        case OP_GT: result += ">"; break;
+        case OP_LE: result += "<="; break;
+        case OP_GE: result += ">="; break;
+        default: result += "?"; break;
     }
     
     // 右操作数
@@ -508,6 +670,23 @@ std::string QlManager::condition_to_string(const Condition &cond, std::string le
     
     return result;
 }
+
+std::string QlManager::get_plan_type_name(std::shared_ptr<Plan> plan) {
+    if (std::dynamic_pointer_cast<FilterPlan>(plan)) {
+        return "Filter";
+    } else if (std::dynamic_pointer_cast<JoinPlan>(plan)) {
+        return "Join";
+    } else if (std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
+        return "Project";
+    } else if (std::dynamic_pointer_cast<ScanPlan>(plan)) {
+        return "Scan";
+    } else if (std::dynamic_pointer_cast<DMLPlan>(plan)) {
+        return "DML";
+    } else {
+        return "Unknown";
+    }
+}
+
 std::string QlManager::get_tag_name(PlanTag tag) {
     switch(tag) {
         case T_select: return "Select";
@@ -523,7 +702,13 @@ std::set<std::string> QlManager::collect_table_names(std::shared_ptr<Plan> plan)
     
     if (auto x = std::dynamic_pointer_cast<ScanPlan>(plan)) {
         table_names.insert(x->tab_name_);
-    } else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
+    }else if(auto x = std::dynamic_pointer_cast<FilterPlan>(plan)){
+        if (x->subplan_) {
+            auto sub_tables = collect_table_names(x->subplan_);
+            table_names.insert(sub_tables.begin(), sub_tables.end());
+        }
+    }    
+    else if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
         if (x->subplan_) {
             auto sub_tables = collect_table_names(x->subplan_);
             table_names.insert(sub_tables.begin(), sub_tables.end());

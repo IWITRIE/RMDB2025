@@ -316,9 +316,19 @@ private:
                 memcpy(key + offset, (void *)&val.float_val, sizeof(float));
                 break;
             case TYPE_STRING:
+                // 对于字符串类型，直接拷贝字符串内容到key中
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 memcpy(key + offset, val.str_val.c_str(), val.str_len);
                 break;
+            case TYPE_TIMESTAMP:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_len);
+                break;
+            case TYPE_DATE:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_len);
+                break;
+
             default:
                 break;
             }
@@ -342,6 +352,12 @@ private:
             case TYPE_STRING:
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 break;
+            case TYPE_TIMESTAMP:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                break;
+            case TYPE_DATE:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                break;
             default:
                 break;
             }
@@ -362,6 +378,12 @@ private:
                 *(float *)(key + offset) = std::numeric_limits<float>::max();
                 break;
             case TYPE_STRING:
+                memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                break;
+            case TYPE_TIMESTAMP:
+                memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                break;
+            case TYPE_DATE:
                 memset(key + offset, 0xFF, index_meta_.cols[i].len);
                 break;
             default:
@@ -398,6 +420,23 @@ private:
                         memset(key + offset, 0xFF, index_meta_.cols[i].len);
                     }
                     break;
+                case TYPE_TIMESTAMP:
+                    if (is_lower_bound) {
+                        memset(key + offset, 0, index_meta_.cols[i].len);
+                    } else {
+                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                    }
+                    break;
+                case TYPE_DATE:
+                    if (is_lower_bound)
+                    {
+                        memset(key + offset, 0, index_meta_.cols[i].len);
+                    }
+                    else
+                    {
+                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
+                    }
+                    break;
                 default:
                     break;
                 }
@@ -423,6 +462,14 @@ private:
                 memcpy(key + offset, (void *)&val.float_val, sizeof(float));
                 break;
             case TYPE_STRING:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
+                break;
+            case TYPE_TIMESTAMP:
+                memset(key + offset, 0, index_meta_.cols[i].len);
+                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
+                break;
+            case TYPE_DATE:
                 memset(key + offset, 0, index_meta_.cols[i].len);
                 memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
                 break;

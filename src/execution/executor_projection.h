@@ -49,7 +49,8 @@ class ProjectionExecutor : public AbstractExecutor {
            len_ = curr_offset;
            // 投影列的别名
            sel_col_alias_ = sel_col_alias;
-
+            
+            is_sel_all_ = true; // 默认是全选投影
            if (sel_cols.size() != prev_cols.size())
            {
                is_sel_all_ = false;
@@ -96,4 +97,6 @@ class ProjectionExecutor : public AbstractExecutor {
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
     std::vector<std::string> &sel_col_alias() { return sel_col_alias_; }
+    
+    size_t tupleLen() const override { return len_; }
 };

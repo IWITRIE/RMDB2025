@@ -27,10 +27,14 @@ enum AggregationType {
     AGGR_TYPE_AVG
 };
 
-
-
-enum SvType {
-    SV_TYPE_INT, SV_TYPE_FLOAT, SV_TYPE_STRING, SV_TYPE_BOOL
+enum SvType
+{
+    SV_TYPE_INT,
+    SV_TYPE_FLOAT,
+    SV_TYPE_STRING,
+    SV_TYPE_BOOL,
+    SV_TYPE_TIMESTAMP,
+    SV_TYPE_DATE
 };
 
 enum SvCompOp {
@@ -160,6 +164,13 @@ struct StringLit : public Value {
 
     StringLit(std::string val_) : val(std::move(val_)) {}
 };
+
+// struct TimestampLit : public Value
+// {
+//     std::string val;
+
+//     TimestampLit(std::string val_) : val(std::move(val_)) {}
+// };
 
 struct BoolLit : public Value {
     bool val;

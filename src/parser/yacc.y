@@ -56,7 +56,7 @@ using namespace ast;
 
 // keywords
 %token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING
-WHERE UPDATE SET SELECT INT CHAR FLOAT INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG 
+WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATE INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG 
 // non-keywords
 %token LEQ NEQ GEQ T_EOF 
 
@@ -237,6 +237,12 @@ joinExpr:
             std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
             $$ = std::make_shared<JoinExpr>($1, std::static_pointer_cast<TreeNode>($3), empty_conds, INNER_JOIN);
         } 
+    | tableSource ',' tbName_alias 
+        {
+        // 逗号分隔的表也是一种隐式的笛卡尔积连接，没有 ON 条件
+            std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
+            $$ = std::make_shared<JoinExpr>($1, std::static_pointer_cast<TreeNode>($3), empty_conds, INNER_JOIN);
+        }
     |  tableSource JOIN tbName_alias ON condition 
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $5 };
@@ -343,6 +349,15 @@ type:
     |   FLOAT
     {
         $$ = std::make_shared<TypeLen>(SV_TYPE_FLOAT, sizeof(float));
+    }
+    |   DATE
+    {
+        $$ = std::make_shared<TypeLen>(SV_TYPE_DATE, 10*sizeof(char));
+    }
+    
+    |   TIMESTAMP
+    {
+        $$ = std::make_shared<TypeLen>(SV_TYPE_TIMESTAMP, 19*sizeof(char));
     }
     ;
 

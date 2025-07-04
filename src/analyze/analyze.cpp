@@ -132,6 +132,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             // 检查having的条件
             get_clause(x->group->conds, query->having_conds);
             check_clause(query->tables,query->alias, query->having_conds);
+            //这里需要把having的条件配对后面的recode格式，和投影的格式相同
 
             // 检查合法性、给 group by 子句中的列补全表名
             for (auto &group_col : query->group_cols)
@@ -383,6 +384,7 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
             auto rhs_col = rhs_tab.get_col(cond.rhs_col.col_name);
             rhs_type = rhs_col->type;
         }
+        
         if (lhs_type != rhs_type)
         {
             throw IncompatibleTypeError(coltype2str(lhs_type), coltype2str(rhs_type));
@@ -391,6 +393,7 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
 }
 
 // 把ast::Value转换成Value对象
+// 这里顺便把类型格式检查一下，新增一个参数传入数据类型
 Value Analyze::convert_sv_value(const std::shared_ptr<ast::Value> &sv_val)
 {
     Value val;

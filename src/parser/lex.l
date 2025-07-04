@@ -77,6 +77,10 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "INT" { return INT; }
 "CHAR" { return CHAR; }
 "FLOAT" { return FLOAT; }
+    /* 时间类型 */
+"TIMESTAMP" { return TIMESTAMP; }
+"DATE" { return DATE; }
+
 "INDEX" { return INDEX; }
 "AND" { return AND; }
 "JOIN" {return JOIN;}

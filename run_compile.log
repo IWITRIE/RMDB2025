@@ -1,356 +1,288 @@
 mkdir: cannot create directory ‘build’: File exists
--- Configuring done (0.1s)
--- Generating done (0.0s)
+-- Configuring done (0.2s)
+-- Generating done (0.1s)
 -- Build files have been written to: /root/sqldb/db/build
-[  2%] Building CXX object src/common/CMakeFiles/common.dir/condition.cpp.o
-[  8%] Built target planner
-[ 20%] Built target storage
-[ 22%] Building CXX object src/analyze/CMakeFiles/analyze.dir/analyze.cpp.o
-[ 31%] Built target index
-[ 34%] Building CXX object src/recovery/CMakeFiles/recovery.dir/log_recovery.cpp.o
-In file included from /root/sqldb/db/src/common/condition.cpp:7:
-/root/sqldb/db/src/system/sm_meta.h:233:18: error: no template named 'set' in namespace 'std'; did you mean 'get'?
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |             ~~~~~^~~
-      |                  get
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: 'get' declared here
- 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-In file included from /root/sqldb/db/src/common/condition.cpp:7:
-/root/sqldb/db/src/system/sm_meta.h:233:34: error: expected ';' after expression
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |                                  ^
-      |                                  ;
-/root/sqldb/db/src/system/sm_meta.h:233:13: error: reference to overloaded function could not be resolved; did you mean to call it?
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |             ^~~~~~~~~~~~~~~~~~~~~
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: possible target for call
- 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1040:5: note: possible target for call
- 1040 |     get(pair<_Tp1, _Tp2>&& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1045:5: note: possible target for call
- 1045 |     get(const pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1050:5: note: possible target for call
- 1050 |     get(const pair<_Tp1, _Tp2>&& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1059:5: note: possible target for call
- 1059 |     get(pair<_Tp, _Up>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1064:5: note: possible target for call
- 1064 |     get(const pair<_Tp, _Up>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1069:5: note: possible target for call
- 1069 |     get(pair<_Tp, _Up>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1074:5: note: possible target for call
- 1074 |     get(const pair<_Tp, _Up>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1079:5: note: possible target for call
- 1079 |     get(pair<_Up, _Tp>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1084:5: note: possible target for call
- 1084 |     get(const pair<_Up, _Tp>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1089:5: note: possible target for call
- 1089 |     get(pair<_Up, _Tp>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1094:5: note: possible target for call
- 1094 |     get(const pair<_Up, _Tp>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1803:5: note: possible target for call
- 1803 |     get(tuple<_Elements...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1809:5: note: possible target for call
- 1809 |     get(const tuple<_Elements...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1815:5: note: possible target for call
- 1815 |     get(tuple<_Elements...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1824:5: note: possible target for call
- 1824 |     get(const tuple<_Elements...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1834:5: note: possible target for call
- 1834 |     get(const tuple<_Elements...>&) = delete;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1844:5: note: possible target for call
- 1844 |     get(tuple<_Types...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1855:5: note: possible target for call
- 1855 |     get(tuple<_Types...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1866:5: note: possible target for call
- 1866 |     get(const tuple<_Types...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1878:5: note: possible target for call
- 1878 |     get(const tuple<_Types...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2023:5: note: possible target for call
- 2023 |     get(array<_Tp, _Nm>&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2027:5: note: possible target for call
- 2027 |     get(array<_Tp, _Nm>&&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2031:5: note: possible target for call
- 2031 |     get(const array<_Tp, _Nm>&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2035:5: note: possible target for call
- 2035 |     get(const array<_Tp, _Nm>&&) noexcept;
-      |     ^
-In file included from /root/sqldb/db/src/common/condition.cpp:7:
-/root/sqldb/db/src/system/sm_meta.h:233:35: error: use of undeclared identifier 'query_col_set'
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |                                   ^
-/root/sqldb/db/src/system/sm_meta.h:235:20: error: use of undeclared identifier 'query_col_set'
-  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
+[  5%] Built target common
+[ 11%] Built target analyze
+[ 17%] Built target planner
+[ 28%] Built target storage
+[ 37%] Built target index
+[ 45%] Built target recovery
+[ 57%] Built target transaction
+[ 62%] Built target system
+[ 71%] Built target record
+[ 74%] Building CXX object src/execution/CMakeFiles/execution.dir/execution_manager.cpp.o
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:13:
+/root/sqldb/db/src/execution/executor_delete.h:58:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   58 |                 char key[index.col_tot_len];
+      |                          ^~~~~~~~~~~~~~~~~
+/root/sqldb/db/src/execution/executor_delete.h:58:26: note: initializer of 'index' is not a constant expression
+/root/sqldb/db/src/execution/executor_delete.h:55:24: note: declared here
+   55 |             for (auto &index : tab_.indexes)
+      |                        ^
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:14:
+/root/sqldb/db/src/execution/executor_index_scan.h:72:14: warning: unused variable 'is_prefix_match' [-Wunused-variable]
+   72 |         bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
+      |              ^~~~~~~~~~~~~~~
+/root/sqldb/db/src/execution/executor_index_scan.h:104:13: warning: variable 'usable_index_cols' set but not used [-Wunused-but-set-variable]
+  104 |         int usable_index_cols = 0;
+      |             ^
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:15:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/memory:69:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_uninitialized.h:63:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algobase.h:71:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:158:23: error: no matching function for call to object of type '(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)'
+  158 |         { return bool(_M_comp(*__it1, *__it2)); }
+      |                       ^~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1637:6: note: in instantiation of function template specialization '__gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>::operator()<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>>' requested here
+ 1637 |         if (__comp(__i, __first))
+      |             ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1910:12: note: in instantiation of function template specialization 'std::__heap_select<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1910 |       std::__heap_select(__first, __middle, __last, __comp);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1926:13: note: in instantiation of function template specialization 'std::__partial_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1926 |               std::__partial_sort(__first, __last, __last, __comp);
       |                    ^
-/root/sqldb/db/src/system/sm_meta.h:235:65: error: use of undeclared identifier 'query_col_set'
-  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
-      |                                                                 ^
-In file included from /root/sqldb/db/src/recovery/log_recovery.cpp:11:
-In file included from /root/sqldb/db/src/recovery/log_recovery.h:17:
-In file included from /root/sqldb/db/src/system/sm_manager.h:13:
-In file included from /root/sqldb/db/src/index/ix.h:14:
-In file included from /root/sqldb/db/src/index/ix_manager.h:16:
-/root/sqldb/db/src/system/sm_meta.h:233:18: error: no template named 'set' in namespace 'std'; did you mean 'get'?
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |             ~~~~~^~~
-      |                  get
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: 'get' declared here
- 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-In file included from /root/sqldb/db/src/recovery/log_recovery.cpp:11:
-In file included from /root/sqldb/db/src/recovery/log_recovery.h:17:
-In file included from /root/sqldb/db/src/system/sm_manager.h:13:
-In file included from /root/sqldb/db/src/index/ix.h:14:
-In file included from /root/sqldb/db/src/index/ix_manager.h:16:
-/root/sqldb/db/src/system/sm_meta.h:233:34: error: expected ';' after expression
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |                                  ^
-      |                                  ;
-/root/sqldb/db/src/system/sm_meta.h:233:13: error: reference to overloaded function could not be resolved; did you mean to call it?
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |             ^~~~~~~~~~~~~~~~~~~~~
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: possible target for call
- 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1040:5: note: possible target for call
- 1040 |     get(pair<_Tp1, _Tp2>&& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1045:5: note: possible target for call
- 1045 |     get(const pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1050:5: note: possible target for call
- 1050 |     get(const pair<_Tp1, _Tp2>&& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1059:5: note: possible target for call
- 1059 |     get(pair<_Tp, _Up>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1064:5: note: possible target for call
- 1064 |     get(const pair<_Tp, _Up>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1069:5: note: possible target for call
- 1069 |     get(pair<_Tp, _Up>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1074:5: note: possible target for call
- 1074 |     get(const pair<_Tp, _Up>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1079:5: note: possible target for call
- 1079 |     get(pair<_Up, _Tp>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1084:5: note: possible target for call
- 1084 |     get(const pair<_Up, _Tp>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1089:5: note: possible target for call
- 1089 |     get(pair<_Up, _Tp>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1094:5: note: possible target for call
- 1094 |     get(const pair<_Up, _Tp>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1803:5: note: possible target for call
- 1803 |     get(tuple<_Elements...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1809:5: note: possible target for call
- 1809 |     get(const tuple<_Elements...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1815:5: note: possible target for call
- 1815 |     get(tuple<_Elements...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1824:5: note: possible target for call
- 1824 |     get(const tuple<_Elements...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1834:5: note: possible target for call
- 1834 |     get(const tuple<_Elements...>&) = delete;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1844:5: note: possible target for call
- 1844 |     get(tuple<_Types...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1855:5: note: possible target for call
- 1855 |     get(tuple<_Types...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1866:5: note: possible target for call
- 1866 |     get(const tuple<_Types...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1878:5: note: possible target for call
- 1878 |     get(const tuple<_Types...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2023:5: note: possible target for call
- 2023 |     get(array<_Tp, _Nm>&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2027:5: note: possible target for call
- 2027 |     get(array<_Tp, _Nm>&&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2031:5: note: possible target for call
- 2031 |     get(const array<_Tp, _Nm>&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2035:5: note: possible target for call
- 2035 |     get(const array<_Tp, _Nm>&&) noexcept;
-      |     ^
-In file included from /root/sqldb/db/src/recovery/log_recovery.cpp:11:
-In file included from /root/sqldb/db/src/recovery/log_recovery.h:17:
-In file included from /root/sqldb/db/src/system/sm_manager.h:13:
-In file included from /root/sqldb/db/src/index/ix.h:14:
-In file included from /root/sqldb/db/src/index/ix_manager.h:16:
-/root/sqldb/db/src/system/sm_meta.h:233:35: error: use of undeclared identifier 'query_col_set'
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |                                   ^
-/root/sqldb/db/src/system/sm_meta.h:235:20: error: use of undeclared identifier 'query_col_set'
-  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
-      |                    ^
-/root/sqldb/db/src/system/sm_meta.h:235:65: error: use of undeclared identifier 'query_col_set'
-  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
-      |                                                                 ^
-In file included from /root/sqldb/db/src/analyze/analyze.cpp:11:
-In file included from /root/sqldb/db/src/analyze/analyze.h:20:
-In file included from /root/sqldb/db/src/system/sm.h:13:
-In file included from /root/sqldb/db/src/system/sm_manager.h:13:
-In file included from /root/sqldb/db/src/index/ix.h:14:
-In file included from /root/sqldb/db/src/index/ix_manager.h:16:
-/root/sqldb/db/src/system/sm_meta.h:233:18: error: no template named 'set' in namespace 'std'; did you mean 'get'?
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |             ~~~~~^~~
-      |                  get
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: 'get' declared here
- 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-In file included from /root/sqldb/db/src/analyze/analyze.cpp:11:
-In file included from /root/sqldb/db/src/analyze/analyze.h:20:
-In file included from /root/sqldb/db/src/system/sm.h:13:
-In file included from /root/sqldb/db/src/system/sm_manager.h:13:
-In file included from /root/sqldb/db/src/index/ix.h:14:
-In file included from /root/sqldb/db/src/index/ix_manager.h:16:
-/root/sqldb/db/src/system/sm_meta.h:233:34: error: expected ';' after expression
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |                                  ^
-      |                                  ;
-/root/sqldb/db/src/system/sm_meta.h:233:13: error: reference to overloaded function could not be resolved; did you mean to call it?
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |             ^~~~~~~~~~~~~~~~~~~~~
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1035:5: note: possible target for call
- 1035 |     get(pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1040:5: note: possible target for call
- 1040 |     get(pair<_Tp1, _Tp2>&& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1045:5: note: possible target for call
- 1045 |     get(const pair<_Tp1, _Tp2>& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1050:5: note: possible target for call
- 1050 |     get(const pair<_Tp1, _Tp2>&& __in) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1059:5: note: possible target for call
- 1059 |     get(pair<_Tp, _Up>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1064:5: note: possible target for call
- 1064 |     get(const pair<_Tp, _Up>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1069:5: note: possible target for call
- 1069 |     get(pair<_Tp, _Up>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1074:5: note: possible target for call
- 1074 |     get(const pair<_Tp, _Up>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1079:5: note: possible target for call
- 1079 |     get(pair<_Up, _Tp>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1084:5: note: possible target for call
- 1084 |     get(const pair<_Up, _Tp>& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1089:5: note: possible target for call
- 1089 |     get(pair<_Up, _Tp>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_pair.h:1094:5: note: possible target for call
- 1094 |     get(const pair<_Up, _Tp>&& __p) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1803:5: note: possible target for call
- 1803 |     get(tuple<_Elements...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1809:5: note: possible target for call
- 1809 |     get(const tuple<_Elements...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1815:5: note: possible target for call
- 1815 |     get(tuple<_Elements...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1824:5: note: possible target for call
- 1824 |     get(const tuple<_Elements...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1834:5: note: possible target for call
- 1834 |     get(const tuple<_Elements...>&) = delete;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1844:5: note: possible target for call
- 1844 |     get(tuple<_Types...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1855:5: note: possible target for call
- 1855 |     get(tuple<_Types...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1866:5: note: possible target for call
- 1866 |     get(const tuple<_Types...>& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:1878:5: note: possible target for call
- 1878 |     get(const tuple<_Types...>&& __t) noexcept
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2023:5: note: possible target for call
- 2023 |     get(array<_Tp, _Nm>&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2027:5: note: possible target for call
- 2027 |     get(array<_Tp, _Nm>&&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2031:5: note: possible target for call
- 2031 |     get(const array<_Tp, _Nm>&) noexcept;
-      |     ^
-/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/tuple:2035:5: note: possible target for call
- 2035 |     get(const array<_Tp, _Nm>&&) noexcept;
-      |     ^
-In file included from /root/sqldb/db/src/analyze/analyze.cpp:11:
-In file included from /root/sqldb/db/src/analyze/analyze.h:20:
-In file included from /root/sqldb/db/src/system/sm.h:13:
-In file included from /root/sqldb/db/src/system/sm_manager.h:13:
-In file included from /root/sqldb/db/src/index/ix.h:14:
-In file included from /root/sqldb/db/src/index/ix_manager.h:16:
-/root/sqldb/db/src/system/sm_meta.h:233:35: error: use of undeclared identifier 'query_col_set'
-  233 |             std::set<std::string> query_col_set(col_names.begin(), col_names.end());
-      |                                   ^
-/root/sqldb/db/src/system/sm_meta.h:235:20: error: use of undeclared identifier 'query_col_set'
-  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
-      |                    ^
-/root/sqldb/db/src/system/sm_meta.h:235:65: error: use of undeclared identifier 'query_col_set'
-  235 |                 if(query_col_set.find((*index).cols[i].name) != query_col_set.end()) {
-      |                                                                 ^
-6 errors generated.
-make[3]: *** [src/common/CMakeFiles/common.dir/build.make:76: src/common/CMakeFiles/common.dir/condition.cpp.o] Error 1
-make[2]: *** [CMakeFiles/Makefile2:744: src/common/CMakeFiles/common.dir/all] Error 2
-make[2]: *** Waiting for unfinished jobs....
-/root/sqldb/db/src/analyze/analyze.cpp:72:14: warning: variable 'has_semi_join' set but not used [-Wunused-but-set-variable]
-   72 |         bool has_semi_join = false;
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1947:9: note: in instantiation of function template specialization 'std::__introsort_loop<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1947 |           std::__introsort_loop(__first, __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
       |              ^
-6 errors generated.
-make[3]: *** [src/recovery/CMakeFiles/recovery.dir/build.make:90: src/recovery/CMakeFiles/recovery.dir/log_recovery.cpp.o] Error 1
-make[2]: *** [CMakeFiles/Makefile2:823: src/recovery/CMakeFiles/recovery.dir/all] Error 2
-1 warning and 6 errors generated.
-make[3]: *** [src/analyze/CMakeFiles/analyze.dir/build.make:76: src/analyze/CMakeFiles/analyze.dir/analyze.cpp.o] Error 1
-make[2]: *** [CMakeFiles/Makefile2:472: src/analyze/CMakeFiles/analyze.dir/all] Error 2
+/root/sqldb/db/src/execution/execution_manager.cpp:450:13: note: candidate function not viable: no known conversion from 'std::pair<std::basic_string<char>, std::shared_ptr<Plan>>' to 'const std::shared_ptr<Plan>' for 1st argument
+  450 |             [&](const std::shared_ptr<Plan>& a, const std::shared_ptr<Plan>& b) {
+      |             ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:21:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+In file included from /root/sqldb/db/src/system/sm_meta.h:19:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/algorithm:61:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:61:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:232:8: error: no matching function for call to object of type '__gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>'
+  232 |           if (__comp(__first + __secondChild,
+      |               ^~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:356:9: note: in instantiation of function template specialization 'std::__adjust_heap<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, std::pair<std::basic_string<char>, std::shared_ptr<Plan>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+  356 |           std::__adjust_heap(__first, __parent, __len, _GLIBCXX_MOVE(__value),
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1635:12: note: in instantiation of function template specialization 'std::__make_heap<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1635 |       std::__make_heap(__first, __middle, __comp);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1910:12: note: in instantiation of function template specialization 'std::__heap_select<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1910 |       std::__heap_select(__first, __middle, __last, __comp);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1926:13: note: in instantiation of function template specialization 'std::__partial_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1926 |               std::__partial_sort(__first, __last, __last, __comp);
+      |                    ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1947:9: note: in instantiation of function template specialization 'std::__introsort_loop<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1947 |           std::__introsort_loop(__first, __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:157:9: note: candidate template ignored: substitution failure [with _Iterator1 = __normal_iterator<pair<basic_string<char>, shared_ptr<Plan>> *, vector<pair<basic_string<char>, shared_ptr<Plan>>>>, _Iterator2 = __normal_iterator<pair<basic_string<char>, shared_ptr<Plan>> *, vector<pair<basic_string<char>, shared_ptr<Plan>>>>]
+  157 |         operator()(_Iterator1 __it1, _Iterator2 __it2)
+      |         ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:196:16: error: no matching function for call to object of type '(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)'
+  196 |         { return bool(_M_comp(*__it, __val)); }
+      |                       ^~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:140:42: note: in instantiation of function template specialization '__gnu_cxx::__ops::_Iter_comp_val<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>::operator()<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>' requested here
+  140 |       while (__holeIndex > __topIndex && __comp(__first + __parent, __value))
+      |                                          ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:247:12: note: in instantiation of function template specialization 'std::__push_heap<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, std::pair<std::basic_string<char>, std::shared_ptr<Plan>>, __gnu_cxx::__ops::_Iter_comp_val<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+  247 |       std::__push_heap(__first, __holeIndex, __topIndex,
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:356:9: note: in instantiation of function template specialization 'std::__adjust_heap<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, std::pair<std::basic_string<char>, std::shared_ptr<Plan>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+  356 |           std::__adjust_heap(__first, __parent, __len, _GLIBCXX_MOVE(__value),
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1635:12: note: in instantiation of function template specialization 'std::__make_heap<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1635 |       std::__make_heap(__first, __middle, __comp);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1910:12: note: in instantiation of function template specialization 'std::__heap_select<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1910 |       std::__heap_select(__first, __middle, __last, __comp);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1926:13: note: in instantiation of function template specialization 'std::__partial_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1926 |               std::__partial_sort(__first, __last, __last, __comp);
+      |                    ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1947:9: note: in instantiation of function template specialization 'std::__introsort_loop<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1947 |           std::__introsort_loop(__first, __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/root/sqldb/db/src/execution/execution_manager.cpp:450:13: note: candidate function not viable: no known conversion from 'std::pair<std::basic_string<char>, std::shared_ptr<Plan>>' to 'const std::shared_ptr<Plan>' for 1st argument
+  450 |             [&](const std::shared_ptr<Plan>& a, const std::shared_ptr<Plan>& b) {
+      |             ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:21:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+In file included from /root/sqldb/db/src/system/sm_meta.h:19:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/algorithm:61:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:61:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:264:7: error: no matching function for call to '__adjust_heap'
+  264 |       std::__adjust_heap(__first, _DistanceType(0),
+      |       ^~~~~~~~~~~~~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1638:9: note: in instantiation of function template specialization 'std::__pop_heap<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1638 |           std::__pop_heap(__first, __middle, __i, __comp);
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1910:12: note: in instantiation of function template specialization 'std::__heap_select<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1910 |       std::__heap_select(__first, __middle, __last, __comp);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1926:13: note: in instantiation of function template specialization 'std::__partial_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1926 |               std::__partial_sort(__first, __last, __last, __comp);
+      |                    ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1947:9: note: in instantiation of function template specialization 'std::__introsort_loop<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1947 |           std::__introsort_loop(__first, __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_heap.h:224:5: note: candidate template ignored: substitution failure [with _RandomAccessIterator = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, _Distance = _DistanceType, _Tp = typename std::remove_reference<pair<basic_string<char>, shared_ptr<Plan>> &>::type, _Compare = __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>]
+  224 |     __adjust_heap(_RandomAccessIterator __first, _Distance __holeIndex,
+      |     ^
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:21:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+In file included from /root/sqldb/db/src/system/sm_meta.h:19:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/algorithm:61:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:88:11: error: no matching function for call to object of type '__gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>'
+   88 |       if (__comp(__a, __b))
+      |           ^~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1897:12: note: in instantiation of function template specialization 'std::__move_median_to_first<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1897 |       std::__move_median_to_first(__first, __first + 1, __mid, __last - 1,
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1931:11: note: in instantiation of function template specialization 'std::__unguarded_partition_pivot<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1931 |             std::__unguarded_partition_pivot(__first, __last, __comp);
+      |                  ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1947:9: note: in instantiation of function template specialization 'std::__introsort_loop<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1947 |           std::__introsort_loop(__first, __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:157:9: note: candidate template ignored: substitution failure [with _Iterator1 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, _Iterator2 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>]
+  157 |         operator()(_Iterator1 __it1, _Iterator2 __it2)
+      |         ^
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:21:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+In file included from /root/sqldb/db/src/system/sm_meta.h:19:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/algorithm:61:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1877:11: error: no matching function for call to object of type '__gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>'
+ 1877 |           while (__comp(__first, __pivot))
+      |                  ^~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1899:19: note: in instantiation of function template specialization 'std::__unguarded_partition<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1899 |       return std::__unguarded_partition(__first + 1, __last, __first, __comp);
+      |                   ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1931:11: note: in instantiation of function template specialization 'std::__unguarded_partition_pivot<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1931 |             std::__unguarded_partition_pivot(__first, __last, __comp);
+      |                  ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1947:9: note: in instantiation of function template specialization 'std::__introsort_loop<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, long, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1947 |           std::__introsort_loop(__first, __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:157:9: note: candidate template ignored: substitution failure [with _Iterator1 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, _Iterator2 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>]
+  157 |         operator()(_Iterator1 __it1, _Iterator2 __it2)
+      |         ^
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:21:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+In file included from /root/sqldb/db/src/system/sm_meta.h:19:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/algorithm:61:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1880:11: error: no matching function for call to object of type '__gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>'
+ 1880 |           while (__comp(__pivot, __last))
+      |                  ^~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:157:9: note: candidate template ignored: substitution failure [with _Iterator1 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, _Iterator2 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>]
+  157 |         operator()(_Iterator1 __it1, _Iterator2 __it2)
+      |         ^
+In file included from /root/sqldb/db/src/execution/execution_manager.cpp:11:
+In file included from /root/sqldb/db/src/execution/execution_manager.h:21:
+In file included from /root/sqldb/db/src/system/sm.h:13:
+In file included from /root/sqldb/db/src/system/sm_manager.h:13:
+In file included from /root/sqldb/db/src/index/ix.h:14:
+In file included from /root/sqldb/db/src/index/ix_manager.h:16:
+In file included from /root/sqldb/db/src/system/sm_meta.h:19:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/algorithm:61:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1819:8: error: no matching function for call to object of type '__gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>'
+ 1819 |           if (__comp(__i, __first))
+      |               ^~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1859:9: note: in instantiation of function template specialization 'std::__insertion_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1859 |           std::__insertion_sort(__first, __first + int(_S_threshold), __comp);
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1950:9: note: in instantiation of function template specialization 'std::__final_insertion_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1950 |           std::__final_insertion_sort(__first, __last, __comp);
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:157:9: note: candidate template ignored: substitution failure [with _Iterator1 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, _Iterator2 = __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>]
+  157 |         operator()(_Iterator1 __it1, _Iterator2 __it2)
+      |         ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/predefined_ops.h:240:16: error: no matching function for call to object of type '(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)'
+  240 |         { return bool(_M_comp(__val, *__it)); }
+      |                       ^~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1799:14: note: in instantiation of function template specialization '__gnu_cxx::__ops::_Val_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>::operator()<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>, __gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>>' requested here
+ 1799 |       while (__comp(__val, __next))
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1840:7: note: in instantiation of function template specialization 'std::__unguarded_linear_insert<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Val_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1840 |         std::__unguarded_linear_insert(__i,
+      |              ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1860:9: note: in instantiation of function template specialization 'std::__unguarded_insertion_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1860 |           std::__unguarded_insertion_sort(__first + int(_S_threshold), __last,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:1950:9: note: in instantiation of function template specialization 'std::__final_insertion_sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 1950 |           std::__final_insertion_sort(__first, __last, __comp);
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/13/../../../../include/c++/13/bits/stl_algo.h:4894:12: note: in instantiation of function template specialization 'std::__sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, __gnu_cxx::__ops::_Iter_comp_iter<(lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>>' requested here
+ 4894 |       std::__sort(__first, __last, __gnu_cxx::__ops::__iter_comp_iter(__comp));
+      |            ^
+/root/sqldb/db/src/execution/execution_manager.cpp:449:14: note: in instantiation of function template specialization 'std::sort<__gnu_cxx::__normal_iterator<std::pair<std::basic_string<char>, std::shared_ptr<Plan>> *, std::vector<std::pair<std::basic_string<char>, std::shared_ptr<Plan>>>>, (lambda at /root/sqldb/db/src/execution/execution_manager.cpp:450:13)>' requested here
+  449 |         std::sort(child_plans.begin(), child_plans.end(), 
+      |              ^
+/root/sqldb/db/src/execution/execution_manager.cpp:450:13: note: candidate function not viable: no known conversion from 'std::pair<std::basic_string<char>, std::shared_ptr<Plan>>' to 'const std::shared_ptr<Plan>' for 1st argument
+  450 |             [&](const std::shared_ptr<Plan>& a, const std::shared_ptr<Plan>& b) {
+      |             ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+3 warnings and 9 errors generated.
+make[3]: *** [src/execution/CMakeFiles/execution.dir/build.make:76: src/execution/CMakeFiles/execution.dir/execution_manager.cpp.o] Error 1
+make[2]: *** [CMakeFiles/Makefile2:605: src/execution/CMakeFiles/execution.dir/all] Error 2
 make[1]: *** [CMakeFiles/Makefile2:422: src/CMakeFiles/rmdb.dir/rule] Error 2
 make: *** [Makefile:179: rmdb] Error 2
 mkdir: cannot create directory ‘build’: File exists

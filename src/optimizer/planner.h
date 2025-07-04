@@ -59,7 +59,7 @@ class Planner {
 
     ColType interp_sv_type(ast::SvType sv_type) {
         std::map<ast::SvType, ColType> m = {
-            {ast::SV_TYPE_INT, TYPE_INT}, {ast::SV_TYPE_FLOAT, TYPE_FLOAT}, {ast::SV_TYPE_STRING, TYPE_STRING}};
+            {ast::SV_TYPE_INT, TYPE_INT}, {ast::SV_TYPE_FLOAT, TYPE_FLOAT}, {ast::SV_TYPE_STRING, TYPE_STRING}, {ast::SV_TYPE_TIMESTAMP, TYPE_TIMESTAMP}, {ast::SV_TYPE_DATE, TYPE_DATE}};
         return m.at(sv_type);
     }
     /**
@@ -74,4 +74,21 @@ class Planner {
                                                     std::vector<std::shared_ptr<Plan>>& table_plans);
     Value convert_sv_value(const std::shared_ptr<ast::Value> &sv_val);
     CompOp convert_sv_comp_op(ast::SvCompOp op);
+
+    /**
+     * HQZ: 在这里添加在scan节点添加Filter的节点的功能
+     */
+    std::shared_ptr<Plan> add_filter_to_scan_nodes(std::shared_ptr<Plan> plan);
+    /**
+     * HQZ: 添加投影下推优化函数
+     */
+    std::shared_ptr<Plan> apply_projection_pushdown(std::shared_ptr<Plan> plan, 
+                                                   const std::set<std::string>& required_columns);
+
+    
+    std::set<std::string> get_columns_from_conditions(const std::vector<Condition>& conds);
+    
+    std::set<std::string> get_columns_from_tabcols(const std::vector<TabCol>& cols);
+
+    std::set<std::string> collect_table_names_from_plan(std::shared_ptr<Plan> plan);
 };
