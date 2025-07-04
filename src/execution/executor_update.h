@@ -26,7 +26,7 @@ private:
     std::string tab_name_;
     std::vector<SetClause> set_clauses_;
     SmManager *sm_manager_;
-    // 用来记录要set的列offset位置，方便后续更新记录
+    // 用来记录要set的列索引下标位置，方便后续更新记录
     std::vector<size_t> set_idxs_;
     // 用来记录要修改的索引，与set有关的
     std::set<IndexMeta> update_indexes_;
@@ -44,23 +44,14 @@ public:
         rids_ = rids; // 所有满足条件的记录的rid
         context_ = context;
 
-        // 先检查set的信息，为什么要在这里检查信息？？？
-        // 在前面已经检查过了
         for (auto &set_clause : set_clauses_)
         {
-            // 获取列的元数据的迭代器（指针）
-            auto col_meta_iter = get_col(tab_.cols, set_clause.lhs);
-            // 检查类型
-            if (col_meta_iter->type != set_clause.rhs.type)
-            {
-                set_clause.rhs.tocast(col_meta_iter->type); // 类型转换
-            }
-            set_clause.rhs.init_raw(col_meta_iter->len);
-            // 将set的列的下标位置存储起来
+            auto col_meta_iter = get_col(tab_.cols, set_clause.lhs);    //获取meta的指针
+            // set的列的下标位置
             set_idxs_.push_back(col_meta_iter - tab_.cols.begin());
         }
-        // TODO：HP：这里无法一下子跳出两层循环，待优化
-        // 检查索引信息
+        
+        // 检查索引信息 TODO：这里如何减少循环？
         for (const auto &index : tab_.indexes)
         {
             for (auto &col : index.cols)
@@ -79,30 +70,30 @@ public:
     }
     std::unique_ptr<RmRecord> Next() override
     {
-        char *key = new char[tab_.get_col_total_len()];
+        std::unique_ptr<char[]> key(new char[tab_.get_col_total_len()]);
+
         // Done： 唯一性检查
         for (auto &index : update_indexes_)
         {
             // 获取索引管理
             std::vector<Rid> result;
             auto ih_tmp = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols)).get();
-            if (ih_tmp->get_value(key, &result, context_->txn_))
+            if (ih_tmp->get_value(key.get(), &result, context_->txn_))
             {
                 throw IndexDuplicateKeyError();
-                break;
             }
         }
 
         for (auto &rid : rids_)
         {
             auto rec = fh_->get_record(rid, context_);
-            RmRecord old_rec(*rec);
             // 检查记录是否存在
             if (rec == nullptr)
             {
-                delete[] key;
                 throw RecordNotFoundError(rid.page_no, rid.slot_no);
             }
+            RmRecord old_rec(*rec);
+            //生成新记录
             std::unique_ptr<RmRecord> rec_new(new RmRecord(*rec));
             for (size_t i = 0; i < set_clauses_.size(); i++)
             {
@@ -118,15 +109,14 @@ public:
                 int offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
-                    memcpy(key + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
+                    memcpy(key.get() + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                std::vector<Rid> tmp_result2;
-                bool success = ih->get_value(key, &tmp_result2, context_->txn_);
+                std::vector<Rid> tmp_result;
+                bool success = ih->get_value(key.get(), &tmp_result, context_->txn_);
                 // 如果找到且不是自己，说明有冲突
-                if (success && !(tmp_result2.size() == 1 && tmp_result2[0] == rid))
+                if (success && !(tmp_result.size() == 1 && tmp_result[0] == rid))
                 {
-                    delete[] key;
                     throw RMDBError("failure");
                 }
             }
@@ -139,24 +129,25 @@ public:
                 int offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
-                    memcpy(key + offset, rec->data + index.cols[i].offset, index.cols[i].len);
+                    memcpy(key.get() + offset, rec->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                std::vector<Rid> tmp_result;
-                bool success2 = ih->get_value(key, &tmp_result, context_->txn_);
-                if (success2 && tmp_result.size() == 1 && tmp_result[0] == rid)
+                // 这里形式参考delete
+                bool success = ih->delete_entry(key.get(), context_->txn_);
+                if(!success)
                 {
-                    ih->delete_entry(key, context_->txn_);
+                    throw ExecutionException("DeleteExecutor: Failed to delete entry from index");
                 }
                 // 插入新索引
                 offset = 0;
                 for (size_t i = 0; i < (size_t)index.col_num; ++i)
                 {
-                    memcpy(key + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
+                    memcpy(key.get() + offset, rec_new->data + index.cols[i].offset, index.cols[i].len);
                     offset += index.cols[i].len;
                 }
-                ih->insert_entry(key, rid, context_->txn_);
+                ih->insert_entry(key.get(), rid, context_->txn_);
             }
+            
             // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 此时记录事务
             TransactionRecord(context_->txn_, rid, tab_name_, old_rec, set_clauses_, set_idxs_);
@@ -165,7 +156,6 @@ public:
             fh_->update_record(rid, rec_new->data, context_);
         }
         // TODO: 检查begin()中是否需要函数
-        delete[] key;
         return nullptr;
     }
 
