@@ -206,7 +206,7 @@ struct TabMeta
 
     /* 判断当前表上是否建有指定索引，索引包含的字段为col_names */
     /* 判断col_names是不是当前表上的索引，索引包含的字段为col_names，顺序匹配注意！ */
-    bool is_index(const std::vector<std::string> &col_names) const
+    bool is_index(std::vector<std::string> &col_names) const
     {
         /**
          * HQZ: 支持最左前缀匹配 - 只要包含索引的最左前缀就可以使用索引
@@ -253,23 +253,68 @@ struct TabMeta
                     return true; // 乱序完全匹配
             }
         }
-
+        /**
+         * HQZTO:这里不仅仅要返回正误，还要去实现对修改col_names的最大匹配
+         */
         // 第三步：检查是否包含任何索引的最左前缀
+        std::vector<std::string> best_match_cols;
+        int best_consecutive_match = 0;
+        bool found_usable_index = false;
+
         for (auto &index : indexes)
         {
             if (index.col_num > 0)
             {
                 // 检查查询条件中是否包含索引的第一列（最左前缀）
                 std::string first_index_col = index.cols[0].name;
-
+                
+                bool has_first_col = false;
                 for (const auto &query_col : col_names)
                 {
                     if (query_col == first_index_col)
                     {
-                        return true; // 包含最左前缀，可以使用索引
+                        has_first_col = true;
+                        break;
+                    }
+                }
+                
+                if (has_first_col)
+                {
+                    found_usable_index = true;
+                    
+                    // 计算连续匹配的列数
+                    std::vector<std::string> current_match;
+                    std::set<std::string> query_col_set(col_names.begin(), col_names.end());
+                    
+                    int consecutive_match = 0;
+                    for (size_t i = 0; i < index.col_num; ++i)
+                    {
+                        if (query_col_set.find(index.cols[i].name) != query_col_set.end())
+                        {
+                            current_match.push_back(index.cols[i].name);
+                            consecutive_match++;
+                        }
+                        else
+                        {
+                            break; // 连续匹配中断
+                        }
+                    }
+                    
+                    // 如果当前索引有更好的匹配度，更新最佳匹配
+                    if (consecutive_match > best_consecutive_match)
+                    {
+                        best_consecutive_match = consecutive_match;
+                        best_match_cols = current_match;
                     }
                 }
             }
+        }
+
+        // 如果找到可用索引，用最佳匹配更新col_names
+        if (found_usable_index && !best_match_cols.empty())
+        {
+            col_names = best_match_cols; // 修改col_names为最大匹配结果
+            return true;
         }
 
         return false;

@@ -69,7 +69,7 @@ public:
         index_col_names_ = index_col_names;
         index_meta_ = *(tab_.get_index_meta(index_col_names_));
 
-        bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
+        //bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
 
         fh_ = sm_manager_->fhs_.at(tab_name_).get();
         cols_ = tab_.cols;
