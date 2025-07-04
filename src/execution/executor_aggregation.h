@@ -351,12 +351,13 @@ private:
     }
     
                 // 对每个聚合函数进行计算
+    // TODO:HP:这里需要重构，对应顺序不对
     void performGroupAggregation() {
         std::unordered_map<std::string, std::vector<float>> group_agg_results;
         std::unordered_map<std::string, std::vector<float>> group_having_results;
         std::unordered_map<std::string, std::vector<Value>> group_having_vals; // 用于HAVING条件的聚合结果
         std::unordered_map<std::string, int> group_count; // 其实主要还是用来avg计算平均数
-        std::vector<std::string> group_keys_order;        // 用于记录分组键的顺序
+        // std::vector<std::string> group_keys_order;        // 用于记录分组键的顺序
         auto &prev_cols = prev_->cols();
         
         // 遍历所有记录进行分组聚合
@@ -370,7 +371,6 @@ private:
                     size_t col_offset = pos->offset;
                     group_key += std::string(rec->data + col_offset, pos->len);
                 }
-                group_keys_order.push_back(group_key); // 记录分组键的顺序
 
                 // 如果是第一次遇到这个分组键，初始化结果
                 // MAX和MIN的初始化在扫描的时候初始化
@@ -531,21 +531,23 @@ private:
                 }
             }
             
-            
-            
+
+                        
             std::vector<RmRecord> filtered_results;
             //遍历每个聚合结果，检查HAVING条件
             filtered_results.reserve(aggregation_results_.size());
-            for (int i = 0; i < aggregation_results_.size(); i++)
+            int i = 0;
+            for (auto &group_pair: group_agg_results)
             {
-                std::string group_key = group_keys_order[i]; // 获取分组键
+                std::string group_key = group_pair.first; // 获取分组键
 
                 // 检查HAVING条件
                 bool satisfies_having = true;
                 //遍历每个having
-                for (auto &having_val : group_having_vals[group_key])
+                for (int j = 0; j < group_having_vals[group_key].size();j++)
                 {
-                    auto having_conds = having_conds_[i];
+                    auto &having_val = group_having_vals[group_key][j];
+                    auto &having_conds = having_conds_[j];
                     satisfies_having = check_Having_Condition(having_conds, having_val);
                     if(!satisfies_having)break;
                 }
@@ -554,7 +556,7 @@ private:
                 {
                     filtered_results.push_back(std::move(aggregation_results_[i]));
                 }
-                
+                i++;
             }
             aggregation_results_ = std::move(filtered_results);
         }

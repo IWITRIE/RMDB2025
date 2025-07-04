@@ -133,7 +133,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             // 检查having的条件
             //只有当有group的时候才有having
             get_clause(x->group->conds, query->having_conds);
-            check_clause(query->tables,query->alias, query->having_conds);
+            check_having_clause(query->tables,query->alias, query->having_conds);
             //这里需要把having的条件配对后面的recode格式，和投影的格式相同
 
             // 检查合法性、给 group by 子句中的列补全表名
@@ -392,6 +392,75 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
             throw IncompatibleTypeError(coltype2str(lhs_type), coltype2str(rhs_type));
         }
     }
+}
+// 检查having条件表达式两边的属性，并且自动推断表名，这里可以为聚合函数
+void Analyze::check_having_clause(const std::vector<std::string> &tab_names, const std::vector<std::string> &alias, std::vector<Condition> &conds){
+    // auto all_cols = get_all_cols(tab_names);
+    std::vector<ColMeta> all_cols;
+    get_all_cols(tab_names, all_cols); // 获取所有表里面的属性列
+    // Get raw values in where clause
+    for (auto &cond : conds)
+    {
+        // Infer table name from column name
+        // 检查属性列是否存在，如果没有表名，则在检查的时候自动推断表名
+        cond.lhs_col = check_column(all_cols, cond.lhs_col, tab_names, alias);
+        if (!cond.is_rhs_val)
+        {
+            cond.rhs_col = check_column(all_cols, cond.rhs_col, tab_names, alias);
+        }
+
+        // 检查两边的类型是否一致
+        
+        if(cond.lhs_col.col_name=="*")
+        { // 如果是COUNT(*)
+            ColType rhs_type;
+            if (cond.is_rhs_val)
+            {
+                cond.rhs_val.init_raw(sizeof(int)); // COUNT(*) 返回的是int类型
+                if (TYPE_INT != cond.rhs_val.type)
+                {
+                    cond.rhs_val.tocast(TYPE_INT); // 强制转换类型
+                }
+                rhs_type = cond.rhs_val.type;
+            }
+            else
+            {
+                TabMeta &rhs_tab = sm_manager_->db_.get_table(cond.rhs_col.tab_name);
+                auto rhs_col = rhs_tab.get_col(cond.rhs_col.col_name);
+                rhs_type = rhs_col->type;
+            }
+            if (TYPE_INT != rhs_type)
+            {
+                throw IncompatibleTypeError(coltype2str(TYPE_INT), coltype2str(rhs_type));
+            }
+            continue;
+        }
+        TabMeta &lhs_tab = sm_manager_->db_.get_table(cond.lhs_col.tab_name);
+        auto lhs_col = lhs_tab.get_col(cond.lhs_col.col_name);
+        ColType lhs_type = lhs_col->type;
+        ColType rhs_type;
+        if (cond.is_rhs_val)
+        {
+            cond.rhs_val.init_raw(lhs_col->len);
+            if (lhs_type != cond.rhs_val.type)
+            {
+                cond.rhs_val.tocast(lhs_type); // 强制转换类型
+            }
+            rhs_type = cond.rhs_val.type;
+        }
+        else
+        {
+            TabMeta &rhs_tab = sm_manager_->db_.get_table(cond.rhs_col.tab_name);
+            auto rhs_col = rhs_tab.get_col(cond.rhs_col.col_name);
+            rhs_type = rhs_col->type;
+        }
+
+        if (lhs_type != rhs_type)
+        {
+            throw IncompatibleTypeError(coltype2str(lhs_type), coltype2str(rhs_type));
+        }
+    }
+
 }
 
 // 把ast::Value转换成Value对象
