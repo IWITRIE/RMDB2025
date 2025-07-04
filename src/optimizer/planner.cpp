@@ -264,6 +264,7 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
     { // 不需要排序
         return plan;
     }
+    throw InternalError("Sort plan is not supported yet!");
     std::vector<std::string> tables = query->tables;
     std::vector<ColMeta> all_cols;
     for (auto &sel_tab_name : tables)

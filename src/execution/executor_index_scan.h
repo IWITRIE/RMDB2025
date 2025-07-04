@@ -66,7 +66,7 @@ public:
         //2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
         index_meta_=*(tab_meta_.get_index_meta(index_col_names_));
         //3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
-        // 为所有条件设置元数据迭代器
+        // 为所有条件设置元数据迭代器（就是找到对应的ColMeta）
         for (auto &cond : conds) {
             // 设置左列的元数据迭代器
             auto lhs_pos = std::find_if(cols_.begin(), cols_.end(), 
