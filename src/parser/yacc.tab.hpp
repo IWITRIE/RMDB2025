@@ -153,11 +153,12 @@ union YYSTYPE
     std::shared_ptr<ast::BinaryExpr> sv_cond;
     std::vector<std::shared_ptr<ast::BinaryExpr>>* sv_conds;
     std::shared_ptr<ast::OrderBy> sv_orderby;
+    std::vector<std::shared_ptr<ast::OrderBy>>* sv_orderby_list;
     std::shared_ptr<ast::GroupBy> sv_groupby;
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 161 "yacc.tab.hpp"
+#line 162 "yacc.tab.hpp"
 
 };
 typedef union YYSTYPE YYSTYPE;

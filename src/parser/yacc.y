@@ -599,7 +599,7 @@ order_clause:
     }
     |   order_clause ',' col opt_asc_desc
     {
-        auto order_by = std::make_shared<OrderBy>($1, $2);
+        auto order_by = std::make_shared<OrderBy>($3, $4);
         $$.push_back(order_by);
     }
     ;   
