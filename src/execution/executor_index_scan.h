@@ -62,7 +62,7 @@ public:
         len_=tab_meta_.get_col_total_len();
         context_ = context;
         cols_ = tab_meta_.cols;
-        conds_=conds;
+        
         //2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
         index_meta_=*(tab_meta_.get_index_meta(index_col_names_));
         //3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
@@ -100,7 +100,7 @@ public:
                 unuse_index_conds_.push_back(cond);
             }
         }
-
+        conds_=conds;
     }
     /**
      * HQZ: 这里实现初始化EXECUTOR 迭代器，并且找到第一个符合条件的RID
@@ -137,7 +137,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(unuse_index_conds_, rec))
+            if (check_Conditions(conds_, rec))
                 break;
             scan_->next();
         }
@@ -157,7 +157,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(unuse_index_conds_, rec))
+            if (check_Conditions(conds_, rec))
                 break;
         }
     }
