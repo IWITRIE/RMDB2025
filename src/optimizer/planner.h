@@ -59,7 +59,7 @@ class Planner {
 
     ColType interp_sv_type(ast::SvType sv_type) {
         std::map<ast::SvType, ColType> m = {
-            {ast::SV_TYPE_INT, TYPE_INT}, {ast::SV_TYPE_FLOAT, TYPE_FLOAT}, {ast::SV_TYPE_STRING, TYPE_STRING}, {ast::SV_TYPE_TIMESTAMP, TYPE_TIMESTAMP}, {ast::SV_TYPE_DATE, TYPE_DATE}};
+            {ast::SV_TYPE_INT, TYPE_INT}, {ast::SV_TYPE_FLOAT, TYPE_FLOAT}, {ast::SV_TYPE_STRING, TYPE_STRING}};
         return m.at(sv_type);
     }
     /**
@@ -91,4 +91,33 @@ class Planner {
     std::set<std::string> get_columns_from_tabcols(const std::vector<TabCol>& cols);
 
     std::set<std::string> collect_table_names_from_plan(std::shared_ptr<Plan> plan);
+
+    /**
+     * HQZ: 添加JOIN 构造优化的辅助函数
+     */
+
+    /**
+     * HQZ: 实现获得表行数的方法
+     */
+    size_t get_table_cardinality(const std::string& table_name);
+    /**
+     * HQZ: 估算连接后的基数
+     */
+    double estimate_condition_selectivity(const std::vector<Condition>& conditions, const std::string& table_name);
+    /**
+     * HQZ: 估计两个表连接的代价
+     */
+    size_t estimate_join_cardinality(size_t left_card, size_t right_card, 
+                                   const std::vector<Condition>& join_conds);
+    /**
+     * HQZ: 实现判断两个表的连接条件
+     */
+    std::vector<Condition> find_join_conditions(const std::vector<Condition>& all_join_conds,const std::string& left_table,const std::string& right_table);
+    /**
+     * HQZ: 构建基于贪心构造的树
+     */
+    std::shared_ptr<Plan> build_optimized_join_plan(std::shared_ptr<Query> query,
+                                                   std::vector<std::shared_ptr<Plan>>& table_plans);
+    
+    
 };

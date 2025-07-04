@@ -84,33 +84,34 @@ extern int yydebug;
     CHAR = 285,                    /* CHAR  */
     FLOAT = 286,                   /* FLOAT  */
     TIMESTAMP = 287,               /* TIMESTAMP  */
-    INDEX = 288,                   /* INDEX  */
-    AND = 289,                     /* AND  */
-    JOIN = 290,                    /* JOIN  */
-    EXIT = 291,                    /* EXIT  */
-    HELP = 292,                    /* HELP  */
-    TXN_BEGIN = 293,               /* TXN_BEGIN  */
-    TXN_COMMIT = 294,              /* TXN_COMMIT  */
-    TXN_ABORT = 295,               /* TXN_ABORT  */
-    TXN_ROLLBACK = 296,            /* TXN_ROLLBACK  */
-    ORDER_BY = 297,                /* ORDER_BY  */
-    ENABLE_NESTLOOP = 298,         /* ENABLE_NESTLOOP  */
-    ENABLE_SORTMERGE = 299,        /* ENABLE_SORTMERGE  */
-    EXPLAIN = 300,                 /* EXPLAIN  */
-    MAX = 301,                     /* MAX  */
-    MIN = 302,                     /* MIN  */
-    SUM = 303,                     /* SUM  */
-    COUNT = 304,                   /* COUNT  */
-    AVG = 305,                     /* AVG  */
-    LEQ = 306,                     /* LEQ  */
-    NEQ = 307,                     /* NEQ  */
-    GEQ = 308,                     /* GEQ  */
-    T_EOF = 309,                   /* T_EOF  */
-    IDENTIFIER = 310,              /* IDENTIFIER  */
-    VALUE_STRING = 311,            /* VALUE_STRING  */
-    VALUE_INT = 312,               /* VALUE_INT  */
-    VALUE_FLOAT = 313,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 314               /* VALUE_BOOL  */
+    DATE = 288,                    /* DATE  */
+    INDEX = 289,                   /* INDEX  */
+    AND = 290,                     /* AND  */
+    JOIN = 291,                    /* JOIN  */
+    EXIT = 292,                    /* EXIT  */
+    HELP = 293,                    /* HELP  */
+    TXN_BEGIN = 294,               /* TXN_BEGIN  */
+    TXN_COMMIT = 295,              /* TXN_COMMIT  */
+    TXN_ABORT = 296,               /* TXN_ABORT  */
+    TXN_ROLLBACK = 297,            /* TXN_ROLLBACK  */
+    ORDER_BY = 298,                /* ORDER_BY  */
+    ENABLE_NESTLOOP = 299,         /* ENABLE_NESTLOOP  */
+    ENABLE_SORTMERGE = 300,        /* ENABLE_SORTMERGE  */
+    EXPLAIN = 301,                 /* EXPLAIN  */
+    MAX = 302,                     /* MAX  */
+    MIN = 303,                     /* MIN  */
+    SUM = 304,                     /* SUM  */
+    COUNT = 305,                   /* COUNT  */
+    AVG = 306,                     /* AVG  */
+    LEQ = 307,                     /* LEQ  */
+    NEQ = 308,                     /* NEQ  */
+    GEQ = 309,                     /* GEQ  */
+    T_EOF = 310,                   /* T_EOF  */
+    IDENTIFIER = 311,              /* IDENTIFIER  */
+    VALUE_STRING = 312,            /* VALUE_STRING  */
+    VALUE_INT = 313,               /* VALUE_INT  */
+    VALUE_FLOAT = 314,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 315               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -153,7 +154,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 157 "/root/sqldb/db/src/parser/yacc.tab.h"
+#line 158 "/root/sqldb/db/src/parser/yacc.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

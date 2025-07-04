@@ -81,4 +81,9 @@ class SmManager {
     void drop_index(const std::string& tab_name, const std::vector<ColMeta>& col_names, Context* context);
 
     void show_index(const std::string& tab_name, Context* context);
+
+    /**
+     * HQZ: 添加获得表的行数的方法
+     */
+    size_t get_table_cardinality(const std::string& tab_name);
 };

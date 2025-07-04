@@ -207,7 +207,8 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
         return table_scan_executors[0];
     }
     query->join_conds.insert(query->join_conds.end(),query->conds.begin(),query->conds.end());
-    return build_join_plan_from_ast(query, table_scan_executors);
+    return build_optimized_join_plan(query,table_scan_executors);
+    //return build_join_plan_from_ast(query, table_scan_executors);
     //if (!query->jointree.empty()) {
         //return build_join_plan_from_ast(query, table_scan_executors);
     //}
@@ -338,7 +339,6 @@ std::shared_ptr<Plan> Planner::do_planner(std::shared_ptr<Query> query, Context 
         std::shared_ptr<Plan> table_scan_executors;
         // 只有一张表，不需要进行物理优化了
         // int index_no = get_indexNo(x->tab_name, query->conds);
-        //这里检查有没有索引需要插入新key
         std::vector<std::string> index_col_names;
         bool index_exist = get_index_cols(x->tab_name, query->conds, index_col_names);
 
@@ -873,7 +873,8 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         
         return plan;
         
-    } else if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(plan)) {
+    } 
+    else if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(plan)) {
         // 对于扫描节点，创建投影节点
         std::vector<TabCol> projected_cols;
         std::vector<std::string> projected_aliases;
@@ -1004,4 +1005,300 @@ std::set<std::string> Planner::collect_table_names_from_plan(std::shared_ptr<Pla
     }
     
     return tables;
+}
+
+/**
+ * HQZ: 添加获得表的行数的方法
+ */
+size_t Planner::get_table_cardinality(const std::string& table_name){
+    return sm_manager_->get_table_cardinality(table_name);
+}
+
+/**
+ * HQZ: 估算连接查询的选择性
+ */
+double Planner::estimate_condition_selectivity(const std::vector<Condition>& conditions, const std::string& table_name) {
+    if (conditions.empty()) {
+        return 1.0;  // 无条件，选择性为1
+    }
+    
+    double selectivity = 1.0;
+    
+    for (const auto& cond : conditions) {
+        if (cond.lhs_col.tab_name == table_name && cond.is_rhs_val) {
+            double cond_selectivity;
+            
+            switch (cond.op) {
+                case OP_EQ:
+                    cond_selectivity = 0.1;  // 等值查询选择性
+                    break;
+                case OP_NE:
+                    cond_selectivity = 0.9;  // 不等查询选择性
+                    break;
+                case OP_LT:
+                case OP_LE:
+                case OP_GT:
+                case OP_GE:
+                    cond_selectivity = 0.3;  // 范围查询选择性
+                    break;
+                default:
+                    cond_selectivity = 0.5;  // 默认选择性
+                    break;
+            }
+            
+            selectivity *= cond_selectivity;
+        }
+    }
+    
+    return selectivity;
+}
+
+/**
+ * HQZ:查询两个表的连接条件
+ */
+
+std::vector<Condition> Planner::find_join_conditions(
+    const std::vector<Condition>& all_join_conds,
+    const std::string& left_table,
+    const std::string& right_table) {
+    
+    std::vector<Condition> result;
+    
+    for (const auto& cond : all_join_conds) {
+        // 跳过单表过滤条件
+        if (cond.is_rhs_val) continue;
+        
+        bool left_matches_left = (cond.lhs_col.tab_name == left_table);
+        bool right_matches_right = (cond.rhs_col.tab_name == right_table);
+        bool left_matches_right = (cond.lhs_col.tab_name == right_table);
+        bool right_matches_left = (cond.rhs_col.tab_name == left_table);
+        
+        // 检查正向匹配：left_table.col = right_table.col
+        if (left_matches_left && right_matches_right) {
+            result.push_back(cond);
+        }
+        // 检查反向匹配：right_table.col = left_table.col
+        else if (left_matches_right && right_matches_left) {
+            result.push_back(cond);
+        }
+    }
+    return result;
+}
+
+/**
+ * HQZ: 实现计算两个表连接的代价
+ */
+size_t Planner::estimate_join_cardinality(size_t left_card, size_t right_card, 
+                                         const std::vector<Condition>& join_conds) {
+    if (join_conds.empty()) {
+        // 笛卡尔积
+        return left_card * right_card;
+    }
+    
+    // 计算连接选择性
+    double join_selectivity = 1.0;
+    int eq_join_count = 0;
+    
+    for (const auto& cond : join_conds) {
+        if (!cond.is_rhs_val) {
+            if (cond.op == OP_EQ) {
+                eq_join_count++;
+                // 等值连接选择性 = 1 / max(distinct_values)
+                // 简化估算：1 / max(left_card, right_card)
+                size_t max_card = std::max(left_card, right_card);
+                if (max_card > 0) {
+                    join_selectivity *= (1.0 / max_card);
+                }
+            } else {
+                // 非等值连接（范围连接）
+                switch (cond.op) {
+                    case OP_LT:
+                    case OP_LE:
+                    case OP_GT:
+                    case OP_GE:
+                        join_selectivity *= 0.3; // 范围连接选择性
+                        break;
+                    case OP_NE:
+                        join_selectivity *= 0.9; // 不等连接选择性
+                        break;
+                    default:
+                        join_selectivity *= 0.1; // 其他连接选择性
+                        break;
+                }
+            }
+        }
+    }
+    
+    size_t estimated_card = static_cast<size_t>(left_card * right_card * join_selectivity);
+    return std::max(estimated_card, static_cast<size_t>(1));
+}
+/**
+ * HQZ: 基于代价估计的连接顺序优化核心实现
+ */
+std::shared_ptr<Plan> Planner::build_optimized_join_plan(std::shared_ptr<Query> query,
+                                                        std::vector<std::shared_ptr<Plan>>& table_plans) {
+    // 第一步：收集表的统计信息
+    struct TableInfo {
+        std::shared_ptr<Plan> plan;
+        std::string table_name;
+        size_t original_cardinality;
+        size_t filtered_cardinality;
+        std::vector<Condition> filter_conditions;
+        bool used;
+        int index;
+        double filter_cost; // 过滤代价
+    };
+    
+    std::vector<TableInfo> tables;
+    
+    // 初始化表信息
+    for (size_t i = 0; i < table_plans.size(); i++) {
+        TableInfo info;
+        info.plan = table_plans[i];
+        info.table_name = query->tables[i];
+        info.original_cardinality = get_table_cardinality(query->tables[i]);
+        info.index = i;
+        info.used = false;
+        
+        // 收集该表的过滤条件
+        for (const auto& cond : query->join_conds) {
+            if (cond.lhs_col.tab_name == query->tables[i] && cond.is_rhs_val) {
+                info.filter_conditions.push_back(cond);
+            }
+        }
+        
+        // 估算过滤后的基数和过滤代价
+        double selectivity = estimate_condition_selectivity(info.filter_conditions, info.table_name);
+        info.filtered_cardinality = static_cast<size_t>(info.original_cardinality * selectivity);
+        info.filtered_cardinality = std::max(info.filtered_cardinality, static_cast<size_t>(1));
+        info.filter_cost = info.original_cardinality * (1.0 - selectivity); // 过滤代价
+        
+        tables.push_back(info);
+    }
+    
+    // 第二步：贪心选择初始的两个表（选择连接代价最小的组合）
+    int best_left = -1, best_right = -1;
+    size_t best_join_cost = SIZE_MAX;
+    
+    for (size_t i = 0; i < tables.size(); i++) {
+        for (size_t j = i + 1; j < tables.size(); j++) {
+            // 查找这两个表之间的连接条件
+            std::vector<Condition> join_conds = find_join_conditions(
+                query->join_conds, tables[i].table_name, tables[j].table_name);
+            
+            // 计算连接代价：较小表 * 较大表的连接基数
+            size_t left_card = tables[i].filtered_cardinality;
+            size_t right_card = tables[j].filtered_cardinality;
+            size_t join_result_card = estimate_join_cardinality(left_card, right_card, join_conds);
+            
+            // 连接代价 = 左表基数 + 右表基数 + 连接输出基数
+            size_t join_cost = left_card + right_card + join_result_card;
+            
+            // 如果没有连接条件，代价会很高（笛卡尔积）
+            if (join_conds.empty()) {
+                join_cost *= 10; // 惩罚因子
+            }
+            
+            if (join_cost < best_join_cost) {
+                best_join_cost = join_cost;
+                best_left = i;
+                best_right = j;
+            }
+        }
+    }
+    
+    // 如果没有找到任何连接条件，选择最小的两个表
+    if (best_left == -1) {
+        std::sort(tables.begin(), tables.end(), 
+                  [](const TableInfo& a, const TableInfo& b) {
+                      return a.filtered_cardinality < b.filtered_cardinality;
+                  });
+        best_left = 0;
+        best_right = 1;
+    }
+    
+    // 构建初始连接
+    std::vector<Condition> initial_join_conds = find_join_conditions(
+        query->join_conds, tables[best_left].table_name, tables[best_right].table_name);
+    
+    std::shared_ptr<Plan> result_plan = std::make_shared<JoinPlan>(
+        T_NestLoop, tables[best_left].plan, tables[best_right].plan, initial_join_conds,
+        query->tables, query->alias
+    );
+    
+    size_t result_cardinality = estimate_join_cardinality(
+        tables[best_left].filtered_cardinality, 
+        tables[best_right].filtered_cardinality, 
+        initial_join_conds);
+    
+    tables[best_left].used = true;
+    tables[best_right].used = true;
+    std::set<int> joined_table_indices;
+    joined_table_indices.insert(tables[best_left].index);
+    joined_table_indices.insert(tables[best_right].index);
+    
+    // 第三步：贪心选择剩余表（采用左深树结构）
+    while (joined_table_indices.size() < tables.size()) {
+        int best_table_idx = -1;
+        size_t best_total_cost = SIZE_MAX;
+        std::vector<Condition> best_join_conds;
+        
+        // 寻找代价最小的下一个表
+        for (size_t i = 0; i < tables.size(); i++) {
+            if (tables[i].used) continue;
+            
+            // 查找与已连接表集合的连接条件
+            std::vector<Condition> candidate_join_conds;
+            for (int joined_idx : joined_table_indices) {
+                std::vector<Condition> conds = find_join_conditions(
+                    query->join_conds, query->tables[joined_idx], tables[i].table_name);
+                candidate_join_conds.insert(candidate_join_conds.end(), 
+                                           conds.begin(), conds.end());
+            }
+            
+            // 估算连接后的基数和总代价
+            size_t estimated_result_card = estimate_join_cardinality(
+                result_cardinality, tables[i].filtered_cardinality, candidate_join_conds);
+            
+            // 总代价 = 当前中间结果基数 + 新表基数 + 连接输出基数
+            size_t total_cost = result_cardinality + tables[i].filtered_cardinality + estimated_result_card;
+            
+            // 如果没有连接条件，增加惩罚
+            if (candidate_join_conds.empty()) {
+                total_cost *= 5; // 惩罚因子
+            }
+            
+            if (total_cost < best_total_cost) {
+                best_total_cost = total_cost;
+                best_table_idx = i;
+                best_join_conds = candidate_join_conds;
+            }
+        }
+        
+        if (best_table_idx == -1) {
+            // 没有找到有连接条件的表，选择最小的剩余表
+            for (size_t i = 0; i < tables.size(); i++) {
+                if (!tables[i].used) {
+                    best_table_idx = i;
+                    break;
+                }
+            }
+        }
+        
+        if (best_table_idx == -1) break; // 所有表都已连接
+        
+        // 构建新的连接计划（左深树结构）
+        result_plan = std::make_shared<JoinPlan>(
+            T_NestLoop, result_plan, tables[best_table_idx].plan, best_join_conds,
+            query->tables, query->alias
+        );
+        
+        result_cardinality = estimate_join_cardinality(
+            result_cardinality, tables[best_table_idx].filtered_cardinality, best_join_conds);
+        
+        tables[best_table_idx].used = true;
+        joined_table_indices.insert(tables[best_table_idx].index);
+    }
+    
+    return result_plan;
 }

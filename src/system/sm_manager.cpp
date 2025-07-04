@@ -364,3 +364,31 @@ void SmManager::show_index(const std::string &tab_name, Context *context)
     }
     outfile.close();
 }
+
+/**
+ * @description: 获取表的基数（行数）
+ * @param {string&} tab_name 表名
+ * @return {size_t} 表的行数
+ */
+size_t SmManager::get_table_cardinality(const std::string& tab_name) {
+    if (!db_.is_table(tab_name)) {
+        throw TableNotFoundError(tab_name);
+    }
+    
+    auto fh = fhs_.at(tab_name).get();
+    size_t total_records = 0;
+    
+    // 遍历所有页面统计记录数
+    for (int page_no = 1; page_no < fh->get_file_hdr().num_pages; page_no++) {
+        try {
+            auto page_handle = fh->fetch_page_handle(page_no);
+            total_records += page_handle.page_hdr->num_records;
+            buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        } catch (...) {
+            // 页面不存在或其他错误，跳过
+            continue;
+        }
+    }
+    
+    return total_records;
+}
