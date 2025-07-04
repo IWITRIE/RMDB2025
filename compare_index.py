@@ -14,16 +14,15 @@ CLIENT_BIN = os.path.join(ROOT_DIR, "rmdb_client", "build", "rmdb_client")
 SERVER_WAIT = 1.0
 
 # 与示例中保持一致
-RECORD_NUM = 300000
-# 随机抽取的查询条数，仅作性能测试
+RECORD_NUM = 30000
 QUERY_SAMPLE_SIZE = 200
+
 
 def run_client(sql: str) -> subprocess.CompletedProcess:
     sql = sql.strip()
     if not sql.endswith(";"):
         sql += ";"
     sql += "\nexit;\n"
-    # 保存 SQL 方便调试
     with open("last_sql.txt", "w", encoding="utf-8") as f:
         f.write(sql)
     return subprocess.run(
@@ -33,6 +32,7 @@ def run_client(sql: str) -> subprocess.CompletedProcess:
         text=True,
         cwd=os.path.dirname(CLIENT_BIN)
     )
+
 
 def generate_insert_sql(record_num: int):
     id2attrs = {}
@@ -46,15 +46,40 @@ def generate_insert_sql(record_num: int):
         capacity = random.randint(1, 1000)
         location = random.choice(["North", "South", "East", "West", "Central"])
         id2attrs[i] = (flo, capacity, location)
-        sqls.append(f"insert into warehouse values({i}, '{name}', {flo:.6f}, {capacity}, '{location}');")
+        sqls.append(
+            f"insert into warehouse values({i}, '{name}', {flo:.6f}, {capacity}, '{location}');"
+        )
     return "\n".join(sqls), id2attrs
 
-def generate_query_ids(record_num: int, sample_size: int) -> list:
-    ids = set([1, 2, 3,
-               record_num//2 - 1, record_num//2, record_num//2 + 1,
-               record_num - 2, record_num - 1, record_num])
-    ids.update(random.sample(range(4, record_num - 3), sample_size))
-    return sorted(ids)
+
+def generate_query_sql(id2attrs: dict, sample_size: int) -> str:
+    ids = list(id2attrs.keys())
+    sample_ids = random.sample(ids, sample_size)
+    queries = []
+    ops = ["=", ">", "<", ">=", "<=", "!="]
+    for wid in sorted(sample_ids):
+        flo, cap, loc = id2attrs[wid]
+        # 基础索引扫描条件：总是包含主键等于
+        conds = [f"w_id = {wid}"]
+        # 选择额外的两个基础比较条件
+        # 数值字段 flo 或 capacity
+        for _ in range(2):
+            field = random.choice(["flo", "capacity"])
+            op = random.choice(ops)
+            if field == "flo":
+                val = flo + random.uniform(-5, 5)
+                conds.append(f"{field} {op} {val:.6f}")
+            else:
+                val = cap + random.randint(-50, 50)
+                conds.append(f"{field} {op} {val}")
+        # 可选加入 location 不等比较
+        if random.random() < 0.3:
+            op = random.choice(["=", "!="])
+            conds.append(f"location {op} '{loc}'")
+        where_clause = " and ".join(conds)
+        queries.append(f"select * from warehouse where {where_clause};")
+    return "\n".join(queries)
+
 
 def measure_query(sql: str):
     start = time.time()
@@ -76,15 +101,12 @@ def main():
         insert_sql, id2attrs = generate_insert_sql(RECORD_NUM)
         res = run_client(insert_sql)
         if res.returncode != 0:
-            print(f"[ERROR] Insert failed:\n{res.stderr}", file=sys.stderr)
+            print(f"[ERROR] Insert failed:\n{res.stderr}")
             return
         print("   ✅ Insert successful")
 
-        query_ids = generate_query_ids(RECORD_NUM, QUERY_SAMPLE_SIZE)
-        query_sql = "\n".join([
-            f"select * from warehouse where flo = {id2attrs[wid][0]:.6f} and w_id = {wid} and capacity = {id2attrs[wid][1]} and location = '{id2attrs[wid][2]}';"
-            for wid in query_ids
-        ])
+        print(">> Generating queries with basic comparisons...")
+        query_sql = generate_query_sql(id2attrs, QUERY_SAMPLE_SIZE)
 
         print(">> Executing queries without index...")
         t1, out1 = measure_query(query_sql)
@@ -92,12 +114,15 @@ def main():
 
         print(">> Creating complex indexes...")
         index_statements = [
-            "create index warehouse(w_id, flo, capacity);"
+            "create index warehouse(w_id, flo);",
+            "create index warehouse(capacity, flo);",
+            "create index warehouse(location, capacity, flo);",
+            "create index warehouse(flo, capacity, w_id);"
         ]
         for stmt in index_statements:
             res = run_client(stmt)
             if res.returncode != 0:
-                print(f"[ERROR] Create index failed:\n{res.stderr}", file=sys.stderr)
+                print(f"[ERROR] Create index failed:\n{res.stderr}")
                 return
         print("   ✅ Indexes created")
 
@@ -129,6 +154,7 @@ def main():
         print(">> Stopping RMDB server...")
         server.send_signal(signal.SIGINT)
         server.wait()
+
 
 if __name__ == "__main__":
     main()

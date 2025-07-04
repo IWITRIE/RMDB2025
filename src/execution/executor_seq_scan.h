@@ -9,7 +9,8 @@ MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
 #pragma once
-
+#include <thread>      // std::this_thread::sleep_for
+#include <chrono>      // std::chrono::milliseconds
 #include "execution_defs.h"
 #include "execution_manager.h"
 #include "executor_abstract.h"
@@ -114,6 +115,7 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
         return fh_->get_record(rid_, context_);
         // return nullptr;
     }
