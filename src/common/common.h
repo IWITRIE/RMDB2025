@@ -55,7 +55,7 @@ struct Value
         float float_val; // float value
     };
     std::string str_val; // string value
-    int str_len;         // string的长度
+    int str_len;         // string的自身字符串的长度
 
     std::shared_ptr<RmRecord> raw; // raw record buffer
 

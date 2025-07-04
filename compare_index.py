@@ -86,7 +86,7 @@ def main():
         # 2. 生成带 flo 的查询语句
         query_ids = generate_query_ids(RECORD_NUM, QUERY_SAMPLE_SIZE)
         query_sql = "\n".join([
-            f"select * from warehouse where w_id = {wid} and flo = {id2flo[wid]:.6f};"
+            f"select * from warehouse where flo = {id2flo[wid]:.6f} and w_id = {wid};"
             for wid in query_ids
         ])
 
