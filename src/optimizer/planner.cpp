@@ -815,12 +815,57 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         
         // 1. 添加JOIN条件中涉及的列
         for (const auto& cond : join_plan->conds_) {
-            std::string left_col = cond.lhs_col.tab_name + "." + cond.lhs_col.col_name;
-            left_required.insert(left_col);
+            // 处理左值列
+            std::string left_col;
+            if (cond.lhs_col.tab_name.empty()) {
+                // 如果没有表名，需要推断表名
+                std::string inferred_table = infer_table_for_column(cond.lhs_col.col_name, join_plan);
+                if (!inferred_table.empty()) {
+                    left_col = inferred_table + "." + cond.lhs_col.col_name;
+                } else {
+                    // 如果无法推断，可能是聚合函数或其他特殊情况
+                    left_col = cond.lhs_col.col_name;
+                }
+            } else {
+                left_col = cond.lhs_col.tab_name + "." + cond.lhs_col.col_name;
+            }
             
+            // 判断左值属于哪个子树
+            if (column_belongs_to_subtree(left_col, join_plan->left_)) {
+                left_required.insert(left_col);
+            } else if (column_belongs_to_subtree(left_col, join_plan->right_)) {
+                right_required.insert(left_col);
+            } else {
+                // 如果都不属于，可能是跨表连接条件，两边都需要
+                left_required.insert(left_col);
+                right_required.insert(left_col);
+            }
+            
+            // 处理右值列
             if (!cond.is_rhs_val) {
-                std::string right_col = cond.rhs_col.tab_name + "." + cond.rhs_col.col_name;
-                right_required.insert(right_col);
+                std::string right_col;
+                if (cond.rhs_col.tab_name.empty()) {
+                    // 如果没有表名，需要推断表名
+                    std::string inferred_table = infer_table_for_column(cond.rhs_col.col_name, join_plan);
+                    if (!inferred_table.empty()) {
+                        right_col = inferred_table + "." + cond.rhs_col.col_name;
+                    } else {
+                        right_col = cond.rhs_col.col_name;
+                    }
+                } else {
+                    right_col = cond.rhs_col.tab_name + "." + cond.rhs_col.col_name;
+                }
+                
+                // 判断右值属于哪个子树
+                if (column_belongs_to_subtree(right_col, join_plan->left_)) {
+                    left_required.insert(right_col);
+                } else if (column_belongs_to_subtree(right_col, join_plan->right_)) {
+                    right_required.insert(right_col);
+                } else {
+                    // 如果都不属于，可能是跨表连接条件，两边都需要
+                    left_required.insert(right_col);
+                    right_required.insert(right_col);
+                }
             }
         }
         
@@ -848,7 +893,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
             }
             
             // 检查右子树的表
-            if (!found_in_left) {
+            //if (!found_in_left) {
                 if (auto right_scan = std::dynamic_pointer_cast<ScanPlan>(join_plan->right_)) {
                     if (col.find(right_scan->tab_name_ + ".") == 0) {
                         right_required.insert(col);
@@ -864,7 +909,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
                         }
                     }
                 }
-            }
+            //}
         }
         
         // 3. 递归对左右子树应用投影下推
@@ -948,6 +993,55 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
     return plan;
 }
 
+
+/**
+ * 推断列属于哪个表
+ */
+std::string Planner::infer_table_for_column(const std::string& col_name, std::shared_ptr<JoinPlan> join_plan) {
+    // 收集所有可能的表
+    std::set<std::string> all_tables = collect_table_names_from_plan(join_plan);
+    
+    std::string candidate_table;
+    int match_count = 0;
+    
+    // 检查每个表是否包含该列
+    for (const auto& table : all_tables) {
+        TabMeta& tab = sm_manager_->db_.get_table(table);
+        if (tab.is_col(col_name)) {
+            candidate_table = table;
+            match_count++;
+        }
+    }
+    
+    if (match_count == 1) {
+        return candidate_table;
+    } else if (match_count > 1) {
+        // 多个表都有该列，这是歧义情况，应该在分析阶段就被发现
+        // 这里可以抛出异常或者返回空字符串
+        throw AmbiguousColumnError(col_name);
+    }
+    
+    return ""; // 没有找到匹配的表
+}
+
+/**
+ * 判断列是否属于指定的子树
+ */
+bool Planner::column_belongs_to_subtree(const std::string& full_col_name, std::shared_ptr<Plan> subtree) {
+    // 提取表名
+    size_t dot_pos = full_col_name.find('.');
+    if (dot_pos == std::string::npos) {
+        return false; // 没有表名，无法判断
+    }
+    
+    std::string table_name = full_col_name.substr(0, dot_pos);
+    
+    // 收集子树中的所有表名
+    std::set<std::string> subtree_tables = collect_table_names_from_plan(subtree);
+    
+    return subtree_tables.count(table_name) > 0;
+}
+
 /**
  * 从条件列表中收集涉及的列
  */
@@ -987,24 +1081,27 @@ std::set<std::string> Planner::get_columns_from_tabcols(const std::vector<TabCol
  * 收集计划树中涉及的所有表名
  */
 std::set<std::string> Planner::collect_table_names_from_plan(std::shared_ptr<Plan> plan) {
-    std::set<std::string> tables;
+    std::set<std::string> table_names;
     
     if (auto scan_plan = std::dynamic_pointer_cast<ScanPlan>(plan)) {
-        tables.insert(scan_plan->tab_name_);
+        table_names.insert(scan_plan->tab_name_);
     } else if (auto join_plan = std::dynamic_pointer_cast<JoinPlan>(plan)) {
         auto left_tables = collect_table_names_from_plan(join_plan->left_);
         auto right_tables = collect_table_names_from_plan(join_plan->right_);
-        tables.insert(left_tables.begin(), left_tables.end());
-        tables.insert(right_tables.begin(), right_tables.end());
-    } else if (auto filter_plan = std::dynamic_pointer_cast<FilterPlan>(plan)) {
-        auto sub_tables = collect_table_names_from_plan(filter_plan->subplan_);
-        tables.insert(sub_tables.begin(), sub_tables.end());
+        table_names.insert(left_tables.begin(), left_tables.end());
+        table_names.insert(right_tables.begin(), right_tables.end());
     } else if (auto proj_plan = std::dynamic_pointer_cast<ProjectionPlan>(plan)) {
-        auto sub_tables = collect_table_names_from_plan(proj_plan->subplan_);
-        tables.insert(sub_tables.begin(), sub_tables.end());
+        auto subtree_tables = collect_table_names_from_plan(proj_plan->subplan_);
+        table_names.insert(subtree_tables.begin(), subtree_tables.end());
+    } else if (auto filter_plan = std::dynamic_pointer_cast<FilterPlan>(plan)) {
+        auto subtree_tables = collect_table_names_from_plan(filter_plan->subplan_);
+        table_names.insert(subtree_tables.begin(), subtree_tables.end());
+    } else if (auto sort_plan = std::dynamic_pointer_cast<SortPlan>(plan)) {
+        auto subtree_tables = collect_table_names_from_plan(sort_plan->subplan_);
+        table_names.insert(subtree_tables.begin(), subtree_tables.end());
     }
     
-    return tables;
+    return table_names;
 }
 
 /**
