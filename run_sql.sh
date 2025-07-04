@@ -107,16 +107,17 @@ run_sql_file() {
     cat "$sql_file"
     echo "----------------------------------------"
     
-    # 执行SQL
+    # 执行SQL并计时
     echo -e "${YELLOW}执行结果:${NC}"
     cd "$PROJECT_ROOT/rmdb_client/build"
-    
-    # 修复：使用更兼容的方式添加exit命令并执行
+    local start_time=$(date +%s%3N)
     {
         cat "$sql_file"
         echo "exit;"
     } | ./rmdb_client 2>&1
-    
+    local end_time=$(date +%s%3N)
+    local duration=$((end_time - start_time))
+    echo -e "${BLUE}本文件执行耗时: ${duration} ms${NC}"
     echo
 }
 
@@ -173,6 +174,7 @@ run_all_sql_files() {
     log_info "找到 $file_count 个SQL文件"
     
     local count=1
+    local total_start_time=$(date +%s%3N)
     for sql_file in $sql_files; do
         echo -e "\n${GREEN}[${count}/${file_count}]${NC}"
         run_sql_file "$sql_file"
@@ -183,9 +185,11 @@ run_all_sql_files() {
             sleep 1
         fi
     done
-    
+    local total_end_time=$(date +%s%3N)
+    local total_duration=$((total_end_time - total_start_time))
     echo "============================================================"
     echo -e "${GREEN}所有SQL文件执行完成!${NC}"
+    echo -e "${BLUE}总执行耗时: ${total_duration} ms${NC}"
     echo "============================================================"
 }
 
