@@ -48,3 +48,36 @@ abort;
 
 select * from events;
 drop table events;
+
+
+--HP
+create table events (eid int,title char(20),event_time date);
+create index idx_event_time on events(event_time);
+
+insert into events values (1, 'meeting', '2025-06-30');
+select * from events;
+update events set event_time = '2025-01-01' where eid = 1;
+select * from events;
+delete from events where event_time = '2025-01-01';
+
+insert into events values (1, 'meeting', '2025-06-30');
+select * from events;
+delete from events where event_time > '2025-01-01';
+select * from events;   
+drop table events;
+
+create table orders (oid int,customer char(10),order_time timestamp);
+create index idx_time on orders(order_time);
+insert into orders values (1, 'alice', '2023-07-01 12:00:00');
+select * from orders;
+update orders set order_time = '2023-07-02 13:30:00' where oid = 1;
+select * from orders;
+delete from orders where order_time < '2023-07-01 12:00:00';
+select * from orders;
+
+insert into orders values (1, 'alice', '2023-07-01 12:00:00');
+select * from orders;
+delete from orders where order_time >= '2023-07-01 12:00:00';
+select * from orders;
+
+drop table orders;

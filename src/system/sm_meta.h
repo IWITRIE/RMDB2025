@@ -61,6 +61,18 @@ struct ColMeta {
             // 考虑无tailing-zero的情况,这里要去掉后面的/0
             str.resize(std::min(str.find('\0'), (size_t)len));
             val.set_str(str);
+        } else if (type == TYPE_TIMESTAMP) {
+            std::string str = std::string((char *)(rec->data + offset), len);
+            // 考虑无tailing-zero的情况,这里要去掉后面的/0
+            str.resize(std::min(str.find('\0'), (size_t)len));
+            val.set_timestamp(str);
+        } else if (type == TYPE_DATE) {
+            std::string str = std::string((char *)(rec->data + offset), len);
+            // 考虑无tailing-zero的情况,这里要去掉后面的/0
+            str.resize(std::min(str.find('\0'), (size_t)len));
+            val.set_date(str);
+        } else {
+            throw IncompatibleTypeError(coltype2str(type), "have no this time type");
         }
         return val;
     }
