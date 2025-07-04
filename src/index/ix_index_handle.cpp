@@ -74,7 +74,7 @@ bool IxNodeHandle::leaf_lookup(const char *key, Rid **value)
     // 3. 如果存在，获取key对应的Rid，并赋值给传出参数value
     // 提示：可以调用lower_bound()和get_rid()函数。
     auto index = lower_bound(key);
-    if (memcmp(get_key(index), key, file_hdr->col_tot_len_) == 0)
+    if (index < page_hdr->num_key &&memcmp(get_key(index), key, file_hdr->col_tot_len_) == 0)
     {
         *value = get_rid(index);
         return true;
@@ -363,6 +363,7 @@ void IxIndexHandle::insert_into_parent(IxNodeHandle *old_node, const char *key, 
     {
         auto new_root = create_node();
         new_root->page_hdr->is_leaf = false;
+        new_root->page_hdr->parent=INVALID_PAGE_ID;
         new_root->page_hdr->num_key = 0;
         new_root->insert_pair(0, old_node->get_key(0), {old_node->get_page_no(), -1});
         new_root->insert_pair(1, key, {new_node->get_page_no(), -1});
@@ -375,8 +376,8 @@ void IxIndexHandle::insert_into_parent(IxNodeHandle *old_node, const char *key, 
     {
         auto parent = fetch_node(old_node->get_parent_page_no());
         parent->insert(key, {new_node->get_page_no(), -1});
-        buffer_pool_manager_->unpin_page(parent->get_page_id(), true);
-        if (parent->get_size() == parent->get_max_size())
+        //buffer_pool_manager_->unpin_page(parent->get_page_id(), true);
+        if (parent->get_size() == parent->get_max_size()-1)
         {
             auto spilt_parent = split((parent));
             insert_into_parent(parent, spilt_parent->get_key(0), spilt_parent, transaction);

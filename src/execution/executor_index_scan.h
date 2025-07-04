@@ -347,7 +347,7 @@ private:
                 *(int *)(key + offset) = std::numeric_limits<int>::min();
                 break;
             case TYPE_FLOAT:
-                *(float *)(key + offset) = std::numeric_limits<float>::min();
+                *(float *)(key + offset) = std::numeric_limits<float>::lowest();
                 break;
             case TYPE_STRING:
                 memset(key + offset, 0, index_meta_.cols[i].len);
