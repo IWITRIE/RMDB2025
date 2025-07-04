@@ -247,7 +247,9 @@ namespace ast
     struct OrderBy : public TreeNode
     {
         std::shared_ptr<Col> cols;
+        // 排序类型
         OrderByDir orderby_dir;
+        
         OrderBy(std::shared_ptr<Col> cols_, OrderByDir orderby_dir_) : cols(std::move(cols_)), orderby_dir(std::move(orderby_dir_)) {}
     };
 
@@ -369,20 +371,20 @@ namespace ast
         std::shared_ptr<GroupBy> group;
 
         bool has_sort;
-        std::shared_ptr<OrderBy> order;
+        std::vector<std::shared_ptr<OrderBy>> orders; // 可以有多个 ORDER BY 条件
 
         SelectStmt(std::vector<std::shared_ptr<Col>> cols_,
                    std::shared_ptr<TreeNode> from_clause_,
                    std::vector<std::shared_ptr<BinaryExpr>> conds_,
-                   std::shared_ptr<OrderBy> order_,
+                   std::vector<std::shared_ptr<OrderBy>> orders_,
                    std::shared_ptr<GroupBy> group_) : cols(std::move(cols_)),
                                                       from_clause(std::move(from_clause_)),
                                                       conds(std::move(conds_)),
                                                       group(std::move(group_)),
-                                                      order(std::move(order_))
-
+                                                      orders(std::move(orders_))
+                                                          
         {
-            has_sort = (bool)order;
+            has_sort = !orders.empty(); // 如果有 ORDER BY 条件，则 has_sort 为 true
             extractTablesFromClause();
         }
         void extractTablesFromClause()
@@ -482,6 +484,7 @@ namespace ast
         std::vector<std::shared_ptr<BinaryExpr>> sv_conds;
 
         std::shared_ptr<OrderBy> sv_orderby;
+        std::vector<std::shared_ptr<OrderBy>> sv_orderbys;
 
         std::shared_ptr<GroupBy> sv_groupby;
 

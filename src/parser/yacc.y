@@ -42,6 +42,7 @@ using namespace ast;
     std::shared_ptr<ast::BinaryExpr> sv_cond;
     std::vector<std::shared_ptr<ast::BinaryExpr>>* sv_conds;
     std::shared_ptr<ast::OrderBy> sv_orderby;
+    std::vector<std::shared_ptr<ast::OrderBy>>* sv_orderby_list;
     std::shared_ptr<ast::GroupBy> sv_groupby;
     int sv_orderby_dir;
     int sv_setKnobType;
@@ -89,7 +90,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 %type <sv_set_clauses> setClauses
 %type <sv_cond> condition
 %type <sv_conds> whereClause optWhereClause optJoinonClause
-%type <sv_orderby>  order_clause opt_order_clause
+%type <sv_orderby_list>  order_clause opt_order_clause
 %type <sv_orderby_dir> opt_asc_desc
 %type <sv_groupby>  opt_group_clause
 %type <sv_setKnobType> set_knob_type
@@ -593,7 +594,13 @@ opt_order_clause:
 order_clause:
       col  opt_asc_desc 
     { 
-        $$ = std::make_shared<OrderBy>($1, $2);
+        auto order_by = std::make_shared<OrderBy>($1, $2);
+        $$ = std::vector<std::shared_ptr<OrderBy>>{order_by}
+    }
+    |   order_clause ',' col opt_asc_desc
+    {
+        auto order_by = std::make_shared<OrderBy>($1, $2);
+        $$.push_back(order_by);
     }
     ;   
     
@@ -612,9 +619,18 @@ opt_group_clause:
     ;
 
 opt_asc_desc:
-    ASC          { $$ = OrderBy_ASC;     }
-    |  DESC      { $$ = OrderBy_DESC;    }
-    |       { $$ = OrderBy_DEFAULT; }
+    ASC          
+    { 
+        $$ = OrderBy_ASC;     
+    }
+    |  DESC      
+    {
+        $$ = OrderBy_DESC;    
+    }
+    |       
+    {
+        $$ = OrderBy_DEFAULT; 
+    }
     ;    
 
 set_knob_type:
