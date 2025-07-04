@@ -431,7 +431,7 @@ private:
                     int key_offset = 0;//记录在key里面的偏移量
                     int col_len = 0;
                     
-                    //TODO：HP：这里拆group-key里面的值的时候，要转回原本的数据类型再写入记录
+                    // 在group_key中查找对应的列
                     
                     bool has_found = false;
                     for(auto &group_col : group_cols_) {
