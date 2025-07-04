@@ -4,7 +4,7 @@ mkdir: cannot create directory ‘build’: File exists
 -- Build files have been written to: /root/sqldb/db/build
 [  5%] Built target common
 [ 11%] Built target analyze
-[ 17%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
+[ 14%] Building CXX object src/optimizer/CMakeFiles/planner.dir/planner.cpp.o
 [ 25%] Built target storage
 [ 34%] Built target index
 [ 42%] Built target recovery
@@ -26,13 +26,16 @@ In file included from /root/sqldb/db/src/optimizer/planner.cpp:16:
 /root/sqldb/db/src/execution/executor_index_scan.h:104:13: warning: variable 'usable_index_cols' set but not used [-Wunused-but-set-variable]
   104 |         int usable_index_cols = 0;
       |             ^
-/root/sqldb/db/src/optimizer/planner.cpp:875:41: warning: variable 'found_in_right' set but not used [-Wunused-but-set-variable]
-  875 |             bool found_in_left = false, found_in_right = false;
+/root/sqldb/db/src/optimizer/planner.cpp:876:41: warning: variable 'found_in_right' set but not used [-Wunused-but-set-variable]
+  876 |             bool found_in_left = false, found_in_right = false;
       |                                         ^
-/root/sqldb/db/src/optimizer/planner.cpp:1196:9: warning: variable 'eq_join_count' set but not used [-Wunused-but-set-variable]
- 1196 |     int eq_join_count = 0;
-      |         ^
-5 warnings generated.
+/root/sqldb/db/src/optimizer/planner.cpp:1230:24: warning: unused variable 'smaller_card' [-Wunused-variable]
+ 1230 |                 size_t smaller_card = std::min(left_card, right_card);
+      |                        ^~~~~~~~~~~~
+/root/sqldb/db/src/optimizer/planner.cpp:1304:12: warning: unused variable 'min_possible' [-Wunused-variable]
+ 1304 |     size_t min_possible = std::min(left_card, right_card);
+      |            ^~~~~~~~~~~~
+6 warnings generated.
 [ 71%] Linking CXX static library ../../lib/libplanner.a
 [ 71%] Built target planner
 [ 77%] Built target execution

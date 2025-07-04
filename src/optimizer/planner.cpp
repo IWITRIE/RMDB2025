@@ -279,7 +279,8 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
         // 收集顶层投影所需的列
         std::set<std::string> required_columns = get_columns_from_tabcols(projection_plan->sel_cols_);
         // 应用投影下推
-        projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
+
+        if(!projection_plan->is_select_all_)projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
     }
     /**
      * HQZ: 在这里添加调用添加FILTER 的问题
