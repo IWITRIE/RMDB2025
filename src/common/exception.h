@@ -44,7 +44,9 @@ enum class ExceptionType {
   /** 执行异常。 */
   EXECUTION = 12,
 };
-
+/**
+ * HQZ: 增加False的函数实例
+ */
 extern std::atomic<bool> global_disable_execution_exception_print;
 
 class Exception : public std::runtime_error {

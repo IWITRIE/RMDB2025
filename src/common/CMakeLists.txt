@@ -1,2 +1,2 @@
-set(SOURCES condition.cpp)
+set(SOURCES condition.cpp execption.cpp)
 add_library(common ${SOURCES})
