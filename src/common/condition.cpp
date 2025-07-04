@@ -29,6 +29,20 @@ static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmR
         str.resize(std::min(str.find('\0'), (size_t)len));
         val.set_str(str);
         break;}
+    case ColType::TYPE_TIMESTAMP:{
+        // 这里假设时间戳是以字符串形式存储的
+        std::string timestamp_str((char *)(rec->data + offset), len);
+        timestamp_str.resize(std::min(timestamp_str.find('\0'), (size_t)len));
+        val.set_timestamp(timestamp_str);
+        break;
+    }
+    case ColType::TYPE_DATE:{
+        // 这里假设日期是以字符串形式存储的
+        std::string date_str((char *)(rec->data + offset), len);
+        date_str.resize(std::min(date_str.find('\0'), (size_t)len));
+        val.set_date(date_str);
+        break;
+    }
     default:
         break;
     }

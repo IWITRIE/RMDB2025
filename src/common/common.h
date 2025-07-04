@@ -77,6 +77,18 @@ struct Value
         str_val = std::move(str_val_);
         str_len = str_val.size();
     }
+    void set_timestamp(std::string str_val_)
+    {
+        type = TYPE_TIMESTAMP;
+        str_val = std::move(str_val_);
+        str_len = str_val.size();
+    }
+    void set_date(std::string str_val_)
+    {
+        type = TYPE_DATE;
+        str_val = std::move(str_val_);
+        str_len = str_val.size();
+    }
     // 初始化raw,就是初始化数据，不太懂意义是啥
     void init_raw(int len)
     {
@@ -192,7 +204,7 @@ struct Value
                 throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
             }
         }
-        else if (new_type == TYPE_TIMESTAMP)
+        else if (new_type == TYPE_DATE)
         {
             if (type == TYPE_STRING)
             {

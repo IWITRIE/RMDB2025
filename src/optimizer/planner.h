@@ -59,7 +59,12 @@ class Planner {
 
     ColType interp_sv_type(ast::SvType sv_type) {
         std::map<ast::SvType, ColType> m = {
-            {ast::SV_TYPE_INT, TYPE_INT}, {ast::SV_TYPE_FLOAT, TYPE_FLOAT}, {ast::SV_TYPE_STRING, TYPE_STRING}};
+            {ast::SV_TYPE_INT, TYPE_INT},
+            {ast::SV_TYPE_FLOAT, TYPE_FLOAT},
+            {ast::SV_TYPE_STRING, TYPE_STRING},
+            {ast::SV_TYPE_TIMESTAMP, TYPE_TIMESTAMP},
+            {ast::SV_TYPE_DATE, TYPE_DATE}
+        };
         return m.at(sv_type);
     }
     /**
