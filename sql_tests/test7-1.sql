@@ -24,7 +24,8 @@ drop table course;
 
 -- 用例3：有索引 + 时间字段 + commit
 create table orders (oid int,customer char(10),order_time timestamp);
-create index idx_time on orders(order_time);
+
+create index orders (order_time);
 
 insert into orders values (1, 'alice', '2023-07-01 12:00:00');
 
@@ -37,7 +38,7 @@ drop table orders;
 
 -- 用例4：有索引 + 时间字段 + abort
 create table events (eid int,title char(20),event_time date);
-create index idx_event_time on events(event_time);
+create index events (event_time);
 
 insert into events values (1, 'meeting', '2025-06-30');
 
@@ -52,7 +53,7 @@ drop table events;
 
 --HP
 create table events (eid int,title char(20),event_time date);
-create index idx_event_time on events(event_time);
+create index events (event_time);
 
 insert into events values (1, 'meeting', '2025-06-30');
 select * from events;
@@ -67,7 +68,7 @@ select * from events;
 drop table events;
 
 create table orders (oid int,customer char(10),order_time timestamp);
-create index idx_time on orders(order_time);
+create index orders (order_time);
 insert into orders values (1, 'alice', '2023-07-01 12:00:00');
 select * from orders;
 update orders set order_time = '2023-07-02 13:30:00' where oid = 1;

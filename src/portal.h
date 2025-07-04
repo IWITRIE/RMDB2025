@@ -181,7 +181,8 @@ public:
     {
         if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan))
         {
-            if(x->has_agg_){
+            if(x->has_agg_ || x->group_cols_.size() > 0) {
+                // 如果有聚合函数或者分组列
                 return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
                                                         x->sel_cols_,x->sel_col_alias_, x->tbName_, x->alias_,x->group_cols_,x->having_conds_);
             }

@@ -129,7 +129,9 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             }
             
             // having 和 where 一样的处理
+            
             // 检查having的条件
+            //只有当有group的时候才有having
             get_clause(x->group->conds, query->having_conds);
             check_clause(query->tables,query->alias, query->having_conds);
             //这里需要把having的条件配对后面的recode格式，和投影的格式相同
