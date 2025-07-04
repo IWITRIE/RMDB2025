@@ -72,15 +72,11 @@ insert into grade values('C++',2,89);
 insert into grade values('C++',3,89.5);
 select id,MAX(score) as max_score,MIN(score) as min_score,SUM(score) as sum_score from grade group by id;
 --以上都是正确的
-select id,MAX(score) as max_score from grade group by id having COUNT(*) >
-3;
+select id,MAX(score) as max_score from grade group by id having COUNT(*) > 3;
 insert into grade values ('ParallelCompute',1,100);
-select id,MAX(score) as max_score from grade group by id having COUNT(*) >
-3;
-select id,MAX(score) as max_score,MIN(score) as min_score from grade group
-by id having COUNT(*) > 1 and MIN(score) > 88;
-select course ,COUNT(*) as row_num , COUNT(id) as student_num , MAX(score)
-as top_score, MIN(score) as lowest_score from grade group by course;
+select id,MAX(score) as max_score from grade group by id having COUNT(*) > 3;
+select id,MAX(score) as max_score,MIN(score) as min_score from grade group by id having COUNT(*) > 1 and MIN(score) > 88;
+select course ,COUNT(*) as row_num , COUNT(id) as student_num , MAX(score) as top_score, MIN(score) as lowest_score from grade group by course;
 drop table grade;
 
 -- 测试点三，都是报错
@@ -94,8 +90,7 @@ insert into grade values('ComputerNetworks',3,92.5);
 -- SELECT 列表中不能出现没有在 GROUP BY ⼦句中的⾮聚集列
 select id , score from grade group by course;
 -- WHERE ⼦句中不能⽤聚集函数作为条件表达式
-select id, MAX(score) as max_score where MAX(score) > 90 from grade group
-by id;
+select id, MAX(score) as max_score from grade where MAX(score) > 90  group by id;
 
 -- 测试点四orderby
 create table records (vendor char(5), invoice_number int, amount float);

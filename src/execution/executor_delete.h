@@ -40,38 +40,48 @@ public:
         context_ = context;
     }
 
+    /**
+     * 思路
+     */
     std::unique_ptr<RmRecord> Next() override
     {
         // 获取表级排它锁
         context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
+        
         for (auto &rid : rids_)
         {
+            // 获取记录
             auto pos = fh_->get_record(rid, context_);
             auto &rec = *pos;
+            
             // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 记录事务信息
             TransactionRecord(context_->txn_, rid, tab_name_, rec);
+            
             // Delete related indices
+            // 删除相关的索引
             for (auto &index : tab_.indexes)
             {
                 auto &index_handle = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols));
                 char key[index.col_tot_len];
                 int offset = 0;
-                for (size_t j = 0; j < index.col_num; j++)
+                for (int j = 0; j < index.col_num; j++)
                 {
-                    memcpy(key + offset, rec.data + index.cols.at(j).offset, index.cols.at(j).len);
-                    offset += index.cols.at(j).len;
+                    int len = index.cols.at(j).len;
+                    memcpy(key + offset, rec.data + index.cols.at(j).offset, len);
+                    offset += len;
                 }
-                index_handle->delete_entry(key, context_->txn_);
+                bool success = index_handle->delete_entry(key, context_->txn_);
+                if (!success)
+                {
+                    // TODO:这里以后要考虑如果不成功的话数据一致性的问题
+                    throw ExecutionException("DeleteExecutor: Failed to delete entry from index ");
+                }
             }
+            
             // Delete record
+            // 删除记录
             fh_->delete_record(rid, context_);
-            // 记录事务信息
-            // auto write_record =WriteRecord(WType::DELETE_TUPLE,tab_name_,rid,rec);
-            // context_->txn_->append_write_record(write_record);
-            // //记录日志
-            // DeleteLogRecord log_record(context_->txn_->get_transaction_id(),rec,rid,tab_name_);
-            // context_->log_mgr_->add_log_to_buffer(&log_record);
         }
 
         return nullptr;
