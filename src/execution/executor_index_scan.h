@@ -137,7 +137,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(conds_, rec))
+            if (check_Conditions(unuse_index_conds_, rec))
                 break;
             scan_->next();
         }
@@ -157,7 +157,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(conds_, rec))
+            if (check_Conditions(unuse_index_conds_, rec))
                 break;
         }
     }
