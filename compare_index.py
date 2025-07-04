@@ -40,7 +40,7 @@ def generate_insert_sql(record_num: int):
     这里我们让 flo = w_id，保证后续查询时能精确匹配。
     """
     id2flo = {}
-    sqls = [
+    sqls = ["drop table warehouse;",
         "create table warehouse (w_id int, name char(8), flo float);"
     ]
     for i in range(1, record_num + 1):
