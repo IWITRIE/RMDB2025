@@ -406,7 +406,7 @@ page_id_t IxIndexHandle::insert_entry(const char *key, const Rid &value, Transac
     int before_size = leaf_node->get_size();
     leaf_node->insert(key, value);
     bool is_inserted = before_size < leaf_node->get_size();
-    if (leaf_node->get_size() == leaf_node->get_max_size() && is_inserted)
+    if (leaf_node->get_size() == leaf_node->get_max_size()-1 && is_inserted)
     {
         auto new_node = split(leaf_node);
         if (file_hdr_->last_leaf_ == leaf_node->get_page_no())
