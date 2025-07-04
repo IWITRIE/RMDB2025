@@ -14,9 +14,9 @@ CLIENT_BIN = os.path.join(ROOT_DIR, "rmdb_client", "build", "rmdb_client")
 SERVER_WAIT = 1.0
 
 # 与示例中 3000 条数据保持一致
-RECORD_NUM = 3000
+RECORD_NUM = 30000
 # 随机抽取的查询条数，仅作性能测试
-QUERY_SAMPLE_SIZE = 2000
+QUERY_SAMPLE_SIZE = 200
 
 def run_client(sql: str) -> subprocess.CompletedProcess:
     sql = sql.strip()
@@ -40,7 +40,7 @@ def generate_insert_sql(record_num: int):
     这里我们让 flo = w_id，保证后续查询时能精确匹配。
     """
     id2flo = {}
-    sqls = [
+    sqls = ["drop table warehouse;",
         "create table warehouse (w_id int, name char(8), flo float);"
     ]
     for i in range(1, record_num + 1):

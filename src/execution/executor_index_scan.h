@@ -1,15 +1,10 @@
-/* Copyright (c) 2023 Renmin University of China
-RMDB is licensed under Mulan PSL v2.
-You can use this software according to the terms and conditions of the Mulan PSL v2.
-You may obtain a copy of Mulan PSL v2 at:
-        http://license.coscl.org.cn/MulanPSL2
-THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
-EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
-MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
-See the Mulan PSL v2 for more details. */
-
+/**
+ * HQZ: 这个是重构的代码，以解决原本的INDEX_SCAN 的代码结构的问题
+ */
 #pragma once
-
+#include <unordered_map>
+#include <algorithm>  // for std::find
+#include <limits>     // for std::numeric_limits
 #include "execution_defs.h"
 #include "execution_manager.h"
 #include "executor_abstract.h"
@@ -17,276 +12,151 @@ See the Mulan PSL v2 for more details. */
 #include "index/ix.h"
 #include "system/sm.h"
 
-struct ColRange
-{
-    bool has_lower_bound;
-    Value lower_val;
-    bool has_upper_bound;
-    Value upper_val;
-    bool has_equal_bound;
-    Value equal_val;
-    int equal_index;
-    ColRange()
-    {
-        has_lower_bound = false;
-        has_upper_bound = false;
-        has_equal_bound = false;
-    }
-};
-
 class IndexScanExecutor : public AbstractExecutor
 {
 private:
+    SmManager *sm_manager_;
     std::string tab_name_;             // 表名称
-    TabMeta tab_;                      // 表的元数据
-    std::vector<Condition> conds_;     // 扫描条件
+    TabMeta tab_meta_;                      // 表的元数据
+    std::vector<std::string>index_col_names_; // 需要Index索引的列
     RmFileHandle *fh_;                 // 表的数据文件句柄
     std::vector<ColMeta> cols_;        // 需要读取的字段
     size_t len_;                       // 选取出来的一条记录的长度
-    std::vector<Condition> fed_conds_; // 扫描条件，和conds_字段相同
 
-    std::vector<std::string> index_col_names_; // index scan涉及到的索引包含的字段
     IndexMeta index_meta_;                     // index scan涉及到的索引元数据
+
+    std::vector<Condition> use_index_conds_; //使用Index 索引的条件
+    std::vector<Condition> unuse_index_conds_; // 不使用Index索引的条件
+    
+    std::unordered_map<std::string, std::vector<Condition>> col2conds_;
 
     Rid rid_;
     std::unique_ptr<RecScan> scan_;
 
-    SmManager *sm_manager_;
-
-    int equal_col_num;                     // 等值且在索引中连续的条件的个数
-    std::vector<ColRange> other_col_range; // 不在等于范围内的条件的范围
 
 public:
+    /**
+     * HQZ: 这个是IndexScan的构造函数
+     * @param {SmManager *} sm_manager是系统管理器
+     * @param {std::string} tab_name 要扫描的表名
+     * @param {std::vector<Condition} conds 是扫描表的所有的条件包括INDEX_SCAN的条件和不能使用INDEX索引的条件
+     * @param {std::vector<std::string>}index_col_names 这里是所有要使用索引查询的索引列
+     * @param {Context}context 上下文管理器
+     * 
+     * 这里面要实现的功能：
+     * 1. 初始化基础部分的成员变量
+     * 2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
+     * 3. 要实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
+     * 4. 要实现col_name 对调用condtion 的映射
+     * 5. 同时在区分时也要区分大于和小于的处理，要在过滤条件中添加
+     */
     IndexScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, std::vector<std::string> index_col_names,
                       Context *context)
     {
-        sm_manager_ = sm_manager;
+        //1. 初始化基础部分的成员变量
+        sm_manager_=sm_manager;
+        tab_name_=tab_name;
+        tab_meta_=sm_manager_->db_.get_table(tab_name_);
+        index_col_names_=index_col_names;
+        fh_=sm_manager_->fhs_.at(tab_name_).get();
+        len_=tab_meta_.get_col_total_len();
         context_ = context;
-        tab_name_ = std::move(tab_name);
-        tab_ = sm_manager_->db_.get_table(tab_name_);
-        conds_ = std::move(conds);
-        // index_no_ = index_no;
-        index_col_names_ = index_col_names;
-        index_meta_ = *(tab_.get_index_meta(index_col_names_));
-
-        //bool is_prefix_match = (index_col_names_.size() < index_meta_.col_num);
-
-        fh_ = sm_manager_->fhs_.at(tab_name_).get();
-        cols_ = tab_.cols;
-        len_ = cols_.back().offset + cols_.back().len;
-        std::map<CompOp, CompOp> swap_op = {
-            {OP_EQ, OP_EQ},
-            {OP_NE, OP_NE},
-            {OP_LT, OP_GT},
-            {OP_GT, OP_LT},
-            {OP_LE, OP_GE},
-            {OP_GE, OP_LE},
-        };
-
-        // 构建列名到索引下标的map
-        std::unordered_map<std::string, int> col_name_to_index;
-        std::set<std::string> query_index_cols;
-        for (const auto &cond : conds_)
-        {
-            if (cond.is_rhs_val)
-            {
-                std::string col_name = (cond.lhs_col.tab_name == tab_name_) ? cond.lhs_col.col_name : cond.rhs_col.col_name;
-
-                // 检查是否是索引列
-                for (int i = 0; i < (int)index_meta_.col_num; i++)
-                {
-                    if (index_meta_.cols[i].name == col_name)
-                    {
-                        query_index_cols.insert(col_name);
-                        break;
-                    }
+        cols_ = tab_meta_.cols;
+        //2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
+        index_meta_=*(tab_meta_.get_index_meta(index_col_names_));
+        //3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
+        // 为所有条件设置元数据迭代器
+        for (auto &cond : conds) {
+            // 设置左列的元数据迭代器
+            auto lhs_pos = std::find_if(cols_.begin(), cols_.end(), 
+                [&](const ColMeta &col) { return col.name == cond.lhs_col.col_name; });
+            if (lhs_pos != cols_.end()) {
+                cond.lhs_colmeta_iter = lhs_pos;
+            }
+            
+            // 如果右边也是列，设置右列的元数据迭代器
+            if (!cond.is_rhs_val) {
+                auto rhs_pos = std::find_if(cols_.begin(), cols_.end(), 
+                    [&](const ColMeta &col) { return col.name == cond.rhs_col.col_name; });
+                if (rhs_pos != cols_.end()) {
+                    cond.rhs_colmeta_iter = rhs_pos;
                 }
             }
         }
-        // 第二步：只为连续的最左前缀建立映射
-        int usable_index_cols = 0;
-        for (int i = 0; i < (int)index_meta_.col_num; i++)
-        {
-            std::string index_col_name = index_meta_.cols[i].name;
-
-            if (query_index_cols.find(index_col_name) != query_index_cols.end())
-            {
-                // 找到匹配的查询列，添加到映射中
-                col_name_to_index[index_col_name] = i;
-                usable_index_cols++;
-            }
-            else
-            {
-                // 最左前缀中断，停止添加后续列
-                break;
-            }
-        }
-
-        fed_conds_.clear();
-
-        // 更新包含连续的等值条件个数、非等值条件的个数
-        other_col_range.resize(index_meta_.col_num);
-        equal_col_num = 0;
-
-        /**
-         * HQZ: 添加标记条件
-         */
-        std::vector<bool> handled_by_index(conds_.size(), false);
-        for (size_t i = 0; i < conds_.size(); i++)
-        {
-            auto &cond = conds_[i];
-            if (cond.lhs_col.tab_name != tab_name_)
-            {
-                // lhs is on other table, now rhs must be on this table
-                assert(!cond.is_rhs_val && cond.rhs_col.tab_name == tab_name_);
-                // swap lhs and rhs
-                std::swap(cond.lhs_col, cond.rhs_col);
-                cond.op = swap_op.at(cond.op);
-            } // 调整左边的列名一定在当前这个表上
-
-            // 如果左边的列名不在索引中或者右边不是常量值，直接跳过
-            if (col_name_to_index.find(cond.lhs_col.col_name) == col_name_to_index.end() || !cond.is_rhs_val)
-            {
-                // fed_conds_.push_back(cond);
-                continue;
-            }
-            ColRange &other_col = other_col_range[col_name_to_index[cond.lhs_col.col_name]];
-
-            switch (cond.op)
-            { // 当有大于条件，我们有下限
-            case OP_GT:
-            case OP_GE:
-                other_col.has_lower_bound = true;
-                other_col.lower_val = cond.rhs_val;
-                handled_by_index[i] = true;
-                break;
-            // 当有小于条件，我们有上限
-            case OP_LE:
-            case OP_LT:
-                other_col.has_upper_bound = true;
-                other_col.upper_val = cond.rhs_val;
-                handled_by_index[i] = true;
-                break;
-            // 当有等于条件，我们有等值条件
-            case OP_EQ:
-                other_col.has_equal_bound = true;
-                other_col.equal_val = cond.rhs_val;
-                other_col.equal_index = i;
-                handled_by_index[i] = true;
-                break;
-            default:
-                break;
-            }
-        }
-
-        // 现在我们查找连续的等值条件
-        std::vector<bool> continuous_equal_cond(conds_.size(), 0);
-
-        for (size_t i = 0; i < (size_t)index_meta_.col_num; i++)
-        {
-            if (other_col_range[i].has_equal_bound)
-            {
-                // 如果有等值条件，说明这个列是连续的
-                continuous_equal_cond[other_col_range[i].equal_index] = true;
-                equal_col_num++;
-            }
-            else if (other_col_range[i].has_lower_bound || other_col_range[i].has_upper_bound)
-            {
-                // 如果没有等值条件，但是有上下限条件，说明这个列不是连续的
-                // equal_col_num = 0;
-                break;
-            }
-        }
-
-        // 不连续的条件放入fed_cfed_conds_onds_中
-        for (size_t i = 0; i < conds_.size(); i++)
-        {
-            if (!handled_by_index[i])
-            {
-                fed_conds_.push_back(conds_[i]);
-            }
-            else
-            {
-                // 被索引处理的条件，检查是否需要额外过滤
-                auto &cond = conds_[i];
-                int col_idx = col_name_to_index[cond.lhs_col.col_name];
-
-                // 只有超出连续等值条件范围的条件才需要额外过滤
-                if (col_idx >= equal_col_num)
-                {
-                    fed_conds_.push_back(conds_[i]);
+        for (auto cond:conds){
+            //如果在Index_col_names_说明需要使用索引调用
+            //4. 实现列名到条件的映射
+            auto it=std::find(index_col_names_.begin(), index_col_names_.end(), cond.lhs_col.col_name);
+            if(it != index_col_names_.end()){
+                //就把这个cond放到use_index_conds_中
+                use_index_conds_.push_back(cond);
+                col2conds_[*it].push_back(cond); // 支持多条件
+                // 因为要确保大于和小于时不会返回等于的记录，所以需要将条件在不需要索引查找的添加
+                if(cond.op==OP_LT||cond.op==OP_GT){
+                    unuse_index_conds_.push_back(cond);
                 }
+            }else{
+                unuse_index_conds_.push_back(cond);
             }
         }
 
-        // 对cond进行预构建，进行类型转换操作
-        // TODO: 进行子查询执行,如注释代码
-        for (auto &cond : fed_conds_)
-        {
-            cond.lhs_colmeta_iter = get_col(cols_, cond.lhs_col);
-            // if (cond.rhs_type == CondRhsType::RHS_COL)
-            // {
-            //     cond.rhs_match_col = get_col(cols_, cond.rhs_col);
-            // }
-            // else
-
-            if (cond.is_rhs_val == 1)
-            {
-                cond.rhs_val.tocast(cond.lhs_colmeta_iter->type);
-            }
-        }
     }
-
+    /**
+     * HQZ: 这里实现初始化EXECUTOR 迭代器，并且找到第一个符合条件的RID
+     * 要实现的功能：
+     * 1. 首先要获取Index管理器的句柄
+     * 2. 其次要创建需要索引查找到KEY
+     * 3. 根据KEY创建scan_
+     * 4. 根据不使用索引的条件判断是否符合要求
+     */
     void beginTuple() override
     {
-        // 打开索引文件,获取索引管理
-        // 添加实现，来保证可以正确打开匹配到的索引文件
+        //1. 首先要获取Index管理器的句柄
+        // 这里要获取全部的index的名字，才能正确获得索引
         std::vector<std::string> full_index_col_names;
         for (const auto &col : index_meta_.cols)
         {
             full_index_col_names.push_back(col.name);
         }
         IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
-        // 创建空key
-        char *key = new char[index_meta_.col_tot_len];
-        int offset = build_equal_key(key);
-        build_lower_key(key, offset);
-        build_range_key(key, offset, true);
-        // 找到索引的下限
-        Iid lower = ih->lower_bound(key);
-        build_upper_key(key, offset);
-        build_range_key(key, offset, false);
-        // 找到索引的上限
-        Iid upper = ih->upper_bound(key);
-        delete[] key;
+        //2. 其次要创建需要索引查找到KEY的范围
+        char *lower_key=new char[index_meta_.col_tot_len];
+        char *upper_key=new char[index_meta_.col_tot_len];
+        build_lower_key(lower_key);
+        build_upper_key(upper_key);
 
-        // 构建扫描器
-        scan_ = std::make_unique<IxScan>(ih, lower, upper, sm_manager_->get_bpm());
-        // 遍历获取第一个元素
+        //3. 根据KEY创建scan_
+        auto lower_search_key=ih->lower_bound(lower_key);
+        auto upper_search_key=ih->upper_bound(upper_key);
+        scan_ = std::make_unique<IxScan>(ih, lower_search_key, upper_search_key, sm_manager_->get_bpm());
+        //4. 根据不使用索引的条件判断是否符合要求
         std::unique_ptr<RmRecord> rec;
         while (!scan_->is_end())
         {
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(fed_conds_, rec))
+            if (check_Conditions(unuse_index_conds_, rec))
                 break;
             scan_->next();
         }
+
+        delete[]lower_key;
+        delete[]upper_key;
     }
 
     void nextTuple() override
     {
         std::unique_ptr<RmRecord> rec;
+        if (scan_->is_end()) return;
         while (true)
         {
-            // 获取下一个记录
             scan_->next();
-            if (scan_->is_end())
-                break;
+            if (scan_->is_end()) break;
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
-            if (check_Conditions(fed_conds_, rec))
+            // 如果找到第一个符合条件的记录我们就跳出
+            if (check_Conditions(unuse_index_conds_, rec))
                 break;
         }
     }
@@ -305,238 +175,189 @@ public:
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
 private:
-    // 下面就是获取每一个key在内存中的具体位置地址
-    // 然后分类讨论生成
 
-    int build_equal_key(char *key)
+    /**
+     * HQZ: 这里实现构建范围，需要对5种类型都构建低值范围：
+     * 1. 等于：低值即为条件右值
+     * 2. 大于,大于等于将低值设置为右值
+     * 3. 小于，小于等于将低值这是为最小值
+     * 4. 默认设置为最小值
+     * 5. 如果没有对应的条件，那么应该创建最小值
+     */
+    void build_lower_key(char *key)
     {
-        int offset = 0;
-        for (int i = 0; i < equal_col_num; i++)
-        {
-            Value &val = other_col_range[i].equal_val;
-            val.tocast(index_meta_.cols[i].type);
-            switch (index_meta_.cols[i].type)
-            {
-            case TYPE_INT:
-                memcpy(key + offset, (void *)&val.int_val, sizeof(int));
-                break;
-            case TYPE_FLOAT:
-                memcpy(key + offset, (void *)&val.float_val, sizeof(float));
-                break;
-            case TYPE_STRING:
-                // 对于字符串类型，直接拷贝字符串内容到key中
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_len);
-                break;
-            case TYPE_TIMESTAMP:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_len);
-                break;
-            case TYPE_DATE:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_len);
-                break;
-            case TYPE_TIME:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_len);
-                break;
-            case TYPE_YEAR:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_len);
-                break;
-            default:
-                break;
-            }
-            offset += index_meta_.cols[i].len;
-        }
-        return offset;
-    }
-
-    void build_lower_key(char *key, int offset)
-    {
-        for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
-        {
-            switch (index_meta_.cols[i].type)
-            {
-            case TYPE_INT:
-                *(int *)(key + offset) = std::numeric_limits<int>::min();
-                break;
-            case TYPE_FLOAT:
-                *(float *)(key + offset) = std::numeric_limits<float>::lowest();
-                break;
-            case TYPE_STRING:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                break;
-            case TYPE_TIMESTAMP:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                break;
-            case TYPE_DATE:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                break;
-            case TYPE_TIME:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                break;
-            case TYPE_YEAR:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                break;
-            default:
-                break;
-            }
-            offset += index_meta_.cols[i].len;
-        }
-    }
-
-    void build_upper_key(char *key, int offset)
-    {
-        for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
-        {
-            switch (index_meta_.cols[i].type)
-            {
-            case TYPE_INT:
-                *(int *)(key + offset) = std::numeric_limits<int>::max();
-                break;
-            case TYPE_FLOAT:
-                *(float *)(key + offset) = std::numeric_limits<float>::max();
-                break;
-            case TYPE_STRING:
-                memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                break;
-            case TYPE_TIMESTAMP:
-                memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                break;
-            case TYPE_DATE:
-                memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                break;
-            case TYPE_TIME:
-                memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                break;
-            case TYPE_YEAR:
-                memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                break;
-            default:
-                break;
-            }
-            offset += index_meta_.cols[i].len;
-        }
-    }
-
-    // 构建范围键
-    void build_range_key(char *key, int start, bool is_lower_bound)
-    {
-        int offset = start;
-        for (int i = equal_col_num; i < (int)index_meta_.col_num; i++)
-        {
-            bool is_beyond_query_cols = (i >= (int)index_col_names_.size());
-
-            if (is_beyond_query_cols)
-            {
-                // 对于超出查询范围的列，设置为边界值
-                switch (index_meta_.cols[i].type)
-                {
-                case TYPE_INT:
-                    *(int *)(key + offset) = is_lower_bound ? std::numeric_limits<int>::min() : std::numeric_limits<int>::max();
-                    break;
-                case TYPE_FLOAT:
-                    *(float *)(key + offset) = is_lower_bound ? std::numeric_limits<float>::lowest() : std::numeric_limits<float>::max();
-                    break;
-                case TYPE_STRING:
-                    if (is_lower_bound)
-                    {
-                        memset(key + offset, 0, index_meta_.cols[i].len);
+        int offset=0;
+        for(int i=0;i<index_meta_.col_num;++i){
+            auto col=index_meta_.cols[i];
+            auto it = col2conds_.find(col.name);
+            if (it != col2conds_.end()) {
+                const auto &conds = it->second;
+                // 找到最严格的下界条件
+                Condition best_lower_cond;
+                bool has_lower = false;
+                for (const auto &cond : conds) {
+                    if (cond.op == OP_EQ) {
+                        // 等于条件优先级最高
+                        best_lower_cond = cond;
+                        has_lower = true;
+                        break;
+                    } else if (cond.op == OP_GT || cond.op == OP_GE) {
+                        if (!has_lower || 
+                            (has_lower && is_better_lower_bound(cond, best_lower_cond)) ){
+                            best_lower_cond = cond;
+                            has_lower = true;
+                        }
                     }
-                    else
-                    {
-                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                    }
-                    break;
-                case TYPE_TIMESTAMP:
-                    if (is_lower_bound)
-                    {
-                        memset(key + offset, 0, index_meta_.cols[i].len);
-                    }
-                    else
-                    {
-                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                    }
-                    break;
-                case TYPE_DATE:
-                    if (is_lower_bound)
-                    {
-                        memset(key + offset, 0, index_meta_.cols[i].len);
-                    }
-                    else
-                    {
-                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                    }
-                    break;
-                case TYPE_TIME:
-                    if (is_lower_bound)
-                    {
-                        memset(key + offset, 0, index_meta_.cols[i].len);
-                    }
-                    else
-                    {
-                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                    }
-                    break;
-                case TYPE_YEAR:
-                    if (is_lower_bound)
-                    {
-                        memset(key + offset, 0, index_meta_.cols[i].len);
-                    }
-                    else
-                    {
-                        memset(key + offset, 0xFF, index_meta_.cols[i].len);
-                    }
-                    break;
-                default:
-                    break;
                 }
-                offset += index_meta_.cols[i].len;
-                continue;
+                if (has_lower) {
+                    if (best_lower_cond.op == OP_EQ || 
+                        best_lower_cond.op == OP_GT || 
+                        best_lower_cond.op == OP_GE) {
+                        write_condition_rhs_val_to_key(key + offset, best_lower_cond);
+                    } else {
+                        write_min_to_key(key + offset, col.type, col.len);
+                    }
+                } else {
+                    write_min_to_key(key + offset, col.type, col.len);
+                }
+            } else {
+                write_min_to_key(key + offset, col.type, col.len);
             }
+            offset += col.len;
+        }
+    }
+    /**
+     * HQZ: 这里实现构建范围，需要对5种类型都构建高值范围：
+     * 1. 等于：直接创建右值
+     * 2. 大于、大于等于：创建创建最大值
+     * 3. 小于、小于等于：直接创建右值
+     * 4. 默认情况：创建等长的最大值
+     * 5. 没有条件：直接创建最大值
+     */
+    void build_upper_key(char *key)
+    {
+        int offset=0;
+        for(int i=0;i<index_meta_.col_num;++i){
+            auto col=index_meta_.cols[i];
+            auto it = col2conds_.find(col.name);
+            if(it != col2conds_.end()){
+                const auto &conds = it->second;
+                // 找到最严格的上界条件
+                Condition best_upper_cond;
+                bool has_upper = false;
+                for (const auto &cond : conds) {
+                    if (cond.op == OP_EQ) {
+                        // 等于条件优先级最高
+                        best_upper_cond = cond;
+                        has_upper = true;
+                        break;
+                    } else if (cond.op == OP_LT || cond.op == OP_LE) {
+                        if (!has_upper || 
+                            (has_upper &&  is_better_upper_bound(cond, best_upper_cond)) ){
+                            best_upper_cond = cond;
+                            has_upper = true;
+                        }
+                    }
+                }
+                if (has_upper) {
+                    if (best_upper_cond.op == OP_EQ || 
+                        best_upper_cond.op == OP_LT || 
+                        best_upper_cond.op == OP_LE) {
+                        write_condition_rhs_val_to_key(key + offset, best_upper_cond);
+                    } else {
+                        write_max_to_key(key + offset, col.type, col.len);
+                    }
+                } else {
+                    write_max_to_key(key + offset, col.type, col.len);
+                }
+            }else{
+                write_max_to_key(key + offset, col.type, col.len);
+            }
+            offset+=col.len;
+        }
+    }
+    /**
+     * HQZ: 实现将condition的右值写入key的函数
+     */
+    void write_condition_rhs_val_to_key(char *key, const Condition &cond){
+        switch (cond.rhs_val.type)
+        {
+        case TYPE_INT:
+            *reinterpret_cast<int*>(key) = cond.rhs_val.int_val;
+            break;
+        case TYPE_FLOAT:
+            *reinterpret_cast<float*>(key) = cond.rhs_val.float_val;
+            break;
+        default:
+            memcpy(key,cond.rhs_val.str_val.c_str(),cond.rhs_val.str_len);
+            break;
+        }
+    }
+   
+    /**
+     * HQZ: 这里实现向内存中写入极值的函数，分别是写入最大值和写入最小值
+     */
+    void write_max_to_key(char *key,ColType type,int len){
+        switch (type)
+        {
+        case TYPE_INT:
+            *reinterpret_cast<int*>(key) = std::numeric_limits<int>::max();
+            break;
+        case TYPE_FLOAT:
+            *reinterpret_cast<float*>(key) = std::numeric_limits<float>::max();
+            break;
+        default:
+            memset(key, 0xFF, len);
+            break;
+        }
+    }
+    void write_min_to_key(char *key,ColType type,int len){
+        switch (type)
+        {
+        case TYPE_INT:
+            *reinterpret_cast<int*>(key) = std::numeric_limits<int>::min();
+            break;
+        case TYPE_FLOAT:
+            *reinterpret_cast<float*>(key) = std::numeric_limits<float>::lowest();
+            break;
+        default:
+            memset(key, 0, len);
+            break;
+        }
+    }
 
-            bool need_fill = is_lower_bound ? other_col_range[i].has_lower_bound : other_col_range[i].has_upper_bound;
-            Value &val = is_lower_bound ? other_col_range[i].lower_val : other_col_range[i].upper_val;
-            if (!need_fill)
-            {
-                break;
-            }
-            // 强制转换类型，是的我们根据列名类别然后使用分支语句能够很好地处理不同类型
-            val.tocast(index_meta_.cols[i].type);
-
-            switch (index_meta_.cols[i].type)
-            {
-            case TYPE_INT:
-                memcpy(key + offset, (void *)&val.int_val, sizeof(int));
-                break;
-            case TYPE_FLOAT:
-                memcpy(key + offset, (void *)&val.float_val, sizeof(float));
-                break;
-            case TYPE_STRING:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
-                break;
-            case TYPE_TIMESTAMP:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
-                break;
-            case TYPE_DATE:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
-                break;
-            case TYPE_TIME:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
-                break;
-            case TYPE_YEAR:
-                memset(key + offset, 0, index_meta_.cols[i].len);
-                memcpy(key + offset, val.str_val.c_str(), val.str_val.size());
-                break;
-            default:
-                break;
-            }
-            offset += index_meta_.cols[i].len;
+    bool is_better_lower_bound(const Condition& new_cond, const Condition& current_best) {
+        if (new_cond.rhs_val.type != current_best.rhs_val.type) {
+            // 类型不匹配时的处理
+            return false;
+        }
+        
+        switch (new_cond.rhs_val.type) {
+        case TYPE_INT:
+            return new_cond.rhs_val.int_val > current_best.rhs_val.int_val;
+        case TYPE_FLOAT:
+            return new_cond.rhs_val.float_val > current_best.rhs_val.float_val;
+        case TYPE_STRING:
+            return new_cond.rhs_val.str_val > current_best.rhs_val.str_val;
+        default:
+            return false;
+        }
+    }
+    bool is_better_upper_bound(const Condition& new_cond, const Condition& current_best) {
+        if (new_cond.rhs_val.type != current_best.rhs_val.type) {
+            // 类型不匹配时的处理
+            return false;
+        }
+        
+        switch (new_cond.rhs_val.type) {
+        case TYPE_INT:
+            return new_cond.rhs_val.int_val < current_best.rhs_val.int_val; // 注意：上界要选更小的
+        case TYPE_FLOAT:
+            return new_cond.rhs_val.float_val < current_best.rhs_val.float_val;
+        case TYPE_STRING:
+            return new_cond.rhs_val.str_val < current_best.rhs_val.str_val;
+        default:
+            return false;
         }
     }
 };

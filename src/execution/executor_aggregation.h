@@ -562,7 +562,7 @@ private:
         }
     }
     // 对cols中每个聚合函数进行计算
-    void cul_every_aggr(std::vector<TabCol> &cols, std::__1::unique_ptr<RmRecord> &rec, std::string &group_key, std::unordered_map<std::string, std::vector<float>> &results, std::unordered_map<std::string, int> &group_count)
+    void cul_every_aggr(std::vector<TabCol> &cols, std::unique_ptr<RmRecord> &rec, std::string &group_key, std::unordered_map<std::string, std::vector<float>> &results, std::unordered_map<std::string, int> &group_count)
     {
         for (int i = 0; i < cols.size(); i++)
         {

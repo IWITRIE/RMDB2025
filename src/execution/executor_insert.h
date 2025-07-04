@@ -48,6 +48,7 @@ public:
         // Make record buffer
         // 构建记录
         RmRecord rec(fh_->get_file_hdr().record_size);
+        memset(rec.data, 0, fh_->get_file_hdr().record_size); 
         for (size_t i = 0; i < values_.size(); i++)
         {
             const auto &col = tab_.cols[i];
