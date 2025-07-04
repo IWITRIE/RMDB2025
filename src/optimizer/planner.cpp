@@ -28,6 +28,7 @@ See the Mulan PSL v2 for more details. */
  *      1. 如果完全匹配字段，则调用索引，返回TRUE
  *      2. 如果前缀匹配字段，则调用索引，返回TRUE
  */
+// 修改 planner.cpp 中的 get_index_cols 函数
 bool Planner::get_index_cols(std::string tab_name, std::vector<Condition> curr_conds, std::vector<std::string> &index_col_names)
 {
     index_col_names.clear();
@@ -48,40 +49,34 @@ bool Planner::get_index_cols(std::string tab_name, std::vector<Condition> curr_c
     
     TabMeta &tab = sm_manager_->db_.get_table(tab_name);
     
-    // 手动实现最左前缀匹配，而不依赖 is_index 修改参数
+    // 寻找最佳匹配的索引
     std::vector<std::string> best_match_cols;
-    int best_consecutive_match = 0;
+    int best_match_score = 0;
     
     for (const auto &index : tab.indexes) {
-        if (index.col_num > 0) {
-            // 检查是否包含索引的第一列
-            std::string first_index_col = index.cols[0].name;
-            
-            if (available_cols.find(first_index_col) != available_cols.end()) {
-                // 计算连续匹配的列数
-                std::vector<std::string> current_match;
-                int consecutive_match = 0;
-                
-                for (size_t i = 0; i < index.col_num; ++i) {
-                    if (available_cols.find(index.cols[i].name) != available_cols.end()) {
-                        current_match.push_back(index.cols[i].name);
-                        consecutive_match++;
-                    } else {
-                        break; // 连续匹配中断
-                    }
-                }
-                
-                // 更新最佳匹配
-                if (consecutive_match > best_consecutive_match) {
-                    best_consecutive_match = consecutive_match;
-                    best_match_cols = current_match;
-                }
+        std::vector<std::string> current_match;
+        int match_score = 0;
+        
+        // 检查这个索引能匹配多少查询条件
+        for (const auto &index_col : index.cols) {
+            if (available_cols.find(index_col.name) != available_cols.end()) {
+                current_match.push_back(index_col.name);
+                match_score++;
+            } else {
+                // 如果是连续匹配，遇到不匹配的就停止
+                break;
             }
+        }
+        
+        // 如果这个索引的匹配度更好，更新最佳匹配
+        if (match_score > best_match_score && !current_match.empty()) {
+            best_match_score = match_score;
+            best_match_cols = current_match;
         }
     }
     
-    if (best_consecutive_match > 0) {
-        index_col_names = best_match_cols; // 这里是按索引顺序的列名
+    if (best_match_score > 0) {
+        index_col_names = best_match_cols;
         return true;
     }
     
