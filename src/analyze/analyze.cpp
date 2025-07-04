@@ -129,13 +129,25 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             }
             
             // having 和 where 一样的处理
-            
             // 检查having的条件
             //只有当有group的时候才有having
             get_clause(x->group->conds, query->having_conds);
+            // 可能存在投影列为别名，这里把别名对应回去
+            for(auto &cond : query->having_conds){
+                for (int j = 0; j < query->col_aliases.size(); j++)
+                {
+                    if (cond.lhs_col.col_name == query->col_aliases[j])
+                    {
+                        cond.lhs_col.col_name= query->cols[j].col_name; // 把别名对应回去
+                        cond.lhs_col.tab_name = query->cols[j].tab_name; // 把别名对应回去
+                        cond.lhs_col.aggr = query->cols[j].aggr; // 把别名对应回去
+                        break;
+                    }
+                }
+            }
             check_having_clause(query->tables,query->alias, query->having_conds);
+            
             //这里需要把having的条件配对后面的recode格式，和投影的格式相同
-
             // 检查合法性、给 group by 子句中的列补全表名
             for (auto &group_col : query->group_cols)
             {
