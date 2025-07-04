@@ -924,12 +924,11 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         std::vector<TabCol> projected_cols;
         std::vector<std::string> projected_aliases;
         
-        // 1. 添加扫描条件中需要的列
-        auto cond_columns = get_columns_from_conditions(scan_plan->conds_);
+
         
-        // 2. 合并所有需要的列
+        // 3. 合并所有需要的列
         std::set<std::string> all_needed_columns = required_columns;
-        all_needed_columns.insert(cond_columns.begin(), cond_columns.end());
+
         
         // 3. 根据需要的列创建投影列表
         for (const auto& col_meta : scan_plan->cols_) {
