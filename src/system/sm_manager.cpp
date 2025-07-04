@@ -290,6 +290,8 @@ void SmManager::create_index(const std::string &tab_name, const std::vector<std:
         std::vector<Rid> tmp_result;
         if (ih->get_value(key, &tmp_result, context->txn_))
         {
+            ihs_.erase(ix_manager_->get_index_name(tab_name, cols));
+            ix_manager_->destroy_index(tab_name,cols);
             throw RMDBError("Index duplicate key error");
         }
         ih->insert_entry(key, rm_scan.rid(), context == nullptr ? nullptr : context->txn_);

@@ -33,7 +33,7 @@ struct TabCol
     std::string tab_name;
     // 列名
     std::string col_name;
-    //聚合函数
+    // 聚合函数
     ast::AggregationType aggr;
     // 这里比的啥？？？HP疑问
     friend bool operator<(const TabCol &x, const TabCol &y)
@@ -89,6 +89,18 @@ struct Value
         str_val = std::move(str_val_);
         str_len = str_val.size();
     }
+    void set_time(std::string str_val_)
+    {
+        type = TYPE_TIME;
+        str_val = std::move(str_val_);
+        str_len = str_val.size();
+    }
+    void set_year(std::string str_val_)
+    {
+        type = TYPE_YEAR;
+        str_val = std::move(str_val_);
+        str_len = str_val.size();
+    }
     // 初始化raw,就是初始化数据，不太懂意义是啥
     void init_raw(int len)
     {
@@ -113,7 +125,8 @@ struct Value
             memset(raw->data, 0, len);
             memcpy(raw->data, str_val.c_str(), str_val.size());
         }
-        else if (type == TYPE_TIMESTAMP){
+        else if (type == TYPE_TIMESTAMP)
+        {
             if (len < (int)str_val.size())
             {
                 throw StringOverflowError();
@@ -122,6 +135,24 @@ struct Value
             memcpy(raw->data, str_val.c_str(), str_val.size());
         }
         else if (type == TYPE_DATE)
+        {
+            if (len < (int)str_val.size())
+            {
+                throw StringOverflowError();
+            }
+            memset(raw->data, 0, len);
+            memcpy(raw->data, str_val.c_str(), str_val.size());
+        }
+        else if (type == TYPE_TIME)
+        {
+            if (len < (int)str_val.size())
+            {
+                throw StringOverflowError();
+            }
+            memset(raw->data, 0, len);
+            memcpy(raw->data, str_val.c_str(), str_val.size());
+        }
+        else if (type == TYPE_YEAR)
         {
             if (len < (int)str_val.size())
             {
@@ -166,29 +197,36 @@ struct Value
             // } else if (type == TYPE_FLOAT) {
             //     set_str(std::to_string(float_val));
             // }
-            if( type == TYPE_TIMESTAMP){
-                //啥也不干，无需转换
+            if (type == TYPE_TIMESTAMP)
+            {
+                // 啥也不干，无需转换
                 type = TYPE_STRING;
             }
             else if (type == TYPE_DATE)
             {
-                //啥也不干，无需转换
+                // 啥也不干，无需转换
+                type = TYPE_STRING;
+            }
+            else if (type == TYPE_TIME)
+            {
+                // 啥也不干，无需转换
+                type = TYPE_STRING;
+            }
+            else if (type == TYPE_YEAR)
+            {
+                // 啥也不干，无需转换
                 type = TYPE_STRING;
             }
             else if (type == TYPE_INT || type == TYPE_FLOAT)
             {
                 set_str(std::to_string(int_val)); // 这里转换成字符串类型
             }
-            else if (type == TYPE_STRING)
+            else
             {
-            }
-            else{
                 throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
             }
-            
-            
         }
-        else if(new_type == TYPE_TIMESTAMP)
+        else if (new_type == TYPE_TIMESTAMP)
         {
             if (type == TYPE_STRING)
             {
@@ -220,6 +258,38 @@ struct Value
                 throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
             }
         }
+        else if (new_type == TYPE_TIME)
+        {
+            if (type == TYPE_STRING)
+            {
+                // 检查格式
+                if (!check_time_format(str_val))
+                {
+                    throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
+                }
+                type = TYPE_STRING; // 这里转换成字符串类型
+            }
+            else
+            {
+                throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
+            }
+        }
+        else if (new_type == TYPE_YEAR)
+        {
+            if (type == TYPE_STRING)
+            {
+                // 检查格式
+                if (!check_year_format(str_val))
+                {
+                    throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
+                }
+                type = TYPE_STRING; // 这里转换成字符串类型
+            }
+            else
+            {
+                throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
+            }
+        }
         else
         {
             throw IncompatibleTypeError(coltype2str(type), coltype2str(new_type));
@@ -227,16 +297,16 @@ struct Value
         type = new_type; // update type after casting
         return;
     }
-    //检查TIMESTAMP的格式
+    // 检查TIMESTAMP的格式
     bool check_timestamp_format(const std::string &timestamp_str) const
     {
         // 类似'2025-07-03 14:30:00'
         if (timestamp_str.size() != 19) // 'YYYY-MM-DD HH:MM:SS' 长度为19
             return false;
-            
+
         if (timestamp_str[4] != '-' || timestamp_str[7] != '-' || timestamp_str[10] != ' ' || timestamp_str[13] != ':' || timestamp_str[16] != ':')
             return false; // 检查分隔符是否正确
-            
+
         // 检查年月日时分秒是否都是数字
         for (int i = 0; i < timestamp_str.size(); ++i)
         {
@@ -245,7 +315,7 @@ struct Value
             if (!isdigit(timestamp_str[i]))
                 return false;
         }
-        
+
         return true; // 格式正确
     }
     // 检查DATE的格式
@@ -263,6 +333,42 @@ struct Value
             if (i == 4 || i == 7) // 分隔符位置
                 continue;
             if (!isdigit(timestamp_str[i]))
+                return false;
+        }
+
+        return true; // 格式正确
+    }
+    // 检查TIME的格式
+    bool check_time_format(const std::string &timestamp_str) const
+    {
+        // 类似'14:30:00'
+        if (timestamp_str.size() != 8) // 'HH:MM:SS' 长度为8
+            return false;
+        if (timestamp_str[2] != ':' || timestamp_str[5] != ':')
+            return false; // 检查分隔符是否正确
+
+        // 检查时分秒是否都是数字
+        for (int i = 0; i < timestamp_str.size(); ++i)
+        {
+            if (i == 2 || i == 5) // 分隔符位置
+                continue;
+            if (!isdigit(timestamp_str[i]))
+                return false;
+        }
+
+        return true; // 格式正确
+    }
+    // 检查YEAR的格式
+    bool check_year_format(const std::string &year_str) const
+    {
+        // 类似'2025'
+        if (year_str.size() != 4) // 'YYYY' 长度为4
+            return false;
+
+        // 检查是否都是数字
+        for (char c : year_str)
+        {
+            if (!isdigit(c))
                 return false;
         }
 
@@ -314,6 +420,10 @@ struct Value
             return str_val < other.str_val; // 这里比较字符串
         case TYPE_DATE:
             return str_val < other.str_val; // 这里比较字符串
+        case TYPE_TIME:
+            return str_val < other.str_val; // 这里比较字符串
+        case TYPE_YEAR:
+            return str_val < other.str_val; // 这里比较字符串
         default:
             throw InternalError("Unknown value type");
         }
@@ -335,6 +445,10 @@ struct Value
         case TYPE_TIMESTAMP:
             return str_val > other.str_val; // 这里比较字符串
         case TYPE_DATE:
+            return str_val > other.str_val; // 这里比较字符串
+        case TYPE_TIME:
+            return str_val > other.str_val; // 这里比较字符串
+        case TYPE_YEAR:
             return str_val > other.str_val; // 这里比较字符串
         default:
             throw InternalError("Unknown value type");

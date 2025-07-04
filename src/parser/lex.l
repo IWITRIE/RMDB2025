@@ -80,6 +80,9 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
     /* 时间类型 */
 "TIMESTAMP" { return TIMESTAMP; }
 "DATE" { return DATE; }
+"TIME" { return TIME; }
+"YEAR" { return YEAR; }
+"DATETIME" { return DATETIME; }
 
 "INDEX" { return INDEX; }
 "AND" { return AND; }

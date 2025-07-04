@@ -279,7 +279,8 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
         // 收集顶层投影所需的列
         std::set<std::string> required_columns = get_columns_from_tabcols(projection_plan->sel_cols_);
         // 应用投影下推
-        projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
+
+        if(!projection_plan->is_select_all_)projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
     }
     /**
      * HQZ: 在这里添加调用添加FILTER 的问题
@@ -924,12 +925,11 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         std::vector<TabCol> projected_cols;
         std::vector<std::string> projected_aliases;
         
-        // 1. 添加扫描条件中需要的列
-        auto cond_columns = get_columns_from_conditions(scan_plan->conds_);
+
         
-        // 2. 合并所有需要的列
+        // 3. 合并所有需要的列
         std::set<std::string> all_needed_columns = required_columns;
-        all_needed_columns.insert(cond_columns.begin(), cond_columns.end());
+
         
         // 3. 根据需要的列创建投影列表
         for (const auto& col_meta : scan_plan->cols_) {
@@ -947,7 +947,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         }
         
         // 4. 如果投影列数少于原始列数，创建投影节点
-        if (projected_cols.size() < scan_plan->cols_.size()) {
+        //if (projected_cols.size() < scan_plan->cols_.size()) {
             std::vector<std::string> table_names = {scan_plan->tab_name_};
             std::vector<std::string> aliases = {scan_plan->alias_};
             
@@ -957,7 +957,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
             );
             
             return projection_plan;
-        }
+        //}
         
         return plan;
         
@@ -1110,9 +1110,8 @@ std::set<std::string> Planner::collect_table_names_from_plan(std::shared_ptr<Pla
 size_t Planner::get_table_cardinality(const std::string& table_name){
     return sm_manager_->get_table_cardinality(table_name);
 }
-
 /**
- * HQZ: 估算连接查询的选择性
+ * HQZ: 估算连接查询的选择性（优化版本）
  */
 double Planner::estimate_condition_selectivity(const std::vector<Condition>& conditions, const std::string& table_name) {
     if (conditions.empty()) {
@@ -1120,36 +1119,198 @@ double Planner::estimate_condition_selectivity(const std::vector<Condition>& con
     }
     
     double selectivity = 1.0;
+    double min_eq_selectivity = 1.0;  // 跟踪等值条件的最小选择性
+    bool has_eq_condition = false;
+    
+    // 获取表的基数，用于更准确的选择性估算
+    size_t table_cardinality = get_table_cardinality(table_name);
     
     for (const auto& cond : conditions) {
         if (cond.lhs_col.tab_name == table_name && cond.is_rhs_val) {
             double cond_selectivity;
             
             switch (cond.op) {
-                case OP_EQ:
-                    cond_selectivity = 0.1;  // 等值查询选择性
+                case OP_EQ: {
+                    has_eq_condition = true;
+                    // 基于表大小的更合理的NDV估算
+                    if (table_cardinality > 0) {
+                        if (table_cardinality < 100) {
+                            // 小表：假设50%的列有唯一值
+                            cond_selectivity = 2.0 / table_cardinality;
+                        } else if (table_cardinality < 1000) {
+                            // 中小表：假设30%的列有唯一值  
+                            cond_selectivity = 1.0 / (table_cardinality * 0.3);
+                        } else if (table_cardinality < 100000) {
+                            // 中等表：假设20%的列有唯一值
+                            cond_selectivity = 1.0 / (table_cardinality * 0.2);
+                        } else {
+                            // 大表：假设10%的列有唯一值
+                            cond_selectivity = 1.0 / (table_cardinality * 0.1);
+                        }
+                        // 确保选择性在合理范围内
+                        cond_selectivity = std::max(0.0001, std::min(0.5, cond_selectivity));
+                    } else {
+                        cond_selectivity = 0.1;  // 默认选择性
+                    }
+                    min_eq_selectivity = std::min(min_eq_selectivity, cond_selectivity);
                     break;
-                case OP_NE:
-                    cond_selectivity = 0.9;  // 不等查询选择性
+                }
+                case OP_NE: {
+                    // 不等条件：1 - 等值选择性，但通常更接近1
+                    double eq_selectivity;
+                    if (table_cardinality > 0) {
+                        if (table_cardinality < 100) {
+                            eq_selectivity = 2.0 / table_cardinality;
+                        } else if (table_cardinality < 1000) {
+                            eq_selectivity = 1.0 / (table_cardinality * 0.3);
+                        } else if (table_cardinality < 100000) {
+                            eq_selectivity = 1.0 / (table_cardinality * 0.2);
+                        } else {
+                            eq_selectivity = 1.0 / (table_cardinality * 0.1);
+                        }
+                        eq_selectivity = std::max(0.0001, std::min(0.5, eq_selectivity));
+                    } else {
+                        eq_selectivity = 0.1;
+                    }
+                    cond_selectivity = 1.0 - eq_selectivity;
+                    selectivity *= cond_selectivity;
                     break;
+                }
                 case OP_LT:
                 case OP_LE:
                 case OP_GT:
                 case OP_GE:
-                    cond_selectivity = 0.3;  // 范围查询选择性
+                    // 范围查询：根据数据库统计，通常在15-40%之间，默认25%
+                    cond_selectivity = 0.25;
+                    selectivity *= cond_selectivity;
                     break;
                 default:
-                    cond_selectivity = 0.5;  // 默认选择性
+                    cond_selectivity = 0.1;  // 其他操作符默认10%
+                    selectivity *= cond_selectivity;
                     break;
             }
-            
-            selectivity *= cond_selectivity;
         }
     }
     
-    return selectivity;
+    // 对于等值条件，使用最小选择性而不是连乘
+    if (has_eq_condition) {
+        selectivity *= min_eq_selectivity;
+    }
+    
+    // 更合理的选择性约束：[0.0001, 1.0]
+    return std::max(0.0001, std::min(1.0, selectivity));
 }
 
+/**
+ * HQZ: 实现计算两个表连接的代价（优化版本）
+ */
+size_t Planner::estimate_join_cardinality(size_t left_card, size_t right_card, 
+                                         const std::vector<Condition>& join_conds) {
+    if (join_conds.empty()) {
+        // 笛卡尔积，但需要更严格的限制
+        if (left_card > 1000 && right_card > 1000) {
+            // 对于大表的笛卡尔积，限制更严格
+            return std::min(left_card * right_card, static_cast<size_t>(10000000));
+        } else if (left_card > 100 && right_card > 100) {
+            return std::min(left_card * right_card, static_cast<size_t>(1000000));
+        }
+        return left_card * right_card;
+    }
+    
+    // 计算连接选择性
+    double join_selectivity = 1.0;
+    double min_eq_selectivity = 1.0;
+    bool has_eq_join = false;
+    
+    for (const auto& cond : join_conds) {
+        if (!cond.is_rhs_val) {
+            if (cond.op == OP_EQ) {
+                has_eq_join = true;
+                // 等值连接选择性：基于更精确的NDV估算
+                size_t smaller_card = std::min(left_card, right_card);
+                size_t larger_card = std::max(left_card, right_card);
+                
+                if (larger_card > 0) {
+                    // 更精确的NDV估算，基于实际数据库系统的经验
+                    size_t estimated_ndv;
+                    if (larger_card < 100) {
+                        // 小表：NDV通常是表大小的60-80%
+                        estimated_ndv = larger_card * 0.7;
+                    } else if (larger_card < 10000) {
+                        // 中等表：NDV通常是表大小的40-60%
+                        estimated_ndv = larger_card * 0.5;
+                    } else if (larger_card < 1000000) {
+                        // 大表：NDV通常是表大小的20-40%
+                        estimated_ndv = larger_card * 0.3;
+                    } else {
+                        // 超大表：NDV通常是表大小的10-20%
+                        estimated_ndv = larger_card * 0.15;
+                    }
+                    
+                    estimated_ndv = std::max(estimated_ndv, static_cast<size_t>(1));
+                    
+                    // 等值连接选择性 = 1 / max(左表NDV, 右表NDV)
+                    // 但不能小于 1/larger_table_size
+                    double eq_selectivity = 1.0 / static_cast<double>(estimated_ndv);
+                    eq_selectivity = std::max(eq_selectivity, 1.0 / larger_card);
+                    eq_selectivity = std::max(eq_selectivity, 0.00001); // 最小选择性
+                    
+                    min_eq_selectivity = std::min(min_eq_selectivity, eq_selectivity);
+                } else {
+                    min_eq_selectivity = std::min(min_eq_selectivity, 0.1);
+                }
+            } else {
+                // 非等值连接选择性调整
+                switch (cond.op) {
+                    case OP_LT:
+                    case OP_LE:
+                    case OP_GT:
+                    case OP_GE:
+                        // 范围连接：根据实际数据库统计，通常在20-35%
+                        join_selectivity *= 0.3;
+                        break;
+                    case OP_NE:
+                        // 不等连接：通常过滤掉很少的行
+                        join_selectivity *= 0.95;
+                        break;
+                    default:
+                        // 其他操作符
+                        join_selectivity *= 0.1;
+                        break;
+                }
+            }
+        }
+    }
+    
+    // 应用等值连接的最小选择性
+    if (has_eq_join) {
+        join_selectivity *= min_eq_selectivity;
+    }
+    
+    // 多个连接条件的组合效应：不是简单相乘
+    if (join_conds.size() > 1) {
+        // 多个条件通常有依赖性，选择性不会线性下降
+        double correlation_factor = 1.0 + 0.1 * (join_conds.size() - 1);
+        join_selectivity *= correlation_factor;
+    }
+    
+    // 更严格的选择性约束：[0.00001, 1.0]
+    join_selectivity = std::max(0.00001, std::min(1.0, join_selectivity));
+    
+    size_t estimated_card = static_cast<size_t>(left_card * right_card * join_selectivity);
+    
+    // 确保结果基数的合理性
+    size_t max_possible = std::max(left_card, right_card);
+    size_t min_possible = std::min(left_card, right_card);
+    
+    // 对于等值连接，结果不应该超过较小表的大小（在大多数情况下）
+    if (has_eq_join && estimated_card > max_possible) {
+        estimated_card = max_possible;
+    }
+    
+    // 确保至少返回1行
+    return std::max(estimated_card, static_cast<size_t>(1));
+}
 /**
  * HQZ:查询两个表的连接条件
  */
@@ -1182,53 +1343,6 @@ std::vector<Condition> Planner::find_join_conditions(
     return result;
 }
 
-/**
- * HQZ: 实现计算两个表连接的代价
- */
-size_t Planner::estimate_join_cardinality(size_t left_card, size_t right_card, 
-                                         const std::vector<Condition>& join_conds) {
-    if (join_conds.empty()) {
-        // 笛卡尔积
-        return left_card * right_card;
-    }
-    
-    // 计算连接选择性
-    double join_selectivity = 1.0;
-    int eq_join_count = 0;
-    
-    for (const auto& cond : join_conds) {
-        if (!cond.is_rhs_val) {
-            if (cond.op == OP_EQ) {
-                eq_join_count++;
-                // 等值连接选择性 = 1 / max(distinct_values)
-                // 简化估算：1 / max(left_card, right_card)
-                size_t max_card = std::max(left_card, right_card);
-                if (max_card > 0) {
-                    join_selectivity *= (1.0 / max_card);
-                }
-            } else {
-                // 非等值连接（范围连接）
-                switch (cond.op) {
-                    case OP_LT:
-                    case OP_LE:
-                    case OP_GT:
-                    case OP_GE:
-                        join_selectivity *= 0.3; // 范围连接选择性
-                        break;
-                    case OP_NE:
-                        join_selectivity *= 0.9; // 不等连接选择性
-                        break;
-                    default:
-                        join_selectivity *= 0.1; // 其他连接选择性
-                        break;
-                }
-            }
-        }
-    }
-    
-    size_t estimated_card = static_cast<size_t>(left_card * right_card * join_selectivity);
-    return std::max(estimated_card, static_cast<size_t>(1));
-}
 /**
  * HQZ: 基于代价估计的连接顺序优化核心实现
  */

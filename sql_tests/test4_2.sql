@@ -1,0 +1,14 @@
+create table authors (author_id int, author_name char(50), country char(30));
+create table books (book_id int, author_id int, title char(100), price float);
+insert into authors values (1, 'Leo Tolstoy', 'Russia');
+insert into authors values (2, 'Ernest Hemingway', 'USA');
+insert into authors values (3, 'Gabriel Garcia Marquez', 'Colombia');
+insert into books values (101, 1, 'War and Peace', 14.99);
+insert into books values (102, 1, 'Anna Karenina', 11.50);
+insert into books values (201, 2, 'The Old Man and the Sea', 13.25);
+insert into books values (202, 2, 'A Farewell to Arms', 9.75);
+insert into books values (301, 3, 'One Hundred Years of Solitude', 15.00);
+insert into books values (302, 3, 'Love in the Time of Cholera', 10.25);
+explain select a.author_name, b.title from authors a join books b on a.author_id = b.author_id where a.country = 'USA' and b.price > 10.000000;
+drop table authors;
+drop table books;
