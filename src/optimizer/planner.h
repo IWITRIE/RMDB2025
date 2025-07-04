@@ -97,6 +97,10 @@ class Planner {
 
     std::set<std::string> collect_table_names_from_plan(std::shared_ptr<Plan> plan);
 
+    bool column_belongs_to_subtree(const std::string& full_col_name, std::shared_ptr<Plan> subtree);
+    std::string infer_table_for_column(const std::string& col_name, std::shared_ptr<JoinPlan> join_plan);
+    
+
     /**
      * HQZ: 添加JOIN 构造优化的辅助函数
      */
