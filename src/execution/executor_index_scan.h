@@ -92,7 +92,7 @@ public:
                 use_index_conds_.push_back(cond);
                 col2conds_[*it].push_back(cond); // 支持多条件
                 // 因为要确保大于和小于时不会返回等于的记录，所以需要将条件在不需要索引查找的添加
-                if(cond.op==OP_LT||cond.op==OP_GT){
+                if(cond.op==OP_LT||cond.op==OP_GT||cond.op==OP_NE){
                     unuse_index_conds_.push_back(cond);
                 }
             }else{
