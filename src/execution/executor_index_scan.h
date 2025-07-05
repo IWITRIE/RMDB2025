@@ -88,12 +88,12 @@ public:
             //如果在Index_col_names_说明需要使用索引调用
             //4. 实现列名到条件的映射
             auto it=std::find(index_col_names_.begin(), index_col_names_.end(), cond.lhs_col.col_name);
-            if(it != index_col_names_.end()){
+            if(it != index_col_names_.end()&&cond.op!=OP_NE){
                 //就把这个cond放到use_index_conds_中
                 use_index_conds_.push_back(cond);
                 col2conds_[*it].push_back(cond); // 支持多条件
                 // 因为要确保大于和小于时不会返回等于的记录，所以需要将条件在不需要索引查找的添加
-                if(cond.op==OP_LT||cond.op==OP_GT||cond.op==OP_NE){
+                if(cond.op==OP_LT||cond.op==OP_GT){
                     unuse_index_conds_.push_back(cond);
                 }
             }else{
