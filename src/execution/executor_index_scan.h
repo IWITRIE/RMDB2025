@@ -101,6 +101,10 @@ public:
                 unuse_index_conds_.push_back(cond);
             }
         }
+        // 在这里添加对恒假条件的判断
+        if (check_contradictory_conditions()) {
+            is_end_ = true;
+        }
         conds_=conds;
     }
     /**
@@ -371,6 +375,144 @@ private:
             return new_cond.rhs_val.str_val < current_best.rhs_val.str_val;
         default:
             return false;
+        }
+    }
+    /**
+     * HQZ: 检查条件是否存在矛盾（恒假）
+     * 检查以下情况：
+     * 1. 同一列上的范围条件冲突（如 x > 10 AND x < 5）
+     * 2. 等值条件与范围条件冲突（如 x = 10 AND x > 20）
+     * 3. 多个不同的等值条件（如 x = 10 AND x = 20）
+     */
+    bool check_contradictory_conditions() {
+        // 按列分组检查条件
+        std::unordered_map<std::string, std::vector<Condition>> all_col_conds;
+        
+        for (const auto& cond : conds_) {
+            if (cond.is_rhs_val) {  // 只检查与常量值比较的条件
+                all_col_conds[cond.lhs_col.col_name].push_back(cond);
+            }
+        }
+        
+        // 检查每一列的条件是否矛盾
+        for (const auto& [col_name, col_conds] : all_col_conds) {
+            if (is_column_conditions_contradictory(col_conds)) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * HQZ: 检查单个列的条件是否矛盾
+     */
+    bool is_column_conditions_contradictory(const std::vector<Condition>& col_conds) {
+        if (col_conds.size() <= 1) return false;
+        
+        // 收集各种类型的条件
+        std::vector<Value> eq_vals;      // 等值条件的值
+        Value min_val, max_val;          // 范围条件的边界
+        bool has_min = false, has_max = false;
+        bool min_inclusive = false, max_inclusive = false;
+        
+        for (const auto& cond : col_conds) {
+            switch (cond.op) {
+                case OP_EQ:
+                    eq_vals.push_back(cond.rhs_val);
+                    break;
+                case OP_GT:
+                    if (!has_min || compare_values(cond.rhs_val, min_val) > 0) {
+                        min_val = cond.rhs_val;
+                        has_min = true;
+                        min_inclusive = false;
+                    }
+                    break;
+                case OP_GE:
+                    if (!has_min || compare_values(cond.rhs_val, min_val) > 0 ||
+                        (compare_values(cond.rhs_val, min_val) == 0 && !min_inclusive)) {
+                        min_val = cond.rhs_val;
+                        has_min = true;
+                        min_inclusive = true;
+                    }
+                    break;
+                case OP_LT:
+                    if (!has_max || compare_values(cond.rhs_val, max_val) < 0) {
+                        max_val = cond.rhs_val;
+                        has_max = true;
+                        max_inclusive = false;
+                    }
+                    break;
+                case OP_LE:
+                    if (!has_max || compare_values(cond.rhs_val, max_val) < 0 ||
+                        (compare_values(cond.rhs_val, max_val) == 0 && !max_inclusive)) {
+                        max_val = cond.rhs_val;
+                        has_max = true;
+                        max_inclusive = true;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        
+        // 检查多个等值条件
+        if (eq_vals.size() > 1) {
+            for (size_t i = 1; i < eq_vals.size(); i++) {
+                if (compare_values(eq_vals[0], eq_vals[i]) != 0) {
+                    return true;  // 不同等值条件矛盾
+                }
+            }
+        }
+        
+        // 检查等值条件与范围条件的冲突
+        if (!eq_vals.empty()) {
+            const Value& eq_val = eq_vals[0];
+            if (has_min) {
+                int cmp = compare_values(eq_val, min_val);
+                if (cmp < 0 || (cmp == 0 && !min_inclusive)) {
+                    return true;  // 等值小于下界
+                }
+            }
+            if (has_max) {
+                int cmp = compare_values(eq_val, max_val);
+                if (cmp > 0 || (cmp == 0 && !max_inclusive)) {
+                    return true;  // 等值大于上界
+                }
+            }
+        }
+        
+        // 检查范围条件的冲突
+        if (has_min && has_max) {
+            int cmp = compare_values(min_val, max_val);
+            if (cmp > 0 || (cmp == 0 && (!min_inclusive || !max_inclusive))) {
+                return true;  // 下界大于等于上界
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * HQZ: 比较两个值的大小
+     * 返回值：-1表示v1<v2，0表示v1=v2，1表示v1>v2
+     */
+    int compare_values(const Value& v1, const Value& v2) {
+        if (v1.type != v2.type) return 0;  // 类型不同暂时返回相等
+        
+        switch (v1.type) {
+            case TYPE_INT:
+                if (v1.int_val < v2.int_val) return -1;
+                if (v1.int_val > v2.int_val) return 1;
+                return 0;
+            case TYPE_FLOAT:
+                if (v1.float_val < v2.float_val) return -1;
+                if (v1.float_val > v2.float_val) return 1;
+                return 0;
+            case TYPE_STRING:
+                return v1.str_val.compare(v2.str_val);
+            default:
+                return 0;
         }
     }
 };
