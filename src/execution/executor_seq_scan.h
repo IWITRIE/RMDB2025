@@ -15,7 +15,8 @@ See the Mulan PSL v2 for more details. */
 #include "executor_abstract.h"
 #include "index/ix.h"
 #include "system/sm.h"
-
+#include <thread>
+#include <chrono>
 #include "common/condition.h"
 
 /**
@@ -114,6 +115,7 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
         return fh_->get_record(rid_, context_);
         // return nullptr;
     }
