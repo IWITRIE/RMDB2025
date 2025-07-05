@@ -315,16 +315,16 @@ IxNodeHandle *IxIndexHandle::split(IxNodeHandle *node)
         new_node->page_hdr->prev_leaf = node->get_page_no();
         new_node->page_hdr->next_leaf = node->page_hdr->next_leaf;
         node->page_hdr->next_leaf = new_node->get_page_no();
-        if (new_node->page_hdr->next_leaf != IX_NO_PAGE)
-        {
-            IxNodeHandle *next_node = fetch_node(new_node->page_hdr->next_leaf);
-            next_node->page_hdr->prev_leaf = new_node->get_page_no();
-            buffer_pool_manager_->unpin_page(next_node->get_page_id(), true);
-        }
-        else
-        {
-            file_hdr_->last_leaf_ = new_node->get_page_no();
-        }
+        // if (new_node->page_hdr->next_leaf != IX_NO_PAGE)
+        // {
+        IxNodeHandle *next_node = fetch_node(new_node->page_hdr->next_leaf);
+        next_node->page_hdr->prev_leaf = new_node->get_page_no();
+        buffer_pool_manager_->unpin_page(next_node->get_page_id(), true);
+        // }
+        // else
+        // {
+        //     file_hdr_->last_leaf_ = new_node->get_page_no();
+        // }
     }
     else
     {
