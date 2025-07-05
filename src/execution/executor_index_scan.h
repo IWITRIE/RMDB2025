@@ -32,6 +32,7 @@ private:
 
     Rid rid_;
     std::unique_ptr<RecScan> scan_;
+    bool is_end_=false; // 这里定义一个标记如果是恒假的条件需要额外的判断flo < 18815.829887 and flo >= 18824.323332
 
 
 public:
@@ -125,19 +126,25 @@ public:
         char *upper_key=new char[index_meta_.col_tot_len];
         build_lower_key(lower_key);
         build_upper_key(upper_key);
-
+        if(memcmp(upper_key,lower_key,index_meta_.col_tot_len)<0){
+            is_end_=true;
+            delete[]lower_key;
+            delete[]upper_key;
+            return;
+        }
         //3. 根据KEY创建scan_
         auto lower_search_key=ih->lower_bound(lower_key);
         auto upper_search_key=ih->upper_bound(upper_key);
         scan_ = std::make_unique<IxScan>(ih, lower_search_key, upper_search_key, sm_manager_->get_bpm());
         //4. 根据不使用索引的条件判断是否符合要求
+        
         std::unique_ptr<RmRecord> rec;
         while (!scan_->is_end())
         {
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(unuse_index_conds_, rec))
+            if (check_Conditions(conds_, rec))
                 break;
             scan_->next();
         }
@@ -148,6 +155,7 @@ public:
 
     void nextTuple() override
     {
+        if (is_end_ || !scan_) return;
         std::unique_ptr<RmRecord> rec;
         if (scan_->is_end()) return;
         while (true)
@@ -157,7 +165,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(unuse_index_conds_, rec))
+            if (check_Conditions(conds_, rec))
                 break;
         }
     }
@@ -167,7 +175,7 @@ public:
         return fh_->get_record(rid_, context_);
     }
 
-    bool is_end() const override { return scan_->is_end(); }
+    bool is_end() const override { return is_end_ || (scan_ && scan_->is_end()); }
 
     size_t tupleLen() const override { return len_; }
 
