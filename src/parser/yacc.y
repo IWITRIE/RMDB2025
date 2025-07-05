@@ -91,7 +91,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 %type <sv_cond> condition
 %type <sv_conds> whereClause optWhereClause optJoinonClause
 %type <sv_orderby_list>  order_clause opt_order_clause
-%token <sv_int> opt_limit
+%type <sv_int> opt_limit
 %type <sv_orderby_dir> opt_asc_desc
 %type <sv_groupby>  opt_group_clause
 %type <sv_setKnobType> set_knob_type
