@@ -625,8 +625,8 @@ static const yytype_int16 yyrline[] =
      469,   476,   482,   488,   492,   497,   502,   509,   513,   517,
      521,   525,   529,   536,   540,   547,   551,   558,   565,   569,
      588,   592,   596,   601,   609,   614,   619,   623,   627,   632,
-     638,   639,   650,   651,   655,   656,   657,   658,   659,   660,
-     664,   668,   673,   680,   681
+     638,   639,   646,   647,   651,   652,   653,   654,   655,   656,
+     660,   664,   669,   676,   677
 };
 #endif
 
@@ -2500,91 +2500,87 @@ yyreduce:
   case 101: /* opt_limit: LIMIT VALUE_INT  */
 #line 640 "yacc.y"
     {
-        if ((yyvsp[0].sv_int) < 0) {
-            yyerror(yylloc, "LIMIT value cannot be negative");
-            YYERROR;
-        }
         (yyval.sv_int) = (yyvsp[0].sv_int);
     }
-#line 2510 "yacc.tab.cpp"
+#line 2506 "yacc.tab.cpp"
     break;
 
   case 102: /* set_knob_type: ENABLE_NESTLOOP  */
-#line 650 "yacc.y"
+#line 646 "yacc.y"
                     { (yyval.sv_setKnobType) = EnableNestLoop; }
-#line 2516 "yacc.tab.cpp"
+#line 2512 "yacc.tab.cpp"
     break;
 
   case 103: /* set_knob_type: ENABLE_SORTMERGE  */
-#line 651 "yacc.y"
+#line 647 "yacc.y"
                          { (yyval.sv_setKnobType) = EnableSortMerge; }
-#line 2522 "yacc.tab.cpp"
+#line 2518 "yacc.tab.cpp"
     break;
 
   case 104: /* opt_aggregate: %empty  */
-#line 655 "yacc.y"
+#line 651 "yacc.y"
                 { (yyval.sv_aggr_type) = NO_AGGR; }
-#line 2528 "yacc.tab.cpp"
+#line 2524 "yacc.tab.cpp"
     break;
 
   case 105: /* opt_aggregate: MAX  */
-#line 656 "yacc.y"
+#line 652 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_MAX; }
-#line 2534 "yacc.tab.cpp"
+#line 2530 "yacc.tab.cpp"
     break;
 
   case 106: /* opt_aggregate: MIN  */
-#line 657 "yacc.y"
+#line 653 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_MIN; }
-#line 2540 "yacc.tab.cpp"
+#line 2536 "yacc.tab.cpp"
     break;
 
   case 107: /* opt_aggregate: SUM  */
-#line 658 "yacc.y"
+#line 654 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_SUM; }
-#line 2546 "yacc.tab.cpp"
+#line 2542 "yacc.tab.cpp"
     break;
 
   case 108: /* opt_aggregate: COUNT  */
-#line 659 "yacc.y"
+#line 655 "yacc.y"
             { (yyval.sv_aggr_type) = AGGR_TYPE_COUNT; }
-#line 2552 "yacc.tab.cpp"
+#line 2548 "yacc.tab.cpp"
     break;
 
   case 109: /* opt_aggregate: AVG  */
-#line 660 "yacc.y"
+#line 656 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_AVG; }
-#line 2558 "yacc.tab.cpp"
+#line 2554 "yacc.tab.cpp"
     break;
 
   case 110: /* tbName_alias: tbName  */
-#line 665 "yacc.y"
+#line 661 "yacc.y"
     {
         (yyval.sv_table_ref) = std::make_shared<TableRef>((yyvsp[0].sv_str), "");
     }
-#line 2566 "yacc.tab.cpp"
+#line 2562 "yacc.tab.cpp"
     break;
 
   case 111: /* tbName_alias: tbName AS IDENTIFIER  */
-#line 669 "yacc.y"
+#line 665 "yacc.y"
     {
         (yyval.sv_table_ref) = std::make_shared<TableRef>((yyvsp[-2].sv_str), (yyvsp[0].sv_str));
         // delete $3;  // 避免内存泄漏？？？为什么需要
     }
-#line 2575 "yacc.tab.cpp"
+#line 2571 "yacc.tab.cpp"
     break;
 
   case 112: /* tbName_alias: tbName IDENTIFIER  */
-#line 674 "yacc.y"
+#line 670 "yacc.y"
     {
         (yyval.sv_table_ref) = std::make_shared<TableRef>((yyvsp[-1].sv_str), (yyvsp[0].sv_str));
         // delete $2;  // 避免内存泄漏
     }
-#line 2584 "yacc.tab.cpp"
+#line 2580 "yacc.tab.cpp"
     break;
 
 
-#line 2588 "yacc.tab.cpp"
+#line 2584 "yacc.tab.cpp"
 
       default: break;
     }
@@ -2813,5 +2809,5 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 682 "yacc.y"
+#line 678 "yacc.y"
 
