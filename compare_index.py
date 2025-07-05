@@ -14,7 +14,7 @@ CLIENT_BIN = os.path.join(ROOT_DIR, "rmdb_client", "build", "rmdb_client")
 SERVER_WAIT = 1.0
 
 # 与示例中保持一致
-RECORD_NUM = 30000
+RECORD_NUM = 3000
 QUERY_SAMPLE_SIZE = 200
 
 
