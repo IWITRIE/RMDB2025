@@ -137,7 +137,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(conds_, rec))
+            if (check_Conditions(unuse_index_conds_, rec))
                 break;
             scan_->next();
         }
@@ -157,7 +157,7 @@ public:
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
             // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(conds_, rec))
+            if (check_Conditions(unuse_index_conds_, rec))
                 break;
         }
     }
@@ -187,42 +187,54 @@ private:
      */
     void build_lower_key(char *key)
     {
-        int offset=0;
-        for(int i=0;i<index_meta_.col_num;++i){
-            auto col=index_meta_.cols[i];
+        int offset = 0;
+        bool range_started = false; // 关键：标记是否已遇到范围条件
+        
+        for(int i = 0; i < index_meta_.col_num; ++i){
+            auto col = index_meta_.cols[i];
+
+            if (range_started) {
+                // 一旦开始范围查询，后续所有列都必须用最小值填充
+                write_min_to_key(key + offset, col.type, col.len);
+                offset += col.len;
+                continue;
+            }
+
             auto it = col2conds_.find(col.name);
             if (it != col2conds_.end()) {
                 const auto &conds = it->second;
-                // 找到最严格的下界条件
                 Condition best_lower_cond;
                 bool has_lower = false;
+                bool is_eq = false;
+
                 for (const auto &cond : conds) {
                     if (cond.op == OP_EQ) {
-                        // 等于条件优先级最高
                         best_lower_cond = cond;
                         has_lower = true;
-                        break;
+                        is_eq = true;
+                        break; // 等于条件优先级最高
                     } else if (cond.op == OP_GT || cond.op == OP_GE) {
-                        if (!has_lower || 
-                            (has_lower && is_better_lower_bound(cond, best_lower_cond)) ){
+                        if (!has_lower || is_better_lower_bound(cond, best_lower_cond)) {
                             best_lower_cond = cond;
                             has_lower = true;
                         }
                     }
                 }
+
                 if (has_lower) {
-                    if (best_lower_cond.op == OP_EQ || 
-                        best_lower_cond.op == OP_GT || 
-                        best_lower_cond.op == OP_GE) {
-                        write_condition_rhs_val_to_key(key + offset, best_lower_cond,col.len);
-                    } else {
-                        write_min_to_key(key + offset, col.type, col.len);
+                    write_condition_rhs_val_to_key(key + offset, best_lower_cond, col.len);
+                    if (!is_eq) { // 如果是 > 或 >=，则标记范围查询已开始
+                        range_started = true;
                     }
                 } else {
+                    // 有该列的条件，但没有下界条件（比如只有 <），则用最小值
                     write_min_to_key(key + offset, col.type, col.len);
+                    range_started = true;
                 }
             } else {
+                // 没有该列的条件，后续所有列都用最小值
                 write_min_to_key(key + offset, col.type, col.len);
+                range_started = true;
             }
             offset += col.len;
         }
@@ -237,44 +249,56 @@ private:
      */
     void build_upper_key(char *key)
     {
-        int offset=0;
-        for(int i=0;i<index_meta_.col_num;++i){
-            auto col=index_meta_.cols[i];
+        int offset = 0;
+        bool range_started = false; // 标记是否已遇到范围条件
+        
+        for(int i = 0; i < index_meta_.col_num; ++i){
+            auto col = index_meta_.cols[i];
+
+            if (range_started) {
+                // 一旦开始范围查询，后续所有列都必须用最大值填充
+                write_max_to_key(key + offset, col.type, col.len);
+                offset += col.len;
+                continue;
+            }
+
             auto it = col2conds_.find(col.name);
             if(it != col2conds_.end()){
                 const auto &conds = it->second;
-                // 找到最严格的上界条件
                 Condition best_upper_cond;
                 bool has_upper = false;
+                bool is_eq = false;
+
                 for (const auto &cond : conds) {
                     if (cond.op == OP_EQ) {
-                        // 等于条件优先级最高
                         best_upper_cond = cond;
                         has_upper = true;
+                        is_eq = true;
                         break;
                     } else if (cond.op == OP_LT || cond.op == OP_LE) {
-                        if (!has_upper || 
-                            (has_upper &&  is_better_upper_bound(cond, best_upper_cond)) ){
+                        if (!has_upper || is_better_upper_bound(cond, best_upper_cond)) {
                             best_upper_cond = cond;
                             has_upper = true;
                         }
                     }
                 }
+
                 if (has_upper) {
-                    if (best_upper_cond.op == OP_EQ || 
-                        best_upper_cond.op == OP_LT || 
-                        best_upper_cond.op == OP_LE) {
-                        write_condition_rhs_val_to_key(key + offset, best_upper_cond,col.len);
-                    } else {
-                        write_max_to_key(key + offset, col.type, col.len);
+                    write_condition_rhs_val_to_key(key + offset, best_upper_cond, col.len);
+                    if (!is_eq) { // 如果是 < 或 <=，则标记范围查询已开始
+                        range_started = true;
                     }
                 } else {
+                    // 有该列的条件，但没有上界条件（比如只有 >），则用最大值
                     write_max_to_key(key + offset, col.type, col.len);
+                    range_started = true;
                 }
             }else{
+                // 没有该列的条件，后续所有列都用最大值
                 write_max_to_key(key + offset, col.type, col.len);
+                range_started = true;
             }
-            offset+=col.len;
+            offset += col.len;
         }
     }
     /**
