@@ -46,7 +46,7 @@ int IxNodeHandle::upper_bound(const char *target) const
     // Todo:
     // 查找当前节点中第一个大于target的key，并返回key的位置给上层
     // 提示: 可以采用多种查找方式：顺序遍历、二分查找等；使用ix_compare()函数进行比较
-    int left = 0, right = page_hdr->num_key;
+    int left = 1, right = page_hdr->num_key;
     while (left < right)
     {
         int mid = left + ((right - left) >> 1);
@@ -401,8 +401,11 @@ page_id_t IxIndexHandle::insert_entry(const char *key, const Rid &value, Transac
     // 2. 在该叶子节点中插入键值对
     // 3. 如果结点已满，分裂结点，并把新结点的相关信息插入父节点
     // 提示：记得unpin page；若当前叶子节点是最右叶子节点，则需要更新file_hdr_.last_leaf；记得处理并发的上锁
-    if (transaction)
-        std::scoped_lock<std::mutex> lock(root_latch_);
+    
+    // if (transaction)
+    //     std::scoped_lock<std::mutex> lock(root_latch_);
+    //目前直接上唯一锁
+    std::scoped_lock<std::mutex> lock(root_latch_);
     auto [leaf_node, root_is_latched] = find_leaf_page(key, Operation::INSERT, transaction);
     int before_size = leaf_node->get_size();
     leaf_node->insert(key, value);
