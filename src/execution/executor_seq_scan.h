@@ -115,7 +115,7 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        //std::this_thread::sleep_for(std::chrono::milliseconds(10));
         return fh_->get_record(rid_, context_);
         // return nullptr;
     }
