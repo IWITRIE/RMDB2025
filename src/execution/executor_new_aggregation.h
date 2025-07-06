@@ -13,9 +13,9 @@
  * - 代码复用：消除重复代码，提高可维护性
  * - 清晰接口：保持与原有代码的完全兼容性
  *
- * NULL值处理规则：
- * - COUNT/SUM：空结果集返回0
- * - MAX/MIN/AVG：空结果集返回NULL
+ * NULL值处理规则（符合SQL标准）：
+ * - COUNT：空结果集返回0
+ * - SUM/MAX/MIN/AVG：空结果集返回NULL
  * - NULL值在内存中使用特殊值表示（INT_MIN, NaN）
  *
  * @author 重构版本
@@ -109,7 +109,8 @@ public:
             case ast::AggregationType::AGGR_TYPE_COUNT:
                 return AggregateValue(count_);
             case ast::AggregationType::AGGR_TYPE_SUM:
-                return count_ == 0 ? AggregateValue(0) : AggregateValue(sum_);
+                // 根据SQL标准，SUM在空结果集时应该返回NULL而不是0
+                return count_ == 0 ? AggregateValue::null_value() : AggregateValue(sum_);
             case ast::AggregationType::AGGR_TYPE_AVG:
                 return count_ == 0 ? AggregateValue::null_value() : AggregateValue(sum_ / count_);
             case ast::AggregationType::AGGR_TYPE_MAX:

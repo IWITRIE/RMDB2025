@@ -1,0 +1,21 @@
+mkdir: cannot create directory ‘build’: File exists
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /root/sqldb/db/build
+[  5%] Built target analyze
+[ 16%] Built target storage
+[ 25%] Built target common
+[ 30%] Built target planner
+[ 38%] Built target index
+[ 47%] Built target recovery
+[ 58%] Built target transaction
+[ 63%] Built target system
+[ 72%] Built target record
+[ 77%] Built target execution
+[ 94%] Built target parser
+[100%] Built target rmdb
+mkdir: cannot create directory ‘build’: File exists
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /root/sqldb/db/rmdb_client/build
+[100%] Built target rmdb_client
