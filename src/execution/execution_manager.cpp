@@ -15,9 +15,12 @@ See the Mulan PSL v2 for more details. */
 #include "executor_insert.h"
 #include "executor_nestedloop_join.h"
 #include "executor_projection.h"
-#include "executor_aggregation.h"
+//#include "executor_aggregation.h"
+#include "executor_new_aggregation.h"
 #include "executor_seq_scan.h"
 #include "executor_update.h"
+#include <cmath>
+#include <climits>
 #include "index/ix.h"
 #include "record_printer.h"
 
@@ -272,11 +275,23 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
             char *rec_buf = Tuple->data + col.offset;
             if (col.type == TYPE_INT)
             {
-                col_str = std::to_string(*(int *)rec_buf);
+                int int_val = *(int *)rec_buf;
+                if (int_val == INT_MIN) {
+                    // 检测NULL值
+                    col_str = "NULL";
+                } else {
+                    col_str = std::to_string(int_val);
+                }
             }
             else if (col.type == TYPE_FLOAT)
             {
-                col_str = std::to_string(*(float *)rec_buf);
+                float float_val = *(float *)rec_buf;
+                if (std::isnan(float_val)) {
+                    // 检测NULL值
+                    col_str = "NULL";
+                } else {
+                    col_str = std::to_string(float_val);
+                }
             }
             else if (col.type == TYPE_STRING)
             {

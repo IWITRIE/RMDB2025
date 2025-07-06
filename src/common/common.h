@@ -49,6 +49,7 @@ struct TabCol
 struct Value
 {
     ColType type; // type of value
+    bool is_null = false; // NULL状态标识
     union
     {
         int int_val;     // int value
@@ -63,12 +64,30 @@ struct Value
     {
         type = TYPE_INT;
         int_val = int_val_;
+        is_null = false;
     }
 
     void set_float(float float_val_)
     {
         type = TYPE_FLOAT;
         float_val = float_val_;
+        is_null = false;
+    }
+
+    void set_null(ColType type_)
+    {
+        type = type_;
+        is_null = true;
+        // 清零数值字段
+        int_val = 0;
+        float_val = 0.0f;
+        str_val.clear();
+        str_len = 0;
+    }
+
+    bool is_null_value() const
+    {
+        return is_null;
     }
 
     void set_str(std::string str_val_)
@@ -76,18 +95,21 @@ struct Value
         type = TYPE_STRING;
         str_val = std::move(str_val_);
         str_len = str_val.size();
+        is_null = false;
     }
     void set_timestamp(std::string str_val_)
     {
         type = TYPE_TIMESTAMP;
         str_val = std::move(str_val_);
         str_len = str_val.size();
+        is_null = false;
     }
     void set_date(std::string str_val_)
     {
         type = TYPE_DATE;
         str_val = std::move(str_val_);
         str_len = str_val.size();
+        is_null = false;
     }
     void set_time(std::string str_val_)
     {

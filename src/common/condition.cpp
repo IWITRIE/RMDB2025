@@ -5,6 +5,8 @@
 
 #include "condition.h"
 #include "system/sm_meta.h" // 添加这一行，引入 ColMeta 的完整定义
+#include <cmath>
+#include <climits>
 //
 /**
  * @description: 根据列类型和偏移量构建值
@@ -19,11 +21,25 @@ static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmR
     switch (col_type)
     {
     case ColType::TYPE_INT:
-        val.set_int(*(int *)(uintptr_t)(rec->data + offset));
+    {
+        int int_val = *(int *)(uintptr_t)(rec->data + offset);
+        if (int_val == INT_MIN) {
+            val.set_null(TYPE_INT);
+        } else {
+            val.set_int(int_val);
+        }
         break;
+    }
     case ColType::TYPE_FLOAT:
-        val.set_float(*(float *)(uintptr_t)(rec->data + offset));
+    {
+        float float_val = *(float *)(uintptr_t)(rec->data + offset);
+        if (std::isnan(float_val)) {
+            val.set_null(TYPE_FLOAT);
+        } else {
+            val.set_float(float_val);
+        }
         break;
+    }
     case ColType::TYPE_STRING:
     {
         std::string str((char *)(rec->data + offset), len);

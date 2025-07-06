@@ -23,6 +23,8 @@ See the Mulan PSL v2 for more details. */
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <cmath>
+#include <climits>
 #include "common/common.h"
 #include "errors.h"
 #include "sm_defs.h"
@@ -58,11 +60,21 @@ struct ColMeta
         val.raw = rec;
         if (type == TYPE_INT)
         {
-            val.set_int(*(int *)(rec->data + offset));
+            int int_val = *(int *)(rec->data + offset);
+            if (int_val == INT_MIN) {
+                val.set_null(TYPE_INT);
+            } else {
+                val.set_int(int_val);
+            }
         }
         else if (type == TYPE_FLOAT)
         {
-            val.set_float(*(float *)(rec->data + offset));
+            float float_val = *(float *)(rec->data + offset);
+            if (std::isnan(float_val)) {
+                val.set_null(TYPE_FLOAT);
+            } else {
+                val.set_float(float_val);
+            }
         }
         else if (type == TYPE_STRING)
         {
