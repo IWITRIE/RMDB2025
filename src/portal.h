@@ -25,7 +25,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_delete.h"
 #include "execution/execution_sort.h"
 #include "execution/executor_semi_join.h"
-#include "execution/executor_new_aggregation.h"
+#include "execution/executor_aggregation.h"
 #include "common/common.h"
 
 typedef enum portalTag

@@ -4,8 +4,8 @@ mkdir: cannot create directory ‘build’: File exists
 -- Build files have been written to: /root/sqldb/db/build
 [  5%] Built target analyze
 [ 16%] Built target storage
-[ 25%] Built target common
-[ 30%] Built target planner
+[ 22%] Built target planner
+[ 30%] Built target common
 [ 38%] Built target index
 [ 47%] Built target recovery
 [ 58%] Built target transaction
