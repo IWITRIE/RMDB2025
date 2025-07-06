@@ -278,8 +278,8 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
     std::vector<std::string> alias = query->col_aliases;
     std::vector<TabCol> sel_cols = query->cols;
     
-    std::vector<TabCol> sort_cols(x->orders.size());  // 用于存储排序的列
-    std::vector<ast::OrderByDir> order_dirs(x->orders.size()); // 用于存储排序的方向
+    std::vector<TabCol> sort_cols;  // 用于存储排序的列
+    std::vector<ast::OrderByDir> order_dirs; // 用于存储排序的方向
     for(auto &order : x->orders)
     {
         if (order->col->aggr_type != ast::NO_AGGR)

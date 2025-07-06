@@ -57,7 +57,7 @@ using namespace ast;
 
 // keywords
 %token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING LIMIT
-WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG 
+WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG BETWEEN
 // non-keywords
 %token LEQ NEQ GEQ T_EOF 
 
@@ -440,6 +440,25 @@ whereClause:
     |   whereClause AND condition
     {
         $$.push_back($3);
+    }
+    |   col BETWEEN expr AND expr
+    {
+        // 创建大于等于条件: col >= expr1
+        auto ge_cond = std::make_shared<BinaryExpr>($1, SV_OP_GE, $3);
+        // 创建小于等于条件: col <= expr2
+        auto le_cond = std::make_shared<BinaryExpr>($1, SV_OP_LE, $5);
+        
+        $$ = std::vector<std::shared_ptr<BinaryExpr>>{ge_cond, le_cond};
+    }
+    |   whereClause AND col BETWEEN expr AND expr
+    {
+        // 创建大于等于条件: col >= expr1
+        auto ge_cond = std::make_shared<BinaryExpr>($3, SV_OP_GE, $5);
+        // 创建小于等于条件: col <= expr2
+        auto le_cond = std::make_shared<BinaryExpr>($3, SV_OP_LE, $7);
+        
+        $$.push_back(ge_cond);
+        $$.push_back(le_cond);
     }
     ;
 

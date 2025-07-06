@@ -107,15 +107,16 @@ extern int yydebug;
     SUM = 308,                     /* SUM  */
     COUNT = 309,                   /* COUNT  */
     AVG = 310,                     /* AVG  */
-    LEQ = 311,                     /* LEQ  */
-    NEQ = 312,                     /* NEQ  */
-    GEQ = 313,                     /* GEQ  */
-    T_EOF = 314,                   /* T_EOF  */
-    IDENTIFIER = 315,              /* IDENTIFIER  */
-    VALUE_STRING = 316,            /* VALUE_STRING  */
-    VALUE_INT = 317,               /* VALUE_INT  */
-    VALUE_FLOAT = 318,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 319               /* VALUE_BOOL  */
+    BETWEEN = 311,                 /* BETWEEN  */
+    LEQ = 312,                     /* LEQ  */
+    NEQ = 313,                     /* NEQ  */
+    GEQ = 314,                     /* GEQ  */
+    T_EOF = 315,                   /* T_EOF  */
+    IDENTIFIER = 316,              /* IDENTIFIER  */
+    VALUE_STRING = 317,            /* VALUE_STRING  */
+    VALUE_INT = 318,               /* VALUE_INT  */
+    VALUE_FLOAT = 319,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 320               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -159,7 +160,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 163 "yacc.tab.hpp"
+#line 164 "yacc.tab.hpp"
 
 };
 typedef union YYSTYPE YYSTYPE;

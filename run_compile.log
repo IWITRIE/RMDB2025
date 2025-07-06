@@ -2,10 +2,10 @@ mkdir: cannot create directory ‘build’: File exists
 -- Configuring done (0.1s)
 -- Generating done (0.0s)
 -- Build files have been written to: /root/sqldb/db/build
-[  5%] Built target analyze
-[ 16%] Built target storage
-[ 22%] Built target planner
-[ 30%] Built target common
+[  5%] Built target planner
+[ 19%] Built target analyze
+[ 19%] Built target common
+[ 30%] Built target storage
 [ 38%] Built target index
 [ 47%] Built target recovery
 [ 58%] Built target transaction
