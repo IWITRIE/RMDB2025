@@ -47,17 +47,25 @@ public:
     {
         // 获取表级排它锁
         context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
-        
+
         for (auto &rid : rids_)
         {
             // 获取记录
             auto pos = fh_->get_record(rid, context_);
             auto &rec = *pos;
-            
+
+            // 写入日志
+            DeleteLogRecord delete_log_rec(context_->txn_->get_transaction_id(), rec, rid, tab_name_);
+            delete_log_rec.prev_lsn_ = context_->txn_->get_prev_lsn();
+            lsn_t lsn = context_->log_mgr_->add_log_to_buffer(&delete_log_rec);
+            context_->txn_->set_prev_lsn(lsn);
+            // 设置页头lsn？？？
+            // fh_->set_page_lsn(rid.page_no, lsn);
+
             // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 记录事务信息
             TransactionRecord(context_->txn_, rid, tab_name_, rec);
-            
+
             // Delete related indices
             // 删除相关的索引
             for (auto &index : tab_.indexes)
@@ -72,14 +80,14 @@ public:
                     offset += len;
                 }
                 bool success = index_handle->delete_entry(key, context_->txn_);
-                delete []key;
+                delete[] key;
                 if (!success)
                 {
                     // TODO:这里以后要考虑如果不成功的话数据一致性的问题
                     throw ExecutionException("DeleteExecutor: Failed to delete entry from index ");
                 }
             }
-            
+
             // Delete record
             // 删除记录
             fh_->delete_record(rid, context_);
