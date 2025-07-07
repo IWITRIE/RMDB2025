@@ -71,7 +71,6 @@ insert into grade values('C++',1,92);
 insert into grade values('C++',2,89);
 insert into grade values('C++',3,89.5);
 select id,MAX(score) as max_score,MIN(score) as min_score,SUM(score) as sum_score from grade group by id;
---以上都是正确的
 select id,MAX(score) as max_score from grade group by id having COUNT(*) > 3;
 insert into grade values ('ParallelCompute',1,100);
 select id,MAX(score) as max_score from grade group by id having COUNT(*) > 3;
@@ -116,4 +115,5 @@ insert into records values('sunny', 1001, 95.25);
 insert into records values('tonny', 7007, 98.125);
 insert into records values('ultra', 4004, 91.5);
 insert into records values('vivid', 7007, 98.3125);
+select * from records order by invoice_number;
 select * from records order by invoice_number, amount asc limit 2;

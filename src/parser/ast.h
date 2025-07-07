@@ -12,6 +12,7 @@ See the Mulan PSL v2 for more details. */
 #include <vector>
 #include <string>
 #include <memory>
+#include "errors.h"
 
 enum JoinType
 {
@@ -383,10 +384,13 @@ namespace ast
                                                       from_clause(std::move(from_clause_)),
                                                       conds(std::move(conds_)),
                                                       group(std::move(group_)),
-                                                      orders(std::move(orders_)),
-                                                        limit(limit_)
+                                                      orders(std::move(orders_))
                                                           
         {
+            if(limit_ < -1){//这里要在语法解析的时候改
+                throw RMDBError("Limit must be non-negative");
+            }
+            limit = limit_;
             has_sort = !orders.empty(); // 如果有 ORDER BY 条件，则 has_sort 为 true
             extractTablesFromClause();
         }

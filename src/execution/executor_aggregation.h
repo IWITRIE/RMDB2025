@@ -8,6 +8,7 @@
 #include "index/ix.h"
 #include "system/sm.h"
 #include "common/condition.h"
+#include <climits>
 #include <map>
 
 namespace std
@@ -35,11 +36,16 @@ public:
                         const std::vector<std::string> &tbName,
                         const std::vector<std::string> &alias,
                         const std::vector<TabCol> &group_cols,
-                        const std::vector<Condition> &having_conds)
+                        const std::vector<Condition> &having_conds,
+                        int limit)
         : prev_(std::move(prev_executor)), sel_cols_(sel_cols), sel_col_alias_(sel_col_alias), tbName_(tbName),
           alias_(alias), group_cols_(group_cols), having_conds_(having_conds),
           has_next_(false), result_idx_(0)
     {
+        limit_ = limit;
+        if(limit_ == -1) {
+            limit_ = std::numeric_limits<int>::max(); // 如果没有限制行数，设置为最大值
+        }
         // 初始化输出列信息
         initOutputCols();
     }
@@ -54,7 +60,9 @@ public:
     
     void nextTuple() override {
         result_idx_++;
-        has_next_ = result_idx_ < aggregation_results_.size();
+        if(result_idx_>=limit_ || result_idx_ >= aggregation_results_.size()) {
+            has_next_ = false;
+        }
     }
     
     bool is_end() const override {
@@ -100,6 +108,9 @@ private:
     std::vector<TabCol> order_by_cols_; // 用于存储ORDER BY列
     std::vector<ColMeta> order_by_cols_meta_; // 用于存储ORDER BY列的元数据
     std::vector<int> order_by_offsets; // 用于存储ORDER BY列在结果中的偏移量
+    
+    //limit
+    int limit_ = -1; // 默认没有限制行数，-1表示无限制
 
     // 初始化输出列信息,还要初始化having信息
     void initOutputCols() {

@@ -297,11 +297,6 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
     for(auto &order : x->orders)
     {
         
-        // if (order->col->aggr_type != ast::NO_AGGR)
-        // { // 如果是聚合函数，那么报错
-        //     throw InternalError("Sort attribution can't be aggregate function.");
-        // }
-        
         TabCol sort_col;
         sort_col.tab_name = order->col->tab_name; // 获取表名,可能为空
         sort_col.col_name = order->col->col_name; // 获取列名
@@ -345,13 +340,13 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
     std::vector<std::string> sel_col_alias(query->col_aliases);
     if(!query->has_aggr && query->group_cols.empty()){
         plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plannerRoot),
-                                                   std::move(sel_cols), 
-                                                   std::move(sel_col_alias),
-                                                   query->tables, query->alias, query->is_select_all);
+                                                       std::move(sel_cols),
+                                                       std::move(sel_col_alias),
+                                                       query->tables, query->alias, query->limit,query->is_select_all);
     }else{
         plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plannerRoot),
-                                                   std::move(sel_cols), 
-                                                   std::move(sel_col_alias),query->tables, query->alias,query->group_cols,query->having_conds, query->is_select_all,query->has_aggr);
+                                                       std::move(sel_cols),
+                                                       std::move(sel_col_alias), query->tables, query->alias, query->group_cols, query->having_conds, query->limit, query->is_select_all,query->has_aggr);
     }
     
     /**

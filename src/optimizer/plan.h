@@ -131,7 +131,7 @@ class JoinPlan : public Plan
 class ProjectionPlan : public Plan
 {
     public:
-        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias, bool is_select_all = false)
+        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias,int limit, bool is_select_all = false)
         {
             Plan::tag = tag;
             subplan_ = std::move(subplan);
@@ -143,12 +143,14 @@ class ProjectionPlan : public Plan
             having_conds_.clear();
             group_cols_.clear();
             has_agg_=false;
+            limit_ = limit;
         }
         /**
          * HQZ: 新建构造函数以支持实现对聚合函数的支持
          */
-        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias, std::vector<TabCol> group_cols, std::vector<Condition> having_conds, bool is_select_all = false, bool has_agg = false)
+        ProjectionPlan(PlanTag tag, std::shared_ptr<Plan> subplan, std::vector<TabCol> sel_cols, std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias, std::vector<TabCol> group_cols, std::vector<Condition> having_conds,int limit, bool is_select_all = false, bool has_agg = false)
         {
+            
             Plan::tag = tag;
             subplan_ = std::move(subplan);
             sel_cols_ = std::move(sel_cols);
@@ -159,6 +161,7 @@ class ProjectionPlan : public Plan
             group_cols_=std::move(group_cols);
             having_conds_=std::move(having_conds);
             has_agg_=has_agg;
+            limit_ = limit;
         }
         ~ProjectionPlan(){}
         std::shared_ptr<Plan> subplan_;
@@ -170,6 +173,7 @@ class ProjectionPlan : public Plan
         std::vector<Condition> having_conds_;//Having 的条件
         std::vector<TabCol> group_cols_; // group 的列
         bool has_agg_=false;//是否有Group的操作
+        int limit_ = -1; // 默认没有限制行数，-1表示无限制
 };
 
 class SortPlan : public Plan

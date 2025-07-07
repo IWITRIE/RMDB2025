@@ -15,64 +15,91 @@ See the Mulan PSL v2 for more details. */
 #include "index/ix.h"
 #include "system/sm.h"
 
-class ProjectionExecutor : public AbstractExecutor {
-   private:
-    std::unique_ptr<AbstractExecutor> prev_;        // 投影节点的儿子节点
-    std::vector<ColMeta> cols_;                     // 需要投影的字段
-    std::vector<std::string> sel_col_alias_;        // 投影的字段别名
-    size_t len_;                                    // 字段总长度
-    std::vector<size_t> sel_idxs_;      
-    std::vector<std::string> alias_;                // 别名，暂时没有用到，后续可以添加别名的支持    
+class ProjectionExecutor : public AbstractExecutor
+{
+private:
+    std::unique_ptr<AbstractExecutor> prev_; // 投影节点的儿子节点
+    std::vector<ColMeta> cols_;              // 需要投影的字段
+    std::vector<std::string> sel_col_alias_; // 投影的字段别名
+    size_t len_;                             // 字段总长度
+    std::vector<size_t> sel_idxs_;
+    std::vector<std::string> alias_; // 别名，暂时没有用到，后续可以添加别名的支持
     std::vector<std::string> tbNanme_;
-    
-    bool is_sel_all_; // 是否是全选投影，如果是全选投影，则不需要进行投影操作，直接返回原记录即可            
+    int limit_;
+    int result_idx_;
+    bool is_end_ = false; // 是否结束
 
-   public:
-       ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols, const std::vector<std::string>sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias)
-       {
-           prev_ = std::move(prev);
-           
-           alias_ = std::move(alias);
-           tbNanme_ = std::move(tbName);
+    bool is_sel_all_; // 是否是全选投影，如果是全选投影，则不需要进行投影操作，直接返回原记录即可
 
-           size_t curr_offset = 0;
-           auto &prev_cols = prev_->cols();
-           for (auto &sel_col : sel_cols)
-           {
-               auto pos = get_col(prev_cols, sel_col);
-               sel_idxs_.push_back(pos - prev_cols.begin());
-               auto col = *pos;
-               col.offset = curr_offset;
-               curr_offset += col.len;
-               cols_.push_back(col);
-           }
-           len_ = curr_offset;
-           // 投影列的别名
-           sel_col_alias_ = sel_col_alias;
-            
-            is_sel_all_ = true; // 默认是全选投影
-           if (sel_cols.size() != prev_cols.size())
-           {
-               is_sel_all_ = false;
-           }
-           else
-           {
-               for (size_t i = 0; i < sel_idxs_.size(); i++)
-               {
-                   if (sel_idxs_[i] != i)
-                   {
-                       is_sel_all_ = false;
-                       break;
-                   }
-               }
-           }
-       }
+public:
+    ProjectionExecutor(std::unique_ptr<AbstractExecutor> prev, const std::vector<TabCol> &sel_cols, const std::vector<std::string> sel_col_alias, std::vector<std::string> tbName, std::vector<std::string> alias, int limit)
+    {
+        limit_ = limit;
+        is_end_ = false; // 初始化为未结束状态
+        if (limit_ == -1)
+        {
+            limit_ = std::numeric_limits<int>::max(); // 如果没有限制行数，设置为最大值
+        }
 
-    void beginTuple() override { prev_->beginTuple(); }
+        prev_ = std::move(prev);
 
-    void nextTuple() override { prev_->nextTuple(); }
+        alias_ = std::move(alias);
+        tbNanme_ = std::move(tbName);
 
-    std::unique_ptr<RmRecord> Next() override {
+        size_t curr_offset = 0;
+        auto &prev_cols = prev_->cols();
+        for (auto &sel_col : sel_cols)
+        {
+            auto pos = get_col(prev_cols, sel_col);
+            sel_idxs_.push_back(pos - prev_cols.begin());
+            auto col = *pos;
+            col.offset = curr_offset;
+            curr_offset += col.len;
+            cols_.push_back(col);
+        }
+        len_ = curr_offset;
+        // 投影列的别名
+        sel_col_alias_ = sel_col_alias;
+
+        is_sel_all_ = true; // 默认是全选投影
+        if (sel_cols.size() != prev_cols.size())
+        {
+            is_sel_all_ = false;
+        }
+        else
+        {
+            for (size_t i = 0; i < sel_idxs_.size(); i++)
+            {
+                if (sel_idxs_[i] != i)
+                {
+                    is_sel_all_ = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    void beginTuple() override
+    {
+        result_idx_ = 0; // 重置结果索引
+        prev_->beginTuple();
+        // 如果 limit_ == 0，直接结束
+        if (limit_ == 0)
+            is_end_ = true;
+    }
+
+    void nextTuple() override
+    {
+        result_idx_++;
+        if (result_idx_ >= limit_)
+        {
+            is_end_ = true; // 达到限制行数，标记为结束
+        }
+        prev_->nextTuple();
+    }
+
+    std::unique_ptr<RmRecord> Next() override
+    {
         auto rec = prev_->Next();
         if (is_sel_all_)
         {
@@ -89,14 +116,14 @@ class ProjectionExecutor : public AbstractExecutor {
         }
         return new_rec;
     }
-    
-    bool is_end() const override { return prev_->is_end(); }
+
+    bool is_end() const override { return is_end_ || prev_->is_end(); }
 
     Rid &rid() override { return _abstract_rid; }
 
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
     std::vector<std::string> &sel_col_alias() { return sel_col_alias_; }
-    
+
     size_t tupleLen() const override { return len_; }
 };

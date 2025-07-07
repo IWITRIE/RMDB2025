@@ -47,6 +47,8 @@ class Query{
     std::vector<TabCol> group_cols;
     // having条件
     std::vector<Condition> having_conds;
+    // limit
+    int limit;
 
     /**
      * HQZ: 添加对Explain语句的支持
