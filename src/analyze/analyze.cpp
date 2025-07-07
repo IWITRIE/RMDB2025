@@ -34,7 +34,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             query->limit = INT_MAX; // 没有设置LIMIT，默认为最大值
         }
 
-        if (x->group->cols.empty() && !x->group->conds.empty())
+        if (x->group != nullptr && x->group->cols.empty() && !x->group->conds.empty())
         {
             throw AmbiguousColumnError("WHERE clause must be used with GROUP BY clause when aggregate functions are present");
         }
