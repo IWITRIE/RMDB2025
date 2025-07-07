@@ -323,7 +323,12 @@ private:
             else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
             {
                 float avg_val = float(agg_results[i]);
-                avg_val /= avg_count; // 计算平均值
+                if(avg_count == 0) {
+                    avg_val = std::nanf(""); // 如果没有记录，返回NaN
+                }
+                else if (avg_count > 0) {
+                    avg_val /= avg_count; // 计算平均值
+                }
                 memcpy(result.data + offset, &avg_val, sizeof(float));
                 offset += sizeof(float);
             }
@@ -332,11 +337,19 @@ private:
             
                 if (cols_[i].type == TYPE_INT){
                     int val = int(agg_results[i]);
+                    if (avg_count == 0)
+                    {
+                        val = std::nan(""); // 如果没有记录，返回NaN
+                    }
                     memcpy(result.data + offset, &val, sizeof(int));
                     offset += sizeof(int);
                 }
                 else if(cols_[i].type == TYPE_FLOAT){
                     float val = float(agg_results[i]);
+                    if (avg_count == 0)
+                    {
+                        val = std::nanf(""); // 如果没有记录，返回NaN
+                    }
                     memcpy(result.data + offset, &val, sizeof(float));
                     offset += sizeof(float);
                 }

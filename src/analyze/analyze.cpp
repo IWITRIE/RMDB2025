@@ -20,7 +20,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
     std::shared_ptr<Query> query = std::make_shared<Query>();
     if (auto x = std::dynamic_pointer_cast<ast::SelectStmt>(parse))
     {
-        //limit
+        // limit
         query->limit = x->limit;
         // 处理表名
         query->tables = std::move(x->tabs);
@@ -65,6 +65,26 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             query->col_aliases.push_back(sv_sel_col->alias); // 添加投影列的别名
         }
 
+        // 遍历所有聚合列，如果col_name是别名，则恢复为原始列名
+        for (size_t i = 0; i < query->cols.size(); ++i)
+        {
+            auto &col = query->cols[i];
+            // 只处理聚合函数
+            if (col.aggr != ast::NO_AGGR)
+            {
+                // 检查是否为别名
+                for (size_t j = 0; j < query->col_aliases.size(); ++j)
+                {
+                    if (!query->col_aliases[j].empty() && col.col_name == query->col_aliases[j])
+                    {
+                        col.col_name = x->cols[j]->col_name; // 恢复为原始列名
+                        col.tab_name = x->cols[j]->tab_name; // 恢复为原始表名（如有）
+                        break;
+                    }
+                }
+            }
+        }
+
         query->has_aggr = has_aggr;
 
         /**
@@ -73,7 +93,8 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
          */
         bool has_semi_join = false;
         std::vector<std::string> effective_tables = query->tables;
-        for (const auto &join_expr : query->jointree){
+        for (const auto &join_expr : query->jointree)
+        {
             if (join_expr->type == SEMI_JOIN)
             {
                 has_semi_join = true;
@@ -93,10 +114,10 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         }
 
         std::vector<ColMeta> all_cols;
-        
-        //get_all_cols(query->tables, all_cols);
-        // 对这个地方进行修改，将原本的所有表改为有效表的处理
+
         // get_all_cols(query->tables, all_cols);
+        //  对这个地方进行修改，将原本的所有表改为有效表的处理
+        //  get_all_cols(query->tables, all_cols);
         get_all_cols(effective_tables, all_cols);
         if (query->cols.empty())
         { // 空的时候就是select *
@@ -129,28 +150,29 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
                     .aggr = sv_group_col->aggr_type};
                 query->group_cols.push_back(group_col);
             }
-            
+
             // having 和 where 一样的处理
             // 检查having的条件
-            //只有当有group的时候才有having
+            // 只有当有group的时候才有having
             get_clause(x->group->conds, query->having_conds);
             // 可能存在投影列为别名，这里把别名对应回去
-            for(auto &cond : query->having_conds){
+            for (auto &cond : query->having_conds)
+            {
                 for (int j = 0; j < query->col_aliases.size(); j++)
                 {
                     if (cond.lhs_col.col_name == query->col_aliases[j])
                     {
-                        cond.lhs_col.col_name= query->cols[j].col_name; // 把别名对应回去
+                        cond.lhs_col.col_name = query->cols[j].col_name; // 把别名对应回去
                         cond.lhs_col.tab_name = query->cols[j].tab_name; // 把别名对应回去
-                        cond.lhs_col.aggr = query->cols[j].aggr; // 把别名对应回去
+                        cond.lhs_col.aggr = query->cols[j].aggr;         // 把别名对应回去
                         break;
                     }
                 }
             }
-            check_having_clause(query->tables,query->alias, query->having_conds);
-            
-            //这里需要把having的条件配对后面的recode格式，和投影的格式相同
-            // 检查合法性、给 group by 子句中的列补全表名
+            check_having_clause(query->tables, query->alias, query->having_conds);
+
+            // 这里需要把having的条件配对后面的recode格式，和投影的格式相同
+            //  检查合法性、给 group by 子句中的列补全表名
             for (auto &group_col : query->group_cols)
             {
                 group_col = check_column(all_cols, group_col, query->tables, query->alias);
@@ -175,8 +197,9 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
                         throw AmbiguousColumnError("SELECT list contains non-aggregated column that is not in GROUP BY clause");
                     }
                 }
-                else{
-                    //如果是聚合函数，就不能用分组的属性
+                else
+                {
+                    // 如果是聚合函数，就不能用分组的属性
                     for (auto &group_col : query->group_cols)
                     {
                         if (sel_col.col_name == group_col.col_name && sel_col.tab_name == group_col.tab_name)
@@ -274,17 +297,17 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
         std::string tab_name;
         for (auto &col : all_cols)
         {
-            //HQZ： 对这里进行修改，只跳过 count 同时为 * 
-            // if (target.aggr == ast::AggregationType::AGGR_TYPE_COUNT)
-            // {             // HP:如果是count，直接跳过
-            //     continue; // 跳过通配符列
-            // }
-            // if (target.col_name == "*")
-            // {             // 如果是count，直接跳过
-            //     continue; // 跳过通配符列
-            // }
-            // if(target.aggr == ast::AggregationType::AGGR_TYPE_COUNT&&target.col_name == "*")
-            //     continue;
+            // HQZ： 对这里进行修改，只跳过 count 同时为 *
+            //  if (target.aggr == ast::AggregationType::AGGR_TYPE_COUNT)
+            //  {             // HP:如果是count，直接跳过
+            //      continue; // 跳过通配符列
+            //  }
+            //  if (target.col_name == "*")
+            //  {             // 如果是count，直接跳过
+            //      continue; // 跳过通配符列
+            //  }
+            //  if(target.aggr == ast::AggregationType::AGGR_TYPE_COUNT&&target.col_name == "*")
+            //      continue;
             if (col.name == target.col_name)
             {
                 if (!tab_name.empty())
@@ -365,13 +388,12 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
     // Get raw values in where clause
     for (auto &cond : conds)
     {
-        //聚合函数不能为条件表达式
-        if(cond.lhs_col.aggr != ast::NO_AGGR || (!cond.is_rhs_val && cond.rhs_col.aggr != ast::NO_AGGR))
+        // 聚合函数不能为条件表达式
+        if (cond.lhs_col.aggr != ast::NO_AGGR || (!cond.is_rhs_val && cond.rhs_col.aggr != ast::NO_AGGR))
         {
             throw InternalError("Aggregate function cannot be used in WHERE clause");
         }
-        
-        
+
         // Infer table name from column name
         // 检查属性列是否存在，如果没有表名，则在检查的时候自动推断表名
         cond.lhs_col = check_column(all_cols, cond.lhs_col, tab_names, alias);
@@ -400,7 +422,7 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
             auto rhs_col = rhs_tab.get_col(cond.rhs_col.col_name);
             rhs_type = rhs_col->type;
         }
-        
+
         if (lhs_type != rhs_type)
         {
             throw IncompatibleTypeError(coltype2str(lhs_type), coltype2str(rhs_type));
@@ -408,7 +430,8 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
     }
 }
 // 检查having条件表达式两边的属性，并且自动推断表名，这里可以为聚合函数
-void Analyze::check_having_clause(const std::vector<std::string> &tab_names, const std::vector<std::string> &alias, std::vector<Condition> &conds){
+void Analyze::check_having_clause(const std::vector<std::string> &tab_names, const std::vector<std::string> &alias, std::vector<Condition> &conds)
+{
     // auto all_cols = get_all_cols(tab_names);
     std::vector<ColMeta> all_cols;
     get_all_cols(tab_names, all_cols); // 获取所有表里面的属性列
@@ -424,8 +447,8 @@ void Analyze::check_having_clause(const std::vector<std::string> &tab_names, con
         }
 
         // 检查两边的类型是否一致
-        
-        if(cond.lhs_col.col_name=="*")
+
+        if (cond.lhs_col.col_name == "*")
         { // 如果是COUNT(*)
             ColType rhs_type;
             if (cond.is_rhs_val)
@@ -474,7 +497,6 @@ void Analyze::check_having_clause(const std::vector<std::string> &tab_names, con
             throw IncompatibleTypeError(coltype2str(lhs_type), coltype2str(rhs_type));
         }
     }
-
 }
 
 // 把ast::Value转换成Value对象
@@ -518,45 +540,50 @@ CompOp Analyze::convert_sv_comp_op(ast::SvCompOp op)
  * HQZ: 在这里添加辅助函数的处理
  */
 // 分析 JOIN 树结构
-void Analyze::analyze_join_tree(const std::vector<std::shared_ptr<ast::JoinExpr>>& jointree, 
-                               const std::vector<std::string>& tables, 
-                               const std::vector<std::string>& alias)
+void Analyze::analyze_join_tree(const std::vector<std::shared_ptr<ast::JoinExpr>> &jointree,
+                                const std::vector<std::string> &tables,
+                                const std::vector<std::string> &alias)
 {
-    for (const auto& join_expr : jointree) {
+    for (const auto &join_expr : jointree)
+    {
         // 验证 JOIN 类型是否支持
-        switch (join_expr->type) {
-            case INNER_JOIN:
-                break;
-            case LEFT_JOIN:
-                break;
-            case RIGHT_JOIN:
-                // 支持的 JOIN 类型
-                break;
-            case FULL_JOIN:
-                break;
-            case SEMI_JOIN:
-                // 如果不支持这些类型，可以抛出异常
-                //throw InternalError("Unsupported JOIN type");
-                break;
+        switch (join_expr->type)
+        {
+        case INNER_JOIN:
+            break;
+        case LEFT_JOIN:
+            break;
+        case RIGHT_JOIN:
+            // 支持的 JOIN 类型
+            break;
+        case FULL_JOIN:
+            break;
+        case SEMI_JOIN:
+            // 如果不支持这些类型，可以抛出异常
+            // throw InternalError("Unsupported JOIN type");
+            break;
         }
-        
+
         // 可以在这里添加更多的 JOIN 特定验证逻辑
         // 例如：检查 JOIN 条件是否合理，表之间的关系等
     }
 }
 
 // 验证 JOIN 条件
-void Analyze::validate_join_conditions(const std::vector<Condition>& join_conds, 
-                                      const std::vector<std::string>& tables, 
-                                      const std::vector<std::string>& alias)
+void Analyze::validate_join_conditions(const std::vector<Condition> &join_conds,
+                                       const std::vector<std::string> &tables,
+                                       const std::vector<std::string> &alias)
 {
     // JOIN 条件的验证已经在 check_clause 中完成
     // 这里可以添加 JOIN 特定的验证逻辑
-    
-    for (const auto& cond : join_conds) {
+
+    for (const auto &cond : join_conds)
+    {
         // 检查 JOIN 条件是否连接了不同的表
-        if (!cond.is_rhs_val) {  // 如果右侧是列
-            if (cond.lhs_col.tab_name == cond.rhs_col.tab_name) {
+        if (!cond.is_rhs_val)
+        { // 如果右侧是列
+            if (cond.lhs_col.tab_name == cond.rhs_col.tab_name)
+            {
                 // 警告：同一表的列之间的 JOIN 条件可能不合理
                 // 可以选择是否抛出警告或错误
             }

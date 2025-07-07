@@ -277,6 +277,8 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
             {
                 int int_val = *(int *)rec_buf;
                 if (int_val == INT_MIN) {
+                    // 现在先报错
+                    throw IncompatibleTypeError(coltype2str(col.type), "NaN is not supported in output");
                     // 检测NULL值
                     col_str = "NULL";
                 } else {
@@ -287,6 +289,9 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
             {
                 float float_val = *(float *)rec_buf;
                 if (std::isnan(float_val)) {
+                    // 现在先报错
+                    throw IncompatibleTypeError(coltype2str(col.type), "NaN is not supported in output");
+                    
                     // 检测NULL值
                     col_str = "NULL";
                 } else {

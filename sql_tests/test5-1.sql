@@ -8,6 +8,10 @@ insert into grade values('DB',1,94);
 insert into grade values('DB',2,74.5);
 insert into grade values('DB',4,83);
 insert into grade values('DB',3,87);
+
+
+select id as a, MIN(a) as min_score from grade where course = 'DB';
+
 select MAX(id) as max_id from grade;
 select MIN(score) as min_score from grade where course = 'DB';
 select COUNT(course) as course_num from grade;
