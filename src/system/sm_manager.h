@@ -86,4 +86,17 @@ class SmManager {
      * HQZ: 添加获得表的行数的方法
      */
     size_t get_table_cardinality(const std::string& tab_name);
+    
+    /**
+     * HQZ: 在此添加对RollBack的处理
+     */
+
+    void rollback(WriteRecord* record, Context* context);
+
+    void rollback_insert(const std::string &table_name, Rid &rid, Context* context);
+
+    void rollback_delete(const std::string &table_name, Rid &rid, RmRecord &record, Context* context);
+
+    void rollback_update(const std::string &table_name, Rid &rid, RmRecord &record, Context* context);
+
 };
