@@ -489,6 +489,18 @@ private:
                         val.init_raw(sizeof(int));
                         group_having_vals[idx][i] = val;
                     }
+                    else if (having_col.aggr == ast::AGGR_TYPE_AVG)
+                    {
+                        Value val;
+                        if (having_cols_meta_[i].type == TYPE_FLOAT || having_cols_meta_[i].type == TYPE_INT) {
+                            val.set_float(float(group_having_results[idx][i]/ group_count[idx]));
+                            val.init_raw(sizeof(float));
+                        } else {
+                            throw IncompatibleTypeError(coltype2str(having_cols_meta_[i].type), "aggr requires numeric type");
+                        }
+                        // 聚合函数的情况
+                        group_having_vals[idx][i] = val;
+                    }
                     else if (having_col.aggr != ast::NO_AGGR)
                     {
                         Value val;
