@@ -669,6 +669,10 @@ opt_limit:
     /* epsilon */ { $$ = -1; }  // 默认没有限制
     |   LIMIT VALUE_INT
     {
+        if ($2 < 0) {
+            yyerror(&yylloc, "LIMIT value cannot be negative");
+            YYERROR;
+        }
         $$ = $2;
     }
     ;

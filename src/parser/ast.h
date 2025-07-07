@@ -388,7 +388,7 @@ namespace ast
                                                           
         {
             if(limit_ < -1){//这里要在语法解析的时候改
-                throw RMDBError("Limit must be non-negative");
+                throw InternalError("Limit must be non-negative");
             }
             limit = limit_;
             has_sort = !orders.empty(); // 如果有 ORDER BY 条件，则 has_sort 为 true

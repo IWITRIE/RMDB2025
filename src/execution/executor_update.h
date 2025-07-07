@@ -157,6 +157,15 @@ public:
                 }
                 ih->insert_entry(key, rid, context_->txn_);
             }
+
+            // 写入日志
+            UpdateLogRecord update_log_rec(context_->txn_->get_transaction_id(), old_rec, *rec_new, rid, tab_name_);
+            update_log_rec.prev_lsn_ = context_->txn_->get_prev_lsn();
+            lsn_t lsn = context_->log_mgr_->add_log_to_buffer(&update_log_rec);
+            context_->txn_->set_prev_lsn(lsn);
+            // 设置页头lsn，还未支持
+            // fh_->set_page_lsn(rid.page_no, lsn);
+
             // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 此时记录事务
             TransactionRecord(context_->txn_, rid, tab_name_, old_rec, set_clauses_, set_idxs_);
