@@ -165,6 +165,15 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
                     .tab_name = sv_group_col->tab_name,
                     .col_name = sv_group_col->col_name,
                     .aggr = sv_group_col->aggr_type};
+                // 处理别名情况
+                for (int i = 0; i < query->cols.size(); i++)
+                {
+                    std::string col_alias = query->col_aliases[i];
+                    if (col_alias == sv_group_col->col_name)
+                    {
+                        group_col.col_name = query->cols[i].col_name;
+                    }
+                }
                 query->group_cols.push_back(group_col);
             }
 
