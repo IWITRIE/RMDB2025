@@ -164,14 +164,15 @@ private:
                 offsets.push_back(col.offset); // 保存当前列在原始列中的的偏移量
                 col.offset = curr_offset;      // 在结果列的偏移量
 
-                if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
+                // if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_AVG)
+                // {
+                //     col.len = sizeof(float);
+                //     col.type = TYPE_FLOAT; // AVG总是返回浮点数
+                // }
+                // else 
+                if (col.type == TYPE_FLOAT)
                 {
-                    col.len = sizeof(float);
-                    col.type = TYPE_FLOAT; // AVG总是返回浮点数
-                }
-                else if (col.type == TYPE_FLOAT)
-                {
-                    col.len = sizeof(float);
+                    col.len = sizeof(float);//这里先存原本的数据类型
                 }
                 else if (col.type == TYPE_INT)
                 {
@@ -246,11 +247,11 @@ private:
         // 获取数据中具体某个列的数据
         else if (type == TYPE_INT)
         {
-            val_int = *reinterpret_cast<int *>(rec->data + offset);
+            memcpy(&val_int, rec->data + offset, sizeof(int));
         }
         else if (type == TYPE_FLOAT)
         {
-            val_float = *reinterpret_cast<float *>(rec->data + offset);
+            memcpy(&val_float, rec->data + offset, sizeof(float));
         }
         else if (has_groupby == 0) // 如果没有groupby
         {
@@ -373,12 +374,13 @@ private:
                 {
                     avg_val /= avg_count; // 计算平均值
                 }
+                cols_[i].type = TYPE_FLOAT; // AVG总是返回浮点数
+                cols_[i].len = sizeof(float);
                 memcpy(result.data + offset, &avg_val, sizeof(float));
                 offset += sizeof(float);
             }
             else if (sel_col.aggr == ast::AggregationType::AGGR_TYPE_MAX || sel_col.aggr == ast::AggregationType::AGGR_TYPE_MIN || sel_col.aggr == ast::AggregationType::AGGR_TYPE_SUM)
             {
-
                 if (cols_[i].type == TYPE_INT)
                 {
                     int val = int(agg_results[i]);
@@ -504,6 +506,8 @@ private:
                     {
                         avg_val /= group_count[idx]; // 计算平均值
                     }
+                    cols_[i].type = TYPE_FLOAT; // AVG总是返回浮点数
+                    cols_[i].len = sizeof(float);
                     memcpy(result.data + offset, &avg_val, sizeof(float));
                     offset += sizeof(float);
                 }

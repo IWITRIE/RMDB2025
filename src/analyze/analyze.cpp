@@ -318,7 +318,7 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
             }
         }
         if (tab_name.empty() && target.aggr == ast::AggregationType::AGGR_TYPE_COUNT && target.col_name == "*")
-        {
+        {//？？？这里不太对吧
             tab_name = all_cols[0].tab_name; // 如果是count(*)，则取第一个表的名字
         }
 
@@ -327,6 +327,10 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
             throw ColumnNotFoundError(target.col_name);
         }
         target.tab_name = tab_name;
+    }
+    else if(target.col_name == "*")
+    { // 如果是count(*)并且有表面，直接返回
+        return target;
     }
     else
     {

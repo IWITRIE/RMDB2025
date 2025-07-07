@@ -277,9 +277,9 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
             {
                 int int_val = *(int *)rec_buf;
                 if (int_val == INT_MIN) {
+                    // 检测NULL值
                     // 现在先报错
                     throw IncompatibleTypeError(coltype2str(col.type), "NaN is not supported in output");
-                    // 检测NULL值
                     col_str = "NULL";
                 } else {
                     col_str = std::to_string(int_val);
