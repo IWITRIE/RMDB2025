@@ -489,6 +489,18 @@ col:
     {
         $$ = std::make_shared<Col>("", $1);
     }
+    | opt_aggregate '(' VALUE_INT ')'
+    {
+        // 如果聚合类型是 COUNT，且参数是数字，则视为 count(*)
+        if ($1 == AGGR_TYPE_COUNT) {
+            $$ = std::make_shared<Col>("", "*");
+            $$->aggr_type = $1;
+        } else {
+            // 其它聚合函数如 sum(1) 仍然按原样处理
+            $$ = std::make_shared<Col>("", std::to_string($3));
+            $$->aggr_type = $1;
+        }
+    }
     ;
     // 支持投影列的别名
 colList:
