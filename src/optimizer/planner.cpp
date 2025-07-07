@@ -257,7 +257,20 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
 
 
 }
-
+/**
+ * HQZ: 对这个函数进行修改支持对聚合函数的排序，目前的逻辑是：
+ * 1. 如果没有聚合函数，is_use_agg_设置为false
+ * 2. 如果有聚合函数，is_use_agg_设置为true
+ * 3. 并且如果有聚合函数，在sortplan下面创建一个ProjectionPlan，
+ *      1. Projectionplan 上面的节点包括最上层要选择的聚合函数的节点，以及其他被GroupBy的所有节点
+ *          还有数据orderby要用到的聚合函数的点
+ * 
+ * 实现思路：
+ * 1. 判断聚合函数是否符合条件（不是Group的点）
+ * 2. 记录使用的聚合函数的点并且向后传递
+ * 3. 创建相应的ProjectionNode
+ * 4.
+ */
 std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, std::shared_ptr<Plan> plan)
 {
     auto x = std::dynamic_pointer_cast<ast::SelectStmt>(query->parse);
@@ -280,12 +293,14 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
     
     std::vector<TabCol> sort_cols;  // 用于存储排序的列
     std::vector<ast::OrderByDir> order_dirs; // 用于存储排序的方向
+    std::vector<TabCol> orderby_use_agg_cols;// 存储orderby中用于存储orderby聚合函数的列 
     for(auto &order : x->orders)
     {
-        if (order->col->aggr_type != ast::NO_AGGR)
-        { // 如果是聚合函数，那么报错
-            throw InternalError("Sort attribution can't be aggregate function.");
-        }
+        
+        // if (order->col->aggr_type != ast::NO_AGGR)
+        // { // 如果是聚合函数，那么报错
+        //     throw InternalError("Sort attribution can't be aggregate function.");
+        // }
         
         TabCol sort_col;
         sort_col.tab_name = order->col->tab_name; // 获取表名,可能为空
@@ -343,11 +358,12 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
      * HQZ: 在这里实现投影下推，刚刚发现已经实现 了下推
      */
     if (auto projection_plan = std::dynamic_pointer_cast<ProjectionPlan>(plannerRoot)) {
-        // 收集顶层投影所需的列
-        std::set<std::string> required_columns = get_columns_from_tabcols(projection_plan->sel_cols_);
-        // 应用投影下推
-
-        if(!projection_plan->is_select_all_)projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
+        if(!query->has_aggr){
+            // 收集顶层投影所需的列
+            std::set<std::string> required_columns = get_columns_from_tabcols(projection_plan->sel_cols_);
+            // 应用投影下推
+            if(!projection_plan->is_select_all_)projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
+        }
     }
     /**
      * HQZ: 在这里添加调用添加FILTER 的问题
