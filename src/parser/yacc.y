@@ -212,7 +212,11 @@ dml:
     }
     |   SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause opt_limit
     {
-        $$ = std::make_shared<SelectStmt>($2, $4, $5, $7, $6, $8);
+        $$ = std::make_shared<SelectStmt>($2, $4, $5, $7, $6, $8, 1);
+    }
+    |   SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause
+    {
+        $$ = std::make_shared<SelectStmt>($2, $4, $5, $7, $6);
     }
     ;
 
@@ -666,13 +670,8 @@ opt_asc_desc:
     ;    
 
 opt_limit:
-    /* epsilon */ { $$ = -1; }  // 默认没有限制
-    |   LIMIT VALUE_INT
+    LIMIT VALUE_INT
     {
-        if ($2 < 0) {
-            yyerror(&yylloc, "LIMIT value cannot be negative");
-            YYERROR;
-        }
         $$ = $2;
     }
     ;
