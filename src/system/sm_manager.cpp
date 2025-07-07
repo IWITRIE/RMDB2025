@@ -524,3 +524,30 @@ void SmManager::rollback_update(const std::string &table_name, Rid &rid, RmRecor
         delete[] new_key;
     }
 }
+
+void SmManager:: flush_database(){
+    // 刷新数据库元数据
+    flush_meta();
+    
+    // 刷新所有表文件
+    for (auto &entry : fhs_) {
+        rm_manager_->close_file(entry.second.get());
+        entry.second = rm_manager_->open_file(entry.first);
+    }
+    
+    // 刷新所有索引文件
+    for (auto &entry : ihs_) {
+        ix_manager_->close_index(entry.second.get());
+        std::string index_name = entry.first;
+        auto pos = index_name.find_last_of('_');
+        std::string table_name = index_name.substr(0, pos);
+        std::vector<ColMeta> cols;
+        for (auto &idx : db_.get_table(table_name).indexes) {
+            if (ix_manager_->get_index_name(table_name, idx.cols) == index_name) {
+                cols = idx.cols;
+                break;
+            }
+        }
+        entry.second = ix_manager_->open_index(table_name, cols);
+    }
+}
