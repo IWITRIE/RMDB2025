@@ -251,6 +251,9 @@ std::pair<IxNodeHandle *, bool> IxIndexHandle::find_leaf_page(const char *key, O
     // 1. 获取根节点
     // 2. 从根节点开始不断向下查找目标key
     // 3. 找到包含该key值的叶子结点停止查找，并返回叶子节点
+    if (file_hdr_->root_page_ == INVALID_PAGE_ID) {
+        return {nullptr, false};
+    }
     std::unique_ptr<IxNodeHandle> node(fetch_node(file_hdr_->root_page_));
     while (!node->is_leaf_page())
     {
@@ -277,6 +280,9 @@ bool IxIndexHandle::get_value(const char *key, std::vector<Rid> *result, Transac
     // 2. 在叶子节点中查找目标key值的位置，并读取key对应的rid
     // 3. 把rid存入result参数中
     // 提示：使用完buffer_pool提供的page之后，记得unpin page；记得处理并发的上锁
+    if (file_hdr_->root_page_ == INVALID_PAGE_ID) {
+        return false;
+    }
     std::pair<IxNodeHandle *, bool> leaf = find_leaf_page(key, Operation::FIND, transaction);
     std::unique_ptr<IxNodeHandle> node(leaf.first);
     Rid *rid = nullptr;
@@ -407,6 +413,17 @@ page_id_t IxIndexHandle::insert_entry(const char *key, const Rid &value, Transac
     //目前直接上唯一锁
     std::scoped_lock<std::mutex> lock(root_latch_);
     auto [leaf_node, root_is_latched] = find_leaf_page(key, Operation::INSERT, transaction);
+    if (leaf_node == nullptr) {
+        leaf_node = create_node();
+        leaf_node->page_hdr->is_leaf = true;
+        leaf_node->page_hdr->parent = IX_NO_PAGE;
+        leaf_node->page_hdr->num_key=0;
+        leaf_node->page_hdr->next_leaf=INVALID_PAGE_ID;
+        file_hdr_->root_page_ = leaf_node->get_page_no();
+        file_hdr_->first_leaf_ = leaf_node->get_page_no();
+        file_hdr_->last_leaf_ = leaf_node->get_page_no();
+        file_hdr_->num_pages_++;
+    }
     int before_size = leaf_node->get_size();
     leaf_node->insert(key, value);
     bool is_inserted = before_size < leaf_node->get_size();
@@ -670,7 +687,7 @@ Iid IxIndexHandle::upper_bound(const char *key)
     Iid iid;
     if (index == leaf_node->get_size())
     {
-        if (leaf_node->get_next_leaf() == IX_LEAF_HEADER_PAGE)
+        if (leaf_node->get_next_leaf() == IX_LEAF_HEADER_PAGE||leaf_node->get_next_leaf()==INVALID_PAGE_ID||leaf_node->get_page_no()==file_hdr_->last_leaf_)
             iid = leaf_end();
         else
             iid = {leaf_node->get_next_leaf(), 0};

@@ -394,3 +394,133 @@ size_t SmManager::get_table_cardinality(const std::string& tab_name) {
     
     return total_records;
 }
+
+/**
+ * @brief 回滚一条写操作，根据写操作类型分发到对应的回滚函数
+ * @param record 写操作记录
+ * @param context 上下文，包含事务等信息
+ */
+void SmManager::rollback(WriteRecord* record, Context* context) {
+    switch (record->GetWriteType()) {
+        case WType::INSERT_TUPLE:
+            rollback_insert(record->GetTableName(), record->GetRid(), context);
+            break;
+        case WType::DELETE_TUPLE:
+            rollback_delete(record->GetTableName(), record->GetRid(), record->GetRecord(), context);
+            break;
+        case WType::UPDATE_TUPLE:
+            rollback_update(record->GetTableName(), record->GetRid(), record->GetRecord(), context);
+            break;
+        default:
+            throw RMDBError("Invalid rollback type");
+    }
+}
+
+/**
+ * @brief 回滚插入操作：删除表和索引中的对应记录
+ * @param table_name 表名
+ * @param rid 记录ID
+ * @param context 上下文
+ */
+void SmManager::rollback_insert(const std::string &table_name, Rid &rid, Context* context) {
+    auto file_handle = fhs_.at(table_name).get();
+    auto inserted_record = file_handle->get_record(rid, context);
+
+    // 从所有相关索引中删除该记录
+    for (auto &index_meta : db_.get_table(table_name).indexes) {
+        auto index_name = ix_manager_->get_index_name(table_name, index_meta.cols);
+        auto index_handle = ihs_.at(index_name).get();
+        char* key_buf = new char[index_meta.col_tot_len];
+        int key_offset = 0;
+        for (int i = 0; i < index_meta.col_num; ++i) {
+            memcpy(key_buf + key_offset, inserted_record->data + index_meta.cols[i].offset, index_meta.cols[i].len);
+            key_offset += index_meta.cols[i].len;
+        }
+        index_handle->delete_entry(key_buf, context->txn_);
+        delete[] key_buf;
+    }
+    // 从表中删除该记录
+    file_handle->delete_record(rid, context);
+    auto page_handle = file_handle->fetch_page_handle(rid.page_no);
+    page_handle.page->set_page_lsn(context->txn_->get_prev_lsn());
+    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
+}
+
+/**
+ * @brief 回滚删除操作：恢复表和索引中的对应记录
+ * @param table_name 表名
+ * @param rid 记录ID
+ * @param record 被删除的记录内容
+ * @param context 上下文
+ */
+void SmManager::rollback_delete(const std::string &table_name, Rid &rid, RmRecord &record, Context* context) {
+    auto file_handle = fhs_.at(table_name).get();
+    file_handle->insert_record(rid, record.data);
+
+    auto page_handle = file_handle->fetch_page_handle(rid.page_no);
+    page_handle.page->set_page_lsn(context->txn_->get_prev_lsn());
+    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
+
+    // 恢复所有相关索引
+    for (auto &index_meta : db_.get_table(table_name).indexes) {
+        auto index_name = ix_manager_->get_index_name(table_name, index_meta.cols);
+        auto index_handle = ihs_.at(index_name).get();
+        char* key_buf = new char[index_meta.col_tot_len];
+        int key_offset = 0;
+        for (int i = 0; i < index_meta.col_num; ++i) {
+            memcpy(key_buf + key_offset, record.data + index_meta.cols[i].offset, index_meta.cols[i].len);
+            key_offset += index_meta.cols[i].len;
+        }
+        auto insert_result = index_handle->insert_entry(key_buf, rid, context->txn_);
+        if (insert_result == -1) {
+            throw RMDBError("index entry not found");
+        }
+        delete[] key_buf;
+    }
+}
+
+/**
+ * @brief 回滚更新操作：恢复表和索引中的旧值
+ * @param table_name 表名
+ * @param rid 记录ID
+ * @param record 更新前的旧记录内容
+ * @param context 上下文
+ */
+void SmManager::rollback_update(const std::string &table_name, Rid &rid, RmRecord &record, Context* context) {
+    auto file_handle = fhs_.at(table_name).get();
+    auto new_record = file_handle->get_record(rid, context);
+
+    // 恢复表中的旧值
+    file_handle->update_record(rid, record.data, context);
+    auto page_handle = file_handle->fetch_page_handle(rid.page_no);
+    page_handle.page->set_page_lsn(context->txn_->get_prev_lsn());
+    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
+
+    // 恢复所有相关索引
+    for (auto &index_meta : db_.get_table(table_name).indexes) {
+        auto index_name = ix_manager_->get_index_name(table_name, index_meta.cols);
+        auto index_handle = ihs_.at(index_name).get();
+        char* old_key = new char[index_meta.col_tot_len];
+        char* new_key = new char[index_meta.col_tot_len];
+        int key_offset = 0;
+        for (int i = 0; i < index_meta.col_num; ++i) {
+            memcpy(old_key + key_offset, record.data + index_meta.cols[i].offset, index_meta.cols[i].len);
+            memcpy(new_key + key_offset, new_record->data + index_meta.cols[i].offset, index_meta.cols[i].len);
+            key_offset += index_meta.cols[i].len;
+        }
+        // 如果主键未变，无需操作索引
+        if (memcmp(old_key, new_key, index_meta.col_tot_len) == 0) {
+            delete[] old_key;
+            delete[] new_key;
+            continue;
+        }
+        // 恢复旧索引，删除新索引
+        auto insert_result = index_handle->insert_entry(old_key, rid, context->txn_);
+        if (insert_result == -1) {
+            throw RMDBError("index entry not found");
+        }
+        index_handle->delete_entry(new_key, context->txn_);
+        delete[] old_key;
+        delete[] new_key;
+    }
+}
