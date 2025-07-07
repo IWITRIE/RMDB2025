@@ -204,6 +204,7 @@ private:
     bool compareRecords(const std::unique_ptr<RmRecord>& a, const std::unique_ptr<RmRecord>& b) {
         for (size_t i = 0; i < sort_col_metas_.size(); i++) {
             const auto& col_meta = sort_col_metas_[i];
+            //默认defult就是ASC
             bool is_desc = (order_dirs_[i] == ast::OrderBy_DESC);
 
             const char* val_a = a->data + col_meta.offset;

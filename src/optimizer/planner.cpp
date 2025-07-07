@@ -316,6 +316,7 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
         sort_cols.push_back(sort_col);
         order_dirs.push_back(order->orderby_dir); // 获取排序方向
     }
+    ///在这里生成projectplan，然后吧要order的列放到ProjectionPlan中去
     return std::make_shared<SortPlan>(T_Sort, std::move(plan), sort_cols,
                                       order_dirs);
 }
@@ -1003,8 +1004,6 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         std::vector<TabCol> projected_cols;
         std::vector<std::string> projected_aliases;
         
-
-        
         // 3. 合并所有需要的列
         std::set<std::string> all_needed_columns = required_columns;
 
@@ -1033,7 +1032,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
                 T_Projection, plan, projected_cols, projected_aliases, 
                 table_names, aliases, false
             );
-            
+            //HP：个人感觉如果实现聚合函数下推，直接在这里if分支生成ProjectionPlan或者AggrPlan就可以了
             return projection_plan;
         //}
         
@@ -1066,7 +1065,15 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         
         proj_plan->subplan_ = apply_projection_pushdown(proj_plan->subplan_, proj_columns);
         return plan;
-    }
+    } 
+    //当实现聚合函数下推之后
+    // else if (auto sort_plan = std::dynamic_pointer_cast<SortPlan>(plan)) {
+    //     // 对于排序节点，向下传递排序列
+    //     auto sort_columns = get_columns_from_tabcols(sort_plan->sort_cols_);
+        
+    //     sort_plan->subplan_ = apply_projection_pushdown(sort_plan->subplan_, sort_columns);
+    //     return plan;
+    // }
     
     return plan;
 }
