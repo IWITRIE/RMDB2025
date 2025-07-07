@@ -343,7 +343,7 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
     
     // 传入投影列的别名
     std::vector<std::string> sel_col_alias(query->col_aliases);
-    if(!query->has_aggr){
+    if(!query->has_aggr && query->group_cols.empty()){
         plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plannerRoot),
                                                    std::move(sel_cols), 
                                                    std::move(sel_col_alias),
