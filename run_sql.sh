@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # 配置
-PROJECT_ROOT="/root/sqldb/db"
+PROJECT_ROOT="/Users/wangyumeng/db"
 SQL_FILES_DIR="$PROJECT_ROOT/sql_tests"
 SERVER_PID=""
 
