@@ -111,6 +111,7 @@ void *client_handler(void *sock_fd)
         if (strcmp(data_recv, "exit") == 0)
         {
             std::cout << "Client exit." << std::endl;
+            sm_manager->flush_database();
             break;
         }
         // 用于测试恢复机制？

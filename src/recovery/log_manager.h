@@ -23,8 +23,8 @@ enum LogType : int
     UPDATE = 0,
     INSERT,
     DELETE,
-    begin,
-    commit,
+    BEGIN,
+    COMMIT,
     ABORT
 };
 static std::string LogTypeStr[] = {
@@ -82,7 +82,7 @@ class BeginLogRecord : public LogRecord
 public:
     BeginLogRecord()
     {
-        log_type_ = LogType::begin;
+        log_type_ = LogType::BEGIN;
         lsn_ = INVALID_LSN;
         log_tot_len_ = LOG_HEADER_SIZE;
         log_tid_ = INVALID_TXN_ID;
@@ -118,7 +118,7 @@ class CommitLogRecord : public LogRecord
 public:
     CommitLogRecord()
     {
-        log_type_ = LogType::commit;
+        log_type_ = LogType::COMMIT;
         lsn_ = INVALID_LSN;
         log_tot_len_ = LOG_HEADER_SIZE;
         log_tid_ = INVALID_TXN_ID;
@@ -331,8 +331,8 @@ public:
  */
 class UpdateLogRecord : public LogRecord
 {
-    RmRecord old_value_; // 更新前的记录
 public:
+    RmRecord old_value_; // 更新前的记录
     RmRecord new_value_;     // 更新的记录
     Rid rid_;                // 记录插入的位置
     char *table_name_;       // 更新记录的表名称

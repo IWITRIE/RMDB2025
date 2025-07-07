@@ -99,4 +99,9 @@ class SmManager {
 
     void rollback_update(const std::string &table_name, Rid &rid, RmRecord &record, Context* context);
 
+    /**
+     * HQZ: 添加将数据库的信息刷新到磁盘的函数
+     */
+    void flush_database();
+
 };
