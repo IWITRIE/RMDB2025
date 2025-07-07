@@ -21,7 +21,18 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
     if (auto x = std::dynamic_pointer_cast<ast::SelectStmt>(parse))
     {
         // limit
-        query->limit = x->limit;
+        if(x->has_limit){
+            if (x->limit < 0)
+            {
+                throw InternalError("LIMIT must be a non-negative integer");
+            }
+            query->limit = x->limit;
+        }
+        else{
+            query->limit = INT_MAX; // 没有设置LIMIT，默认为最大值
+        }
+
+        
         // 处理表名
         query->tables = std::move(x->tabs);
         query->alias = std::move(x->alias);
@@ -318,7 +329,7 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
             }
         }
         if (tab_name.empty() && target.aggr == ast::AggregationType::AGGR_TYPE_COUNT && target.col_name == "*")
-        {
+        {//？？？这里不太对吧
             tab_name = all_cols[0].tab_name; // 如果是count(*)，则取第一个表的名字
         }
 
@@ -327,6 +338,10 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
             throw ColumnNotFoundError(target.col_name);
         }
         target.tab_name = tab_name;
+    }
+    else if(target.col_name == "*")
+    { // 如果是count(*)并且有表面，直接返回
+        return target;
     }
     else
     {

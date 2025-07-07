@@ -13,6 +13,7 @@ See the Mulan PSL v2 for more details. */
 #include <string>
 #include <memory>
 #include "errors.h"
+#include <climits> // for std::numeric_limits
 
 enum JoinType
 {
@@ -375,22 +376,21 @@ namespace ast
         std::vector<std::shared_ptr<OrderBy>> orders; // 可以有多个 ORDER BY 条件
         
         int limit = -1; // 默认没有限制行数，-1表示无限制
+        bool has_limit;
 
         SelectStmt(std::vector<std::shared_ptr<Col>> cols_,
                    std::shared_ptr<TreeNode> from_clause_,
                    std::vector<std::shared_ptr<BinaryExpr>> conds_,
                    std::vector<std::shared_ptr<OrderBy>> orders_,
-                   std::shared_ptr<GroupBy> group_, int limit_ = -1) : cols(std::move(cols_)),
+                   std::shared_ptr<GroupBy> group_, int limit_ = -1,int has_limit_ = 0) : cols(std::move(cols_)),
                                                       from_clause(std::move(from_clause_)),
                                                       conds(std::move(conds_)),
                                                       group(std::move(group_)),
                                                       orders(std::move(orders_))
                                                           
         {
-            if(limit_ < -1){//这里要在语法解析的时候改
-                throw InternalError("Limit must be non-negative");
-            }
             limit = limit_;
+            has_limit =has_limit_;  
             has_sort = !orders.empty(); // 如果有 ORDER BY 条件，则 has_sort 为 true
             extractTablesFromClause();
         }
