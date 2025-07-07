@@ -87,7 +87,6 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     }
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::COMMITTED);
-    // txn_map.erase(txn->get_transaction_id());
 }
 
 /**
@@ -112,116 +111,9 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
     while (!write_set->empty())
     {
         WriteRecord *write_record = write_set->back();
-        
         sm_manager_->rollback(write_record, &context);
         write_set->pop_back();
         delete write_record;
-        // std::string &table_name = write_record->GetTableName();
-        // TabMeta &table = sm_manager_->db_.get_table(table_name);
-        // RmFileHandle *file_handle = sm_manager_->fhs_.at(table_name).get();
-        // WType operation_type = write_record->GetWriteType();
-        // auto old_rec = write_record->GetRecord();
-
-        // // 先处理删除操作的表数据恢复
-        // if (operation_type == WType::DELETE_TUPLE)
-        // {
-        //     file_handle->insert_record(write_record->GetRid(), write_record->GetRecord().data);
-        // }
-
-        // // 处理索引回滚
-        // for (auto &index : table.indexes)
-        // {
-        //     auto index_handle = sm_manager_->ihs_.at(
-        //                                              sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols))
-        //                             .get();
-
-        //     char *key = new char[index.col_tot_len];
-
-        //     switch (operation_type)
-        //     {
-        //     case WType::INSERT_TUPLE:
-        //     {
-        //         // 撤销插入：删除索引条目
-        //         auto current_rec = file_handle->get_record(write_record->GetRid(), &context);
-        //         int offset = 0;
-        //         for (size_t j = 0; j < (size_t)index.col_num; ++j)
-        //         {
-        //             memcpy(key + offset, current_rec->data + index.cols[j].offset, index.cols[j].len);
-        //             offset += index.cols[j].len;
-        //         }
-        //         index_handle->delete_entry(key, txn);
-        //         break;
-        //     }
-
-        //     case WType::DELETE_TUPLE:
-        //     {
-        //         // 撤销删除：插入索引条目
-        //         int offset = 0;
-        //         for (size_t j = 0; j < (size_t)index.col_num; ++j)
-        //         {
-        //             memcpy(key + offset, write_record->GetRecord().data + index.cols[j].offset, index.cols[j].len);
-        //             offset += index.cols[j].len;
-        //         }
-        //         index_handle->insert_entry(key, write_record->GetRid(), txn);
-        //         break;
-        //     }
-
-        //     case WType::UPDATE_TUPLE:
-        //     {
-        //         // 撤销更新：删除新键，插入旧键
-        //         // 首先反向undo更新
-        //         auto current_rec = file_handle->get_record(write_record->GetRid(), &context);
-
-        //         auto set_clauses_ = write_record->GetSetClauses();
-        //         auto set_idxs_ = write_record->GetSetIdxs();
-        //         int offset = 0;
-
-        //         //    std::unique_ptr<RmRecord> old_rec(new RmRecord(*current_rec));
-        //         //     for (size_t j = 0; j < (size_t)set_clauses_.size(); ++j)
-        //         //     {
-        //         //         auto &col = table.cols[set_idxs_[j]];
-        //         //         auto &val = set_clauses_[j].rhs;
-        //         //         memcpy(old_rec->data + col.offset, val.raw->data, col.len);
-        //         //     }
-        //         auto old_rec = write_record->GetRecord();
-        //         // file_handle->update_record(write_record->GetRid(), old_rec.data, nullptr);
-
-        //         index_handle->delete_entry(key, txn);
-
-        //         // 插入原来更新前的记录，注意old_rec的传入
-        //         char *old_key = new char[index.col_tot_len];
-        //         offset = 0;
-        //         for (size_t j = 0; j < (size_t)index.col_num; ++j)
-        //         {
-        //             memcpy(old_key + offset, old_rec.data + index.cols[j].offset, index.cols[j].len);
-        //             offset += index.cols[j].len;
-        //         }
-        //         index_handle->insert_entry(old_key, write_record->GetRid(), txn);
-        //         delete[] old_key;
-
-        //         break;
-        //     }
-        //     }
-
-        //     delete[] key;
-        // }
-
-        // // 最后处理表数据
-        // switch (operation_type)
-        // {
-        // case WType::INSERT_TUPLE:
-        //     file_handle->delete_record(write_record->GetRid(), nullptr);
-        //     break;
-        // case WType::UPDATE_TUPLE:
-        //     file_handle->update_record(write_record->GetRid(), old_rec.data, nullptr);
-        //     break;
-        // case WType::DELETE_TUPLE:
-        //     // 已在前面处理
-        //     break;
-        // }
-        // log_manager->flush_log_to_disk();
-        // txn->set_state(TransactionState::ABORTED);
-        // delete write_record;
     }
 
     // 3. 释放所有锁
