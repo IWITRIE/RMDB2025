@@ -15,7 +15,7 @@ See the Mulan PSL v2 for more details. */
 #include <optional>
 #include <functional>
 #include <shared_mutex>
-
+#include <stack>
 #include "transaction.h"
 #include "watermark.h"
 #include "recovery/log_manager.h"
@@ -154,5 +154,21 @@ private:
     LockManager *lock_manager_;
 
     std::atomic<timestamp_t> last_commit_ts_{0};    // 最后提交的时间戳,仅用于MVCC
-    Watermark running_txns_{0};             // 存储所有正在运行事务的读取时间戳，以便于垃圾回收，仅用于MVCC
+    Watermark running_txns_{0}; // 存储所有正在运行事务的读取时间戳，以便于垃圾回收，仅用于MVCC
+    
+    std::unordered_map<std::thread::id, std::stack<txn_id_t>> thread_txn_stacks_;//针对每一个线程创建一个事务栈
+    std::mutex txn_stack_mutex_; // 保护事务栈的互斥锁
+
+public:
+    // 获取当前线程的事务栈
+    std::stack<txn_id_t>& GetCurrentThreadTxnStack();
+    // 将事务压入栈
+    void PushTransaction(txn_id_t txn_id);
+    // 弹出栈顶事务
+    txn_id_t PopTransaction();
+    // 获取栈顶事务
+    txn_id_t GetTopTransaction();
+    // 检查事务栈是否为空
+    bool IsTransactionStackEmpty();
+
 };
