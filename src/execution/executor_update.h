@@ -30,6 +30,8 @@ private:
     std::vector<size_t> set_idxs_;
     // 用来记录要修改的索引，与set有关的
     std::set<IndexMeta> update_indexes_;
+    //如果是set右边是expr，这里记录要用到的colmeta的下标，方便获取对应位置的值
+    std::vector<std::vector<int>> set_rhs_col_metas_;
 
 public:
     UpdateExecutor(SmManager *sm_manager, const std::string &tab_name, std::vector<SetClause> set_clauses,
@@ -44,20 +46,30 @@ public:
         rids_ = rids; // 所有满足条件的记录的rid
         context_ = context;
 
-        // 先检查set的信息，为什么要在这里检查信息？？？
-        // 在前面已经检查过了
+        // 先检查set的信息
         for (auto &set_clause : set_clauses_)
         {
             // 获取列的元数据的迭代器（指针）
             auto col_meta_iter = get_col(tab_.cols, set_clause.lhs);
             // 检查类型
-            if (col_meta_iter->type != set_clause.rhs.type)
+            if(auto val = std::dynamic_pointer_cast<Value>(set_clause.rhs))
             {
-                set_clause.rhs.tocast(col_meta_iter->type); // 类型转换
+                if (col_meta_iter->type != val->type)
+                {
+                    val->tocast(col_meta_iter->type); // 强制转换类型
+                }
+                val->init_raw(col_meta_iter->len); // 初始化值的长度
             }
-            set_clause.rhs.init_raw(col_meta_iter->len);
+            else if(auto arithExpr = std::dynamic_pointer_cast<ArithExpr>(set_clause.rhs))
+            {
+                if(col_meta_iter->type != arithExpr->type)
+                {
+                    throw IncompatibleTypeError(coltype2str(col_meta_iter->type), coltype2str(arithExpr->type));
+                }
+            }
             // 将set的列的下标位置存储起来
             set_idxs_.push_back(col_meta_iter - tab_.cols.begin());
+            //获取所有colmeta
         }
         // TODO：HP：这里无法一下子跳出两层循环，待优化
         // 检查索引信息
@@ -107,7 +119,9 @@ public:
             for (size_t i = 0; i < set_clauses_.size(); i++)
             {
                 auto &col = tab_.cols[set_idxs_[i]];
-                auto &val = set_clauses_[i].rhs;
+                //这边用getval函数实现
+                int v = 0;
+                auto val = get_value(set_clauses_[i].rhs, set_rhs_col_metas_[i], tab_.cols, *rec,v);
                 memcpy(rec_new->data + col.offset, val.raw->data, col.len);
             }
 
@@ -190,6 +204,21 @@ public:
         {
             auto write_record = new WriteRecord(WType::UPDATE_TUPLE, tab_name, rid, rec, set_clauses, set_idxs);
             txn->append_write_record(write_record);
+        }
+    }
+    
+    void get_set_rhs_col_metas(const std::vector<SetClause> &set_clauses, std::vector<std::vector<int>> &set_rhs_col_metas)
+    {
+        for (const auto &set_clause : set_clauses)
+        {
+            
+            if (auto arith_expr = std::dynamic_pointer_cast<ArithExpr>(set_clause.rhs))
+            {
+                //这里假设一直先遍历左边，所以这里的下标顺序按顺序
+                std::vector<int> col_metas;
+                arith_expr->get_col_metas(col_metas,tab_.cols);
+                set_rhs_col_metas.push_back(col_metas);
+            }
         }
     }
 };

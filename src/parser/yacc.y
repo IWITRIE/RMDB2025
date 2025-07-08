@@ -107,6 +107,11 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 
 %type<sv_join_expr> joinExpr
 %type<sv_node> fromClause tableSource
+
+// 优先级声明，+ - 低于 * /
+%left '+' '-'
+%left '*' '/'
+
 %%
 start:
         stmt ';'
@@ -578,11 +583,27 @@ op:
     ;
 
 expr:
-        value
+    expr '+' expr
+    {
+        $$ = std::make_shared<BinaryArithExpr>($1, ARITH_OP_ADD, $3);
+    }
+    | expr '-' expr
+    {
+        $$ = std::make_shared<BinaryArithExpr>($1, ARITH_OP_SUB, $3);
+    }
+    | expr '*' expr
+    {
+        $$ = std::make_shared<BinaryArithExpr>($1, ARITH_OP_MUL, $3);
+    }
+    | expr '/' expr
+    {
+        $$ = std::make_shared<BinaryArithExpr>($1, ARITH_OP_DIV, $3);
+    }
+    | value
     {
         $$ = std::static_pointer_cast<Expr>($1);
     }
-    |   col
+    | col
     {
         $$ = std::static_pointer_cast<Expr>($1);
     }
@@ -600,9 +621,9 @@ setClauses:
     ;
 
 setClause:
-        colName '=' value
+        colName '=' expr
     {
-        $$ = std::make_shared<SetClause>($1, $3);
+        $$ = std::make_shared<SetClause>($1, std::static_pointer_cast<Value>($3));
     }
     ;
 

@@ -81,6 +81,7 @@ private:
     void check_clause(const std::vector<std::string> &tab_names, const std::vector<std::string> &alias, std::vector<Condition> &conds);
     void check_having_clause(const std::vector<std::string> &tab_names, const std::vector<std::string> &alias, std::vector<Condition> &conds);
     Value convert_sv_value(const std::shared_ptr<ast::Value> &sv_val);
+    std::shared_ptr<Expr> convert_sv_expr(const std::shared_ptr<ast::Expr> &sv_expr);
     CompOp convert_sv_comp_op(ast::SvCompOp op);
 
     /**
