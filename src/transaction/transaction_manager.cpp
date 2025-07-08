@@ -43,7 +43,7 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     log_record.prev_lsn_ = new_txn->get_prev_lsn();
     lsn_t curr_lsn = log_manager->add_log_to_buffer(&log_record);
     new_txn->set_prev_lsn(curr_lsn);
-    
+
     return new_txn;
     // return nullptr;
 }
@@ -74,7 +74,6 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     auto curr_lsn = log_manager->add_log_to_buffer(&log_record);
     txn->set_prev_lsn(curr_lsn);
 
-
     for (auto itor = txn->get_write_set()->begin(); itor != txn->get_write_set()->end();)
     {
         delete *itor;
@@ -85,7 +84,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         lock_manager_->unlock(txn, *itor);
         itor = txn->get_lock_set()->erase(itor);
     }
-    //刷磁盘
+    // 刷磁盘
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::COMMITTED);
 }
@@ -127,4 +126,53 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
     // 4. 刷入磁盘并更新事务状态
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::ABORTED);
+}
+
+/**
+ * @description: 创建静态检查点
+ * 1.创造：收集正在活动的事务，并将其写入日志中
+ *
+ */
+void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manager)
+{
+    std::unique_lock<std::mutex> lock(latch_);
+    // 1。 先收集活动事务
+    std::unordered_map<txn_id_t, Transaction *> txn_map_ac = {};
+    for (const auto &[txn_id, txn_ptr] : txn_map)
+    {
+        if (txn_ptr && txn_ptr->get_state() != TransactionState::COMMITTED &&
+            txn_ptr->get_state() != TransactionState::ABORTED)
+        {
+            txn_map_ac[txn_id] = txn_ptr;
+        }
+    }
+    
+    // 2. 等待所有活动事务完成
+    while (true)
+    {
+        bool all_done = true;
+        for (const auto &[txn_id, txn_ptr] : txn_map_ac)
+        {
+            Transaction *const real_txn_ptr = txn_map[txn_id];
+            if (real_txn_ptr && real_txn_ptr->get_state() != TransactionState::COMMITTED &&
+                real_txn_ptr->get_state() != TransactionState::ABORTED)
+            {
+                all_done = false;
+                break;
+            }
+        }
+        if (all_done)
+            break;
+        // 可以适当sleep防止忙等
+        // std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    
+    // 全部活动事务完成，此时都在脏页上，数据还没刷盘（刷盘操作不必须！）
+    //  刷所有脏页
+    sm_manager->flush_database();
+    
+    // 3. 写入静态检查点日志
+    StaticCKPTLogRecord ckpt_log;
+    lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);
+    context->log_mgr_->flush_log_to_disk();
 }

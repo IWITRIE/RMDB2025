@@ -150,6 +150,10 @@ txnStmt:
     {
         $$ = std::make_shared<TxnAbort>();
     }
+    |   CREATE STATIC_CHECKPOINT
+    {
+        $$ = std::make_shared<TxnStaticCheckpoint>();
+    }
     | TXN_ROLLBACK
     {
         $$ = std::make_shared<TxnRollback>();
@@ -164,10 +168,6 @@ dbStmt:
     |   SHOW INDEX FROM tbName
     {
         $$ = std::make_shared<ShowIndex>($4);
-    }
-    |   CREATE STATIC_CHECKPOINT
-    {
-        $$ = std::make_shared<CreateStaticCheckpoint>();
     }
     ;
 

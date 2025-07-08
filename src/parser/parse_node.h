@@ -36,6 +36,10 @@ struct TxnCommit : public TreeNode {
 struct TxnAbort : public TreeNode {
 };
 
+struct TxnStaticCheckpoint : public TreeNode
+{
+};
+
 struct TxnRollback : public TreeNode {
 };
 

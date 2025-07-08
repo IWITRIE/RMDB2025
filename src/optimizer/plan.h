@@ -37,6 +37,7 @@ typedef enum PlanTag{
     T_Transaction_begin,
     T_Transaction_commit,
     T_Transaction_abort,
+    T_Checkpoint,
     T_Transaction_rollback,
     T_SeqScan,
     T_IndexScan,

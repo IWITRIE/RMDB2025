@@ -105,6 +105,10 @@ namespace ast
     {
     };
 
+    struct TxnStaticCheckpoint : public TreeNode
+    {
+    };
+
     struct TxnRollback : public TreeNode
     {
     };

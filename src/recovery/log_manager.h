@@ -25,7 +25,8 @@ enum LogType : int
     DELETE,
     BEGIN,
     COMMIT,
-    ABORT
+    ABORT,
+    STATIC_CHECKPOINT
 };
 static std::string LogTypeStr[] = {
     "UPDATE",
@@ -34,7 +35,8 @@ static std::string LogTypeStr[] = {
     "BEGIN",
     "COMMIT",
     "ABORT",
-    "CKPT" // add CKPT enum HQZ
+    // "CKPT", // add CKPT enum HQZ
+    "STATIC_CHECKPOINT"
 };
 
 class LogRecord
@@ -169,6 +171,34 @@ public:
         LogRecord::serialize(dest);
     }
     // 从src中反序列化出一条Begin日志记录
+    void deserialize(const char *src) override
+    {
+        LogRecord::deserialize(src);
+    }
+    virtual void format_print() override
+    {
+        std::cout << "log type in son_function: " << LogTypeStr[log_type_] << "\n";
+        LogRecord::format_print();
+    }
+};
+
+class StaticCKPTLogRecord : public LogRecord
+{
+public:
+    StaticCKPTLogRecord()
+    {
+        log_type_ = LogType::STATIC_CHECKPOINT;
+        lsn_ = INVALID_LSN;
+        log_tot_len_ = LOG_HEADER_SIZE;
+        log_tid_ = INVALID_TXN_ID;
+        prev_lsn_ = INVALID_LSN;//没有前一条日志记录
+    }
+    // 序列化StaticCKPT日志记录到dest中
+    void serialize(char *dest) const override
+    {
+        LogRecord::serialize(dest);
+    }
+    // 从src中反序列化出一条StaticCKPT日志记录
     void deserialize(const char *src) override
     {
         LogRecord::deserialize(src);
