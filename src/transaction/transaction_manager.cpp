@@ -326,3 +326,135 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
     return true;
 }
 
+/**
+ * @brief 更新一个版本链（VersionUndoLink），用于将表堆元组与其对应的撤销日志（UndoLog）连接起来，实现MVCC多版本管理。
+ *
+ * @param rid         需要更新版本链的记录位置（包含page_no和slot_no）
+ * @param prev_version 新的版本链（可选），用于插入、更新或删除版本链
+ * @param check       检查回调函数，参数为当前版本链（可选），返回是否允许更新（默认为空指针，表示不检查）
+ * @return true       更新成功或无需更新（如插入、更新、删除均成功）
+ * @return false      并发模式不为MVCC或check回调不通过
+ *
+ * 实现步骤如下：
+ * 1. 检查当前并发控制模式是否为MVCC，如果不是则直接返回false。
+ * 2. 通过共享锁获取version_info_，查找对应page_no的PageVersionInfo。
+ *    - 如果没有找到，释放共享锁，升级为独占锁并新建PageVersionInfo。
+ * 3. 获取对应页面的PageVersionInfo后，释放全局锁，进入该页面的独占锁保护区。
+ * 4. 查找该页面下slot_no对应的版本链：
+ *    - 如果不存在，先调用check回调（参数为nullopt），如不通过则返回false。
+ *      如果prev_version有值，则新建一个VersionUndoLink并插入prev_version_。
+ *      返回true。
+ *    - 如果存在，先调用check回调（参数为当前版本链），如不通过则返回false。
+ *      如果prev_version有值，则更新为新版本链；否则删除该slot的版本链。
+ * 5. 返回true表示更新成功。
+ *
+ */
+bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLink> prev_version,
+                        std::function<bool(std::optional<VersionUndoLink>)> &&check = nullptr){
+    if(concurrency_mode_!=ConcurrencyMode::MVCC){
+        return false;
+    }
+    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+    auto it = version_info_.find(rid.page_no);
+    if(it==version_info_.end()){
+        guard.unlock();
+        std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
+        version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
+        it = version_info_.find(rid.page_no);
+    }
+    auto page_info = it->second;
+    guard.unlock();
+    std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
+    auto slot_it = page_info->prev_version_.find(rid.slot_no);
+    if (slot_it == page_info->prev_version_.end()) {
+        // 如果槽位不存在版本链
+        if (check && !check(std::nullopt)) {
+            return false;  // 检查不通过
+        }
+        
+        if (prev_version.has_value()) {
+            // 插入新的版本链
+            page_info->prev_version_[rid.slot_no] = *prev_version;
+        }
+        return true;
+    }
+    if (check && !check(std::make_optional(slot_it->second))) {
+        return false;  // 检查不通过
+    }
+    
+    if (prev_version.has_value()) {
+        // 更新版本链
+        slot_it->second = *prev_version;
+    } else {
+        // 删除版本链
+        page_info->prev_version_.erase(slot_it);
+    }
+    return true;
+
+}
+
+/**
+ * @brief 获取表堆元组的第一个撤销日志链接
+ * @param rid 记录ID，用于定位表堆中的元组
+ * @return 如果存在撤销链接，返回该链接；否则返回nullopt
+ * 1. 首先检查类型
+ * 2. 通过共享锁寻找信息
+ * 3. 找不到，返回空
+ * 4. 找到那一页，去找slot ，找不到返回空，找到返回即可
+ */
+std::optional<UndoLink> TransactionManager::GetUndoLink(Rid rid) {
+    // 检查当前并发控制模式是否为MVCC
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+        return std::nullopt;
+    }
+    // 获取页面信息
+    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+    auto it = version_info_.find(rid.page_no);
+    if (it == version_info_.end()) {
+        // 页面不存在，返回nullopt
+        return std::nullopt;
+    }
+    auto page_info = it->second;
+    guard.unlock();
+    // 获取槽位的版本链接
+    std::shared_lock<std::shared_mutex> page_guard(page_info->mutex_);
+    auto slot_it = page_info->prev_version_.find(rid.slot_no);
+    if (slot_it == page_info->prev_version_.end()) {
+        // 槽位不存在版本链，返回nullopt
+        return std::nullopt;
+    }
+    // 返回版本链中的UndoLink
+    return slot_it->second.prev_;
+}
+
+/**
+ * @brief 获取表堆元组的第一个撤销日志的版本链接
+ * @param rid 记录ID，用于定位表堆中的元组
+ * @return 如果存在版本链接，返回该链接；否则返回nullopt
+ */
+std::optional<VersionUndoLink> TransactionManager::GetVersionLink(Rid rid) {
+    // 检查当前并发控制模式是否为MVCC
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+        return std::nullopt;
+    }
+    // 获取页面信息
+    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+    auto it = version_info_.find(rid.page_no);
+    if (it == version_info_.end()) {
+        // 页面不存在，返回nullopt
+        return std::nullopt;
+    }
+    auto page_info = it->second;
+    guard.unlock();
+    // 获取槽位的版本链接
+    std::shared_lock<std::shared_mutex> page_guard(page_info->mutex_);
+    auto slot_it = page_info->prev_version_.find(rid.slot_no);
+    if (slot_it == page_info->prev_version_.end()) {
+        // 槽位不存在版本链，返回nullopt
+        return std::nullopt;
+    }
+    // 返回完整的VersionUndoLink
+    return slot_it->second;
+}
+
+
