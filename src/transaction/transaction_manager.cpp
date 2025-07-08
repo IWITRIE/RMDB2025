@@ -112,6 +112,16 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         for (size_t i=0;i<undo_log_num;++i) {
             auto& log= txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
+            Rid rid = log.rid_;
+            auto version_link_opt = GetVersionLink(rid);
+            if (version_link_opt.has_value()) {
+                auto version_link = *version_link_opt;
+                if (version_link.prev_.prev_txn_ == txn->get_transaction_id() && 
+                    version_link.prev_.prev_log_idx_ == static_cast<int>(i)) {
+                    version_link.in_progress_ = false;
+                    UpdateVersionLink(rid, version_link);
+                }
+            }
         }
     } else {
         // 2PL: 释放所有锁
