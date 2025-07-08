@@ -142,25 +142,16 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         auto write_set = txn->get_write_set();
         for (auto it = write_set->rbegin(); it != write_set->rend(); ++it) {
             WriteRecord *write_record = *it;
-            
-            // 根据写操作类型进行回滚
-            switch (write_record->GetWriteType()) {
-                case WType::INSERT_TUPLE: {
-                    // 回滚插入：删除记录和索引
-                    sm_manager_->rollback_insert(write_record->GetTableName(), write_record->GetRid(), &context);
-                    break;
-                }
-                default:
-                    // 其他类型的写操作在UndoLog中处理
-                    break;
-            }
+            sm_manager_->rollback(write_record, &context);
         }
         
         // 回滚所有版本链（处理更新和删除）
         for (size_t i = 0; i < txn->GetUndoLogNum(); i++) {
             UndoLog log = txn->GetUndoLog(i);
-            // TODO 删除和更新回滚操作
-            
+            // 获得记录的版本链
+            // 获取当前记录的版本链
+            // Rid rid;  // 需要从UndoLog中获取Rid
+            // auto version_link_opt = GetVersionLink(rid);
 
         }
         // 清空写集
