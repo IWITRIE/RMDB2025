@@ -138,7 +138,7 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         // MVCC: 从水位线中移除事务
         running_txns_.RemoveTxn(txn->get_read_ts());
         
-        // 处理写集中的操作（包括插入）
+        // 处理写集中的操作
         auto write_set = txn->get_write_set();
         for (auto it = write_set->rbegin(); it != write_set->rend(); ++it) {
             WriteRecord *write_record = *it;
@@ -159,7 +159,8 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         // 回滚所有版本链（处理更新和删除）
         for (size_t i = 0; i < txn->GetUndoLogNum(); i++) {
             UndoLog log = txn->GetUndoLog(i);
-            // TODO 回滚操作
+            // TODO 删除和更新回滚操作
+            
 
         }
         // 清空写集
