@@ -61,6 +61,16 @@ private:
         };
         return m.at(op);
     }
+    static std::string Arith_op2str(ArithOp op)
+    {
+        static std::map<ArithOp, std::string> m{
+            {ARITH_OP_ADD, "+"},
+            {ARITH_OP_SUB, "-"},
+            {ARITH_OP_MUL, "*"},
+            {ARITH_OP_DIV, "/"}
+        };
+        return m.at(op);
+    }
 
     template<typename T>
     static void print_node_list(std::vector<T> nodes, int offset) {
@@ -129,9 +139,14 @@ private:
         } else if (auto x = std::dynamic_pointer_cast<SetClause>(node)) {
             std::cout << "SET_CLAUSE\n";
             print_val(x->col_name, offset);
-            print_node(x->val, offset);
+            print_node(x->expr, offset);
         } else if (auto x = std::dynamic_pointer_cast<BinaryExpr>(node)) {
             std::cout << "BINARY_EXPR\n";
+            print_node(x->lhs, offset);
+            print_val(op2str(x->op), offset);
+            print_node(x->rhs, offset);
+        } else if(auto x = std::dynamic_pointer_cast<BinaryArithExpr>(node)){
+            std::cout << "BINARY_ARITH_EXPR\n";
             print_node(x->lhs, offset);
             print_val(op2str(x->op), offset);
             print_node(x->rhs, offset);
