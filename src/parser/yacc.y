@@ -641,6 +641,12 @@ order_clause:
     ;   
     
 opt_group_clause:
+    HAVING whereClause
+    { 
+        auto group_by = std::make_shared<GroupBy>(std::vector<std::shared_ptr<Col>>{},$2);
+        $$ = group_by;
+    }
+    |
     GROUP BY colList
     { 
         auto group_by = std::make_shared<GroupBy>($3);
