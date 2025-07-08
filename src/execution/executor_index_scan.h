@@ -101,11 +101,12 @@ public:
                 unuse_index_conds_.push_back(cond);
             }
         }
+        conds_=conds;
         // 在这里添加对恒假条件的判断
         if (check_contradictory_conditions()) {
             is_end_ = true;
         }
-        conds_=conds;
+       
     }
     /**
      * HQZ: 这里实现初始化EXECUTOR 迭代器，并且找到第一个符合条件的RID
@@ -190,103 +191,123 @@ public:
 private:
 
     /**
-     * HQZ: 这里实现构建范围，需要对5种类型都构建低值范围：
-     * 1. 等于：低值即为条件右值
-     * 2. 大于,大于等于将低值设置为右值
-     * 3. 小于，小于等于将低值这是为最小值
-     * 4. 默认设置为最小值
-     * 5. 如果没有对应的条件，那么应该创建最小值
+     * 优化版本：只对前缀做范围裁剪，把后缀条件留给客户端过滤
+     * 对于复合索引(c1,c2,...)，只允许：
+     * 1. 对连续的前缀列做等值(c1=..., c2=...)
+     * 2. 对第一个非等于列做一次范围(cX≥... 或 cX≤...)
+     * 3. 后续列的任何不等式，都不放到字典序范围里，而是留到unuse_index_conds_里由客户端过滤
      */
     void build_lower_key(char *key)
     {
-        int offset=0;
-        for(int i=0;i<index_meta_.col_num;++i){
-            auto col=index_meta_.cols[i];
+        int offset = 0;
+        bool range_applied = false; // 标记是否已经应用了一个范围条件
+        
+        for(int i = 0; i < index_meta_.col_num; ++i) {
+            auto col = index_meta_.cols[i];
             auto it = col2conds_.find(col.name);
-            if (it != col2conds_.end()) {
+            
+            if (it != col2conds_.end() && !range_applied) {
                 const auto &conds = it->second;
-                // 找到最严格的下界条件
-                Condition best_lower_cond;
-                bool has_lower = false;
+                // 先查找等值条件
+                bool has_eq = false;
+                Condition eq_cond;
+                
                 for (const auto &cond : conds) {
                     if (cond.op == OP_EQ) {
-                        // 等于条件优先级最高
-                        best_lower_cond = cond;
-                        has_lower = true;
+                        eq_cond = cond;
+                        has_eq = true;
                         break;
-                    } else if (cond.op == OP_GT || cond.op == OP_GE) {
-                        if (!has_lower || 
-                            (has_lower && is_better_lower_bound(cond, best_lower_cond)) ){
-                            best_lower_cond = cond;
-                            has_lower = true;
+                    }
+                }
+                
+                if (has_eq) {
+                    // 如果有等值条件，使用等值
+                    write_condition_rhs_val_to_key(key + offset, eq_cond, col.len);
+                } else {
+                    // 如果没有等值条件，查找最佳下界
+                    Condition best_lower_cond;
+                    bool has_lower = false;
+                    
+                    for (const auto &cond : conds) {
+                        if (cond.op == OP_GT || cond.op == OP_GE) {
+                            if (!has_lower || is_better_lower_bound(cond, best_lower_cond)) {
+                                best_lower_cond = cond;
+                                has_lower = true;
+                            }
                         }
                     }
-                }
-                if (has_lower) {
-                    if (best_lower_cond.op == OP_EQ || 
-                        best_lower_cond.op == OP_GT || 
-                        best_lower_cond.op == OP_GE) {
-                        write_condition_rhs_val_to_key(key + offset, best_lower_cond,col.len);
+                    
+                    if (has_lower) {
+                        write_condition_rhs_val_to_key(key + offset, best_lower_cond, col.len);
+                        range_applied = true; // 标记已应用范围条件
                     } else {
                         write_min_to_key(key + offset, col.type, col.len);
+                        range_applied = true; // 没有下界，后续列也不再考虑
                     }
-                } else {
-                    write_min_to_key(key + offset, col.type, col.len);
                 }
             } else {
+                // 已经应用过范围条件或没有该列的条件，使用最小值
                 write_min_to_key(key + offset, col.type, col.len);
             }
             offset += col.len;
         }
     }
     /**
-     * HQZ: 这里实现构建范围，需要对5种类型都构建高值范围：
-     * 1. 等于：直接创建右值
-     * 2. 大于、大于等于：创建创建最大值
-     * 3. 小于、小于等于：直接创建右值
-     * 4. 默认情况：创建等长的最大值
-     * 5. 没有条件：直接创建最大值
+     * 优化版本：只对前缀做范围裁剪，把后缀条件留给客户端过滤
      */
     void build_upper_key(char *key)
     {
-        int offset=0;
-        for(int i=0;i<index_meta_.col_num;++i){
-            auto col=index_meta_.cols[i];
+        int offset = 0;
+        bool range_applied = false; // 标记是否已经应用了一个范围条件
+        
+        for(int i = 0; i < index_meta_.col_num; ++i) {
+            auto col = index_meta_.cols[i];
             auto it = col2conds_.find(col.name);
-            if(it != col2conds_.end()){
+            
+            if (it != col2conds_.end() && !range_applied) {
                 const auto &conds = it->second;
-                // 找到最严格的上界条件
-                Condition best_upper_cond;
-                bool has_upper = false;
+                // 先查找等值条件
+                bool has_eq = false;
+                Condition eq_cond;
+                
                 for (const auto &cond : conds) {
                     if (cond.op == OP_EQ) {
-                        // 等于条件优先级最高
-                        best_upper_cond = cond;
-                        has_upper = true;
+                        eq_cond = cond;
+                        has_eq = true;
                         break;
-                    } else if (cond.op == OP_LT || cond.op == OP_LE) {
-                        if (!has_upper || 
-                            (has_upper &&  is_better_upper_bound(cond, best_upper_cond)) ){
-                            best_upper_cond = cond;
-                            has_upper = true;
+                    }
+                }
+                
+                if (has_eq) {
+                    // 如果有等值条件，使用等值
+                    write_condition_rhs_val_to_key(key + offset, eq_cond, col.len);
+                } else {
+                    // 如果没有等值条件，查找最佳上界
+                    Condition best_upper_cond;
+                    bool has_upper = false;
+                    
+                    for (const auto &cond : conds) {
+                        if (cond.op == OP_LT || cond.op == OP_LE) {
+                            if (!has_upper || is_better_upper_bound(cond, best_upper_cond)) {
+                                best_upper_cond = cond;
+                                has_upper = true;
+                            }
                         }
                     }
-                }
-                if (has_upper) {
-                    if (best_upper_cond.op == OP_EQ || 
-                        best_upper_cond.op == OP_LT || 
-                        best_upper_cond.op == OP_LE) {
-                        write_condition_rhs_val_to_key(key + offset, best_upper_cond,col.len);
+                    
+                    if (has_upper) {
+                        write_condition_rhs_val_to_key(key + offset, best_upper_cond, col.len);
+                        range_applied = true; // 标记已应用范围条件
                     } else {
                         write_max_to_key(key + offset, col.type, col.len);
+                        range_applied = true; // 没有上界，后续列也不再考虑
                     }
-                } else {
-                    write_max_to_key(key + offset, col.type, col.len);
                 }
-            }else{
+            } else {
+                // 已经应用过范围条件或没有该列的条件，使用最大值
                 write_max_to_key(key + offset, col.type, col.len);
             }
-            offset+=col.len;
+            offset += col.len;
         }
     }
     /**
@@ -296,10 +317,10 @@ private:
         switch (cond.rhs_val.type)
         {
         case TYPE_INT:
-            *reinterpret_cast<int*>(key) = cond.rhs_val.int_val;
+            std::memcpy(key, &cond.rhs_val.int_val, sizeof(int));
             break;
         case TYPE_FLOAT:
-            *reinterpret_cast<float*>(key) = cond.rhs_val.float_val;
+            std::memcpy(key, &cond.rhs_val.float_val, sizeof(float));
             break;
         default:
             memset(key, 0, len);
@@ -314,34 +335,42 @@ private:
     /**
      * HQZ: 这里实现向内存中写入极值的函数，分别是写入最大值和写入最小值
      */
-    void write_max_to_key(char *key,ColType type,int len){
-        switch (type)
-        {
-        case TYPE_INT:
-            *reinterpret_cast<int*>(key) = std::numeric_limits<int>::max();
+
+    void write_max_to_key(char *key, ColType type, int len) {
+        switch (type) {
+        case TYPE_INT: {
+            int max_val = std::numeric_limits<int>::max();
+            std::memcpy(key, &max_val, sizeof(int));
             break;
-        case TYPE_FLOAT:
-            *reinterpret_cast<float*>(key) = std::numeric_limits<float>::max();
+        }
+        case TYPE_FLOAT: {
+            float max_val = std::numeric_limits<float>::max();
+            std::memcpy(key, &max_val, sizeof(float));
             break;
+        }
         default:
             memset(key, 0xFF, len);
             break;
         }
     }
-    void write_min_to_key(char *key,ColType type,int len){
-        switch (type)
-        {
-        case TYPE_INT:
-            *reinterpret_cast<int*>(key) = std::numeric_limits<int>::min();
+    void write_min_to_key(char *key, ColType type, int len) {
+        switch (type) {
+        case TYPE_INT: {
+            int min_val = std::numeric_limits<int>::min();
+            std::memcpy(key, &min_val, sizeof(int));
             break;
-        case TYPE_FLOAT:
-            *reinterpret_cast<float*>(key) = std::numeric_limits<float>::lowest();
+        }
+        case TYPE_FLOAT: {
+            float min_val = std::numeric_limits<float>::lowest();
+            std::memcpy(key, &min_val, sizeof(float));
             break;
+        }
         default:
             memset(key, 0, len);
             break;
         }
     }
+
 
     bool is_better_lower_bound(const Condition& new_cond, const Condition& current_best) {
         if (new_cond.rhs_val.type != current_best.rhs_val.type) {
