@@ -30,18 +30,34 @@ auto Watermark::RemoveTxn(timestamp_t read_ts) -> void {
         watermark_ = current_reads_.begin()->first;
     }
 }
-
-auto Watermark::UpdateCommitTs(timestamp_t commit_ts) -> void {
-    if (commit_ts > commit_ts_) {
-        commit_ts_ = commit_ts;
-        
-        // 如果没有活跃事务，水位线等于最新提交时间戳
-        if (current_reads_.empty()) {
-            watermark_ = commit_ts_;
-        }
+/**
+ * @brief 获取当前所有活跃事务的最小读时间戳（watermark）
+ * @return 最小读时间戳
+ */
+timestamp_t Watermark::GetWatermark() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // 如果没有活跃事务，返回最新的提交时间戳
+    if (current_reads_.empty()) {
+        return commit_ts_;
     }
+    // 返回最小的读时间戳
+    return current_reads_.begin()->first;
 }
 
-auto Watermark::GetWatermark() -> timestamp_t {
-    return watermark_;
+/**
+ * @brief 更新全局最新的提交时间戳
+ * @param commit_ts 新的提交时间戳
+ */
+void Watermark::UpdateCommitTs(timestamp_t commit_ts) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // 只有新的提交时间戳大于当前值时才更新
+    if (commit_ts > commit_ts_) {
+        commit_ts_ = commit_ts;
+    }
+    // 更新水位线
+    if (current_reads_.empty()) {
+        watermark_ = commit_ts_;
+    } else {
+        watermark_ = std::min(current_reads_.begin()->first, commit_ts_);
+    }
 }

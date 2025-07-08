@@ -196,6 +196,18 @@ public:
         : RMDBError("Page " + std::to_string(page_no) + " in table " + table_name + "not exits") {}
 };
 
+class IndexOutOfRangeException:public RMDBError
+{
+public:
+    IndexOutOfRangeException(const std::string &msg) : RMDBError(msg) {}
+};
+
+class TransactionNotFoundError:public RMDBError
+{
+public:
+    TransactionNotFoundError(const std::string &msg) : RMDBError(msg) {}
+};
+
 /**
  * 基础错误类
 RMDBError: 所有错误的基类，继承自std::exception

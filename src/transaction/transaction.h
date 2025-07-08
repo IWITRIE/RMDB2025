@@ -51,6 +51,11 @@ struct UndoLog {
   timestamp_t ts_{INVALID_TS};
   /* 撤销日志的前一个版本 */
   UndoLink prev_version_{};
+
+  /*HQZ ADD: Rid 用来记录记录的定位*/
+  Rid rid_;
+  /*HQZ ADD: 用来定位表的名称 */
+  std::string table_name_;
 };
 
 
@@ -116,6 +121,11 @@ class Transaction {
         return {txn_id_, static_cast<int>(undo_logs_.size() - 1)};
       }
     inline auto GetUndoLog(size_t log_id) -> UndoLog {
+        std::scoped_lock<std::mutex> lck(latch_);
+        return undo_logs_[log_id];
+      }
+    //HQZ add 值拷贝函数，用于更新操作
+    inline UndoLog& GetUndoLogCopy(size_t log_id)  {
         std::scoped_lock<std::mutex> lck(latch_);
         return undo_logs_[log_id];
       }
