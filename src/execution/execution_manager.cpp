@@ -63,6 +63,9 @@ void QlManager::run_mutli_query(std::shared_ptr<Plan> plan, Context *context)
         case T_DropTable:
         {
             sm_manager_->drop_table(x->tab_name_, context);
+            //HP: 删除表后需要刷新数据库,这里会减慢速度
+            // 最好还是日志里面加回滚删除表的操作
+            sm_manager_->flush_database(); // 刷新数据库，删除表后需要刷新数据库
             break;
         }
         case T_CreateIndex:

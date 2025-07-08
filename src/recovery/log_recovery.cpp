@@ -164,6 +164,26 @@ void RecoveryManager::redo()
         {
             // 根据lsn取出事务
             auto &log_record = log_records_[lsn];
+            // 加入pageLSN判断，假设table_file有get_page_lsn方法
+            page_id_t page_no = 0;
+            if (log_record->log_type_ == LogType::UPDATE)
+            {
+                std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
+                page_no = update_log_record->rid_.page_no;
+            }
+            else if (log_record->log_type_ == LogType::INSERT)
+            {
+                std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
+                page_no = insert_log_record->rid_.page_no;
+            }
+            else if (log_record->log_type_ == LogType::DELETE)
+            {
+                std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
+                page_no = delete_log_record->rid_.page_no;
+            }
+            // 如果有pageLSN字段，建议加如下判断
+            // if (table_file->get_page_lsn(page_no) >= lsn) continue;
+
             if (log_record->log_type_ == LogType::UPDATE)
             {
                 std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
@@ -201,7 +221,7 @@ void RecoveryManager::undo()
     for (txn_id_t txn_id : undo_txn_list)
     {
         lsn_t curr_lsn = undo_txn_[txn_id];
-        while (txn_id != INVALID_LSN)
+        while (curr_lsn != INVALID_LSN) // 修正循环条件
         {
             auto &log_record = log_records_[curr_lsn];
             if (!log_record)
@@ -252,7 +272,6 @@ void RecoveryManager::undo()
         }
     }
 }
-
 
 /**
  * @description: 查找最近的检查点
