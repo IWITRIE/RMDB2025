@@ -557,58 +557,58 @@ UndoLog TransactionManager::GetUndoLog(UndoLink link) {
  *    - 否则继续遍历下一个页面。
  * 
  */
-void TransactionManager::GarbageCollection() {
-    // 只有MVCC模式才需要垃圾回收
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return;
-    }
-    // 获取当前水位线（最小读时间戳）
-    timestamp_t watermark = GetWatermark();
-    // 获取版本信息的共享锁
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    // 遍历所有页面
-    for (auto page_it = version_info_.begin(); page_it != version_info_.end();) {
-        auto page_info = page_it->second;
-        // 释放共享锁，获取页面的独占锁
-        guard.unlock();
-        std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
-        // 遍历页面中的所有槽位
-        for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
-            bool should_remove = false;
-            // 获取版本链
-            auto version_link = slot_it->second;
-            // 如果版本链指向的事务已经提交且时间戳小于水位线，可以清理
-            if (!version_link.in_progress_) {
-                // 获取版本链指向的UndoLog
-                auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
-                if (undo_log_opt.has_value()) {
-                    auto undo_log = *undo_log_opt;
-                    // 如果UndoLog的时间戳小于水位线，可以清理
-                    if (undo_log.ts_ < watermark) {
-                        should_remove = true;
-                    }
-                } else {
-                    // 如果UndoLog不存在（可能已被清理），可以清理版本链
-                    should_remove = true;
-                }
-            }
-            if (should_remove) {
-                slot_it = page_info->prev_version_.erase(slot_it);
-            } else {
-                ++slot_it;
-            }
-        }
-        // 重新获取版本信息的共享锁
-        page_guard.unlock();
-        guard.lock();
-        // 如果页面中没有版本链了，可以删除页面信息
-        if (page_info->prev_version_.empty()) {
-            page_it = version_info_.erase(page_it);
-        } else {
-            ++page_it;
-        }
-    }
-}
+// void TransactionManager::GarbageCollection() {
+//     // 只有MVCC模式才需要垃圾回收
+//     if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+//         return;
+//     }
+//     // 获取当前水位线（最小读时间戳）
+//     timestamp_t watermark = GetWatermark();
+//     // 获取版本信息的共享锁
+//     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+//     // 遍历所有页面
+//     for (auto page_it = version_info_.begin(); page_it != version_info_.end();) {
+//         auto page_info = page_it->second;
+//         // 释放共享锁，获取页面的独占锁
+//         guard.unlock();
+//         std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
+//         // 遍历页面中的所有槽位
+//         for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
+//             bool should_remove = false;
+//             // 获取版本链
+//             auto version_link = slot_it->second;
+//             // 如果版本链指向的事务已经提交且时间戳小于水位线，可以清理
+//             if (!version_link.in_progress_) {
+//                 // 获取版本链指向的UndoLog
+//                 auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
+//                 if (undo_log_opt.has_value()) {
+//                     auto undo_log = *undo_log_opt;
+//                     // 如果UndoLog的时间戳小于水位线，可以清理
+//                     if (undo_log.ts_ < watermark) {
+//                         should_remove = true;
+//                     }
+//                 } else {
+//                     // 如果UndoLog不存在（可能已被清理），可以清理版本链
+//                     should_remove = true;
+//                 }
+//             }
+//             if (should_remove) {
+//                 slot_it = page_info->prev_version_.erase(slot_it);
+//             } else {
+//                 ++slot_it;
+//             }
+//         }
+//         // 重新获取版本信息的共享锁
+//         page_guard.unlock();
+//         guard.lock();
+//         // 如果页面中没有版本链了，可以删除页面信息
+//         if (page_info->prev_version_.empty()) {
+//             page_it = version_info_.erase(page_it);
+//         } else {
+//             ++page_it;
+//         }
+//     }
+// }
 
 /**
  * @brief 检查写入冲突
