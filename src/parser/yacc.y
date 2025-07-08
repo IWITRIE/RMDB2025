@@ -1,7 +1,7 @@
 %{
 #include "ast.h"
 #include "yacc.tab.h"
-#include "error.h"
+#include "errors.h"
 #include <iostream>
 #include <memory>
 #include <string>
