@@ -197,7 +197,8 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
  */
 void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manager)
 {
-    std::unique_lock<std::mutex> lock(latch_);
+    //??怎么上锁
+    // std::unique_lock<std::mutex> lock(latch_);
     // 1。 先收集活动事务
     std::unordered_map<txn_id_t, Transaction *> txn_map_ac = {};
     for (const auto &[txn_id, txn_ptr] : txn_map)
