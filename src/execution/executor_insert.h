@@ -43,7 +43,7 @@ public:
     std::unique_ptr<RmRecord> Next() override
     {
         // 获取insert操作的表级排它锁
-        context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
+        //context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
 
         // Make record buffer
         // 构建记录

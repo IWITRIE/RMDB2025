@@ -49,7 +49,7 @@ struct VersionUndoLink {
 class TransactionManager{
 public:
     explicit TransactionManager(LockManager *lock_manager, SmManager *sm_manager,
-                             ConcurrencyMode concurrency_mode = ConcurrencyMode::TWO_PHASE_LOCKING) {
+                             ConcurrencyMode concurrency_mode = ConcurrencyMode::MVCC) {
         sm_manager_ = sm_manager;
         lock_manager_ = lock_manager;
         concurrency_mode_ = concurrency_mode;
@@ -140,7 +140,7 @@ public:
 
 
 private:
-    ConcurrencyMode concurrency_mode_;      // 事务使用的并发控制算法，目前只需要考虑2PL
+    ConcurrencyMode concurrency_mode_=ConcurrencyMode::MVCC;      // 事务使用的并发控制算法，目前只需要考虑MVCCL
     std::atomic<txn_id_t> next_txn_id_{0};  // 用于分发事务ID
     std::atomic<timestamp_t> next_timestamp_{0};    // 用于分发事务时间戳
     std::mutex latch_;  // 用于txn_map的并发
