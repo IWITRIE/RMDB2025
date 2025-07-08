@@ -47,6 +47,9 @@ class Optimizer {
         } else if (auto x = std::dynamic_pointer_cast<ast::TxnAbort>(query->parse)) {
             // abort;
             return std::make_shared<OtherPlan>(T_Transaction_abort, std::string());
+        } else if (auto x = std::dynamic_pointer_cast<ast::TxnStaticCheckpoint>(query->parse)) {
+            // StaticCheckpoint;
+            return std::make_shared<OtherPlan>(T_Checkpoint, std::string());
         } else if (auto x = std::dynamic_pointer_cast<ast::TxnCommit>(query->parse)) {
             // commit;
             return std::make_shared<OtherPlan>(T_Transaction_commit, std::string());

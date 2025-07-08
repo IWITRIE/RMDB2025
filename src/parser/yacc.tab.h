@@ -77,46 +77,47 @@ extern int yydebug;
     SEMI = 278,                    /* SEMI  */
     HAVING = 279,                  /* HAVING  */
     LIMIT = 280,                   /* LIMIT  */
-    WHERE = 281,                   /* WHERE  */
-    UPDATE = 282,                  /* UPDATE  */
-    SET = 283,                     /* SET  */
-    SELECT = 284,                  /* SELECT  */
-    INT = 285,                     /* INT  */
-    CHAR = 286,                    /* CHAR  */
-    FLOAT = 287,                   /* FLOAT  */
-    TIMESTAMP = 288,               /* TIMESTAMP  */
-    DATETIME = 289,                /* DATETIME  */
-    DATE = 290,                    /* DATE  */
-    TIME = 291,                    /* TIME  */
-    YEAR = 292,                    /* YEAR  */
-    INDEX = 293,                   /* INDEX  */
-    AND = 294,                     /* AND  */
-    JOIN = 295,                    /* JOIN  */
-    EXIT = 296,                    /* EXIT  */
-    HELP = 297,                    /* HELP  */
-    TXN_BEGIN = 298,               /* TXN_BEGIN  */
-    TXN_COMMIT = 299,              /* TXN_COMMIT  */
-    TXN_ABORT = 300,               /* TXN_ABORT  */
-    TXN_ROLLBACK = 301,            /* TXN_ROLLBACK  */
-    ORDER_BY = 302,                /* ORDER_BY  */
-    ENABLE_NESTLOOP = 303,         /* ENABLE_NESTLOOP  */
-    ENABLE_SORTMERGE = 304,        /* ENABLE_SORTMERGE  */
-    EXPLAIN = 305,                 /* EXPLAIN  */
-    MAX = 306,                     /* MAX  */
-    MIN = 307,                     /* MIN  */
-    SUM = 308,                     /* SUM  */
-    COUNT = 309,                   /* COUNT  */
-    AVG = 310,                     /* AVG  */
-    BETWEEN = 311,                 /* BETWEEN  */
-    LEQ = 312,                     /* LEQ  */
-    NEQ = 313,                     /* NEQ  */
-    GEQ = 314,                     /* GEQ  */
-    T_EOF = 315,                   /* T_EOF  */
-    IDENTIFIER = 316,              /* IDENTIFIER  */
-    VALUE_STRING = 317,            /* VALUE_STRING  */
-    VALUE_INT = 318,               /* VALUE_INT  */
-    VALUE_FLOAT = 319,             /* VALUE_FLOAT  */
-    VALUE_BOOL = 320               /* VALUE_BOOL  */
+    STATIC_CHECKPOINT = 281,       /* STATIC_CHECKPOINT  */
+    WHERE = 282,                   /* WHERE  */
+    UPDATE = 283,                  /* UPDATE  */
+    SET = 284,                     /* SET  */
+    SELECT = 285,                  /* SELECT  */
+    INT = 286,                     /* INT  */
+    CHAR = 287,                    /* CHAR  */
+    FLOAT = 288,                   /* FLOAT  */
+    TIMESTAMP = 289,               /* TIMESTAMP  */
+    DATETIME = 290,                /* DATETIME  */
+    DATE = 291,                    /* DATE  */
+    TIME = 292,                    /* TIME  */
+    YEAR = 293,                    /* YEAR  */
+    INDEX = 294,                   /* INDEX  */
+    AND = 295,                     /* AND  */
+    JOIN = 296,                    /* JOIN  */
+    EXIT = 297,                    /* EXIT  */
+    HELP = 298,                    /* HELP  */
+    TXN_BEGIN = 299,               /* TXN_BEGIN  */
+    TXN_COMMIT = 300,              /* TXN_COMMIT  */
+    TXN_ABORT = 301,               /* TXN_ABORT  */
+    TXN_ROLLBACK = 302,            /* TXN_ROLLBACK  */
+    ORDER_BY = 303,                /* ORDER_BY  */
+    ENABLE_NESTLOOP = 304,         /* ENABLE_NESTLOOP  */
+    ENABLE_SORTMERGE = 305,        /* ENABLE_SORTMERGE  */
+    EXPLAIN = 306,                 /* EXPLAIN  */
+    MAX = 307,                     /* MAX  */
+    MIN = 308,                     /* MIN  */
+    SUM = 309,                     /* SUM  */
+    COUNT = 310,                   /* COUNT  */
+    AVG = 311,                     /* AVG  */
+    BETWEEN = 312,                 /* BETWEEN  */
+    LEQ = 313,                     /* LEQ  */
+    NEQ = 314,                     /* NEQ  */
+    GEQ = 315,                     /* GEQ  */
+    T_EOF = 316,                   /* T_EOF  */
+    IDENTIFIER = 317,              /* IDENTIFIER  */
+    VALUE_STRING = 318,            /* VALUE_STRING  */
+    VALUE_INT = 319,               /* VALUE_INT  */
+    VALUE_FLOAT = 320,             /* VALUE_FLOAT  */
+    VALUE_BOOL = 321               /* VALUE_BOOL  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -160,7 +161,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 164 "/Users/wangyumeng/db/src/parser/yacc.tab.h"
+#line 165 "/Users/linshangjin/db/src/parser/yacc.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

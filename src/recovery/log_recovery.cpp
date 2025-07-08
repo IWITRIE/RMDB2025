@@ -13,20 +13,23 @@ See the Mulan PSL v2 for more details. */
 /**
  * @description: analyze阶段，需要获得脏页表（DPT）和未完成的事务列表（ATT）
  */
-void RecoveryManager::analyze() {
-    
+void RecoveryManager::analyze()
+{
+    // 找到上一个检查点
+    int checkpoint_offset = find_latest_checkpoint_offset(last_checkpoint_);
     // 1.先统计undo-redo事务
-    
-    int offset = 0;         // 开始读取日志的偏移量（没有静态检查点的时候从头开始读）
+
+    int offset = checkpoint_offset; // 从检查点开始读取日志的偏移量
     LogRecord base_record;
     int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
     buffer_.offset_ = 0; // 重置缓冲区偏移量
-    while(true){
-        if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)//不够生成完整一条日志记录
+    while (true)
+    {
+        if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size) // 不够生成完整一条日志记录
         {
             // 接着上次没读完的地方，继续读取LOG_BUFFER_SIZE这么大的内容
             buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-            //剩下的都不够放一条了，说明没有了
+            // 剩下的都不够放一条了，说明没有了
             if (buffer_size < OFFSET_LOG_DATA)
             {
                 break;
@@ -34,20 +37,19 @@ void RecoveryManager::analyze() {
             // 重新设置偏移量
             buffer_.offset_ = 0;
         }
-        
-        //这里需不需要两次判断。目前我们还是没有分块阅读！！！TODO
-        
-        //反序列化读取一条日志记录
-        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-       
 
-        // if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
-        // {
-        //     std::shared_ptr<StaticCKPTLogRecord> log_record = std::make_shared<StaticCKPTLogRecord>();
-        //     log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-        //     log_records_.emplace(base_record.lsn_, log_record);
-        // }
-        if (base_record.log_type_ == LogType::BEGIN)
+        // 这里需不需要两次判断。目前我们还是没有分块阅读！！！TODO
+
+        // 反序列化读取一条日志记录
+        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
+
+        if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
+        {
+            std::shared_ptr<StaticCKPTLogRecord> log_record = std::make_shared<StaticCKPTLogRecord>();
+            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
+            log_records_.emplace(base_record.lsn_, log_record);
+        }
+        else if (base_record.log_type_ == LogType::BEGIN)
         {
             std::shared_ptr<BeginLogRecord> log_record = std::make_shared<BeginLogRecord>();
             log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
@@ -99,15 +101,16 @@ void RecoveryManager::analyze() {
         offset += base_record.log_tot_len_;
         buffer_.offset_ += base_record.log_tot_len_;
     }
-    
-    for(auto &lsn_log_record : log_records_){
+
+    for (auto &lsn_log_record : log_records_)
+    {
         auto &log_record = lsn_log_record.second;
         if (log_record->log_type_ == LogType::BEGIN || log_record->log_type_ == LogType::COMMIT || log_record->log_type_ == LogType::ABORT)
         {
             continue;
         }
-        
-        //记录脏夜id和表名
+
+        // 记录脏夜id和表名
         page_id_t page_id;
         std::string table_name;
         if (log_record->log_type_ == LogType::UPDATE)
@@ -128,7 +131,7 @@ void RecoveryManager::analyze() {
             page_id = delete_log_record->rid_.page_no;
             table_name = std::string(delete_log_record->table_name_, delete_log_record->table_name_size_);
         }
-        
+
         auto fh = sm_manager_->fhs_[table_name].get();
         if (fh == nullptr)
         {
@@ -150,15 +153,16 @@ void RecoveryManager::analyze() {
  * 这里无论是undo还是redo都需要先重做，因为防止部分undo已经刷入磁盘
  * 全部重做有利于undo撤销的时候保持一致性
  */
-void RecoveryManager::redo() {
+void RecoveryManager::redo()
+{
     for (auto &redo_log : redo_logs_map_)
     {
-        //先取出这个脏页里面的所有操作
+        // 先取出这个脏页里面的所有操作
         auto &redo_logs = redo_log.second.redo_logs_;
         auto &table_file = redo_log.second.table_file_;
         for (auto &lsn : redo_logs)
         {
-            //根据lsn取出事务
+            // 根据lsn取出事务
             auto &log_record = log_records_[lsn];
             if (log_record->log_type_ == LogType::UPDATE)
             {
@@ -182,8 +186,9 @@ void RecoveryManager::redo() {
 /**
  * @description: 回滚未完成的事务
  */
-void RecoveryManager::undo() {
-    //取出所有undo的事务
+void RecoveryManager::undo()
+{
+    // 取出所有undo的事务
     std::vector<txn_id_t> undo_txn_list;
     for (auto &txn_id : txn_list_)
     {
@@ -225,7 +230,7 @@ void RecoveryManager::undo() {
             curr_lsn = log_record->prev_lsn_;
         }
     }
-    //如果没有事务要干，就跳过下面的索引重构
+    // 如果没有事务要干，就跳过下面的索引重构
     if (redo_txn_.size() == 0 && undo_txn_.size() == 0)
     {
         return;
@@ -246,4 +251,39 @@ void RecoveryManager::undo() {
             sm_manager_->create_index(table.first, index_cols, nullptr);
         }
     }
+}
+
+
+/**
+ * @description: 查找最近的检查点
+ */
+int RecoveryManager::find_latest_checkpoint_offset(lsn_t &latest_ckpt)
+{
+    int latest_ckpt_offset = 0;
+    int offset = 0;
+    LogRecord base_record;
+    int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
+    buffer_.offset_ = 0;
+    while (true)
+    {
+        if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)
+        {
+            buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
+            if (buffer_size < OFFSET_LOG_DATA)
+            {
+                break;
+            }
+            buffer_.offset_ = 0;
+        }
+
+        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
+        if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
+        {
+            latest_ckpt_offset = offset;
+            latest_ckpt = base_record.lsn_;
+        }
+        offset += base_record.log_tot_len_;
+        buffer_.offset_ += base_record.log_tot_len_;
+    }
+    return latest_ckpt_offset;
 }

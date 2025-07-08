@@ -53,7 +53,7 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     log_record.prev_lsn_ = new_txn->get_prev_lsn();
     lsn_t curr_lsn = log_manager->add_log_to_buffer(&log_record);
     new_txn->set_prev_lsn(curr_lsn);
-    
+
     return new_txn;
 }
 
@@ -191,256 +191,50 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 }
 
 /**
- * HQZ: 更新一个撤销链接，该链接将表堆元组与第一个撤销日志连接起来
+ * @description: 创建静态检查点
+ * 1.创造：收集正在活动的事务，并将其写入日志中
  *
- * 实现步骤如下：
- * 1. 检查当前并发控制模式是否为MVCC，如果不是则直接返回false。
- * 2. 通过共享锁获取version_info_，查找对应page_no的PageVersionInfo。
- *    - 如果没有找到，释放共享锁，升级为独占锁并新建PageVersionInfo。
- * 3. 获取对应页面的PageVersionInfo后，释放全局锁，进入该页面的独占锁保护区。
- * 4. 查找该页面下slot_no对应的版本链：
- *    - 如果不存在，先调用check回调（参数为nullopt），如不通过则返回false。
- *      如果prev_link有值，则新建一个VersionUndoLink并插入prev_version_。
- *      返回true。
- *    - 如果存在，先调用check回调（参数为当前prev_），如不通过则返回false。
- *      如果prev_link有值，则更新prev_和in_progress_；否则删除该slot的版本链。
- * 5. 返回true表示更新成功。
  */
-bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_link,
-                                       std::function<bool(std::optional<UndoLink>)> &&check) {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return false;
-    }
-    
-    // 获取页面信息
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
-    if (it == version_info_.end()) {
-        guard.unlock();
-        std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find(rid.page_no);
-    }
-    
-    auto page_info = it->second;
-    guard.unlock();
-    
-    // 更新撤销链接
-    std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
-    auto slot_it = page_info->prev_version_.find(rid.slot_no);
-    if (slot_it == page_info->prev_version_.end()) {
-        if (check && !check(std::nullopt)) {
-            return false;
-        }
-        if (prev_link.has_value()) {
-            page_info->prev_version_[rid.slot_no] = VersionUndoLink{*prev_link, true};
-        }
-        return true;
-    }
-    
-    if (check && !check(std::make_optional(slot_it->second.prev_))) {
-        return false;
-    }
-    
-    if (prev_link.has_value()) {
-        slot_it->second.prev_ = *prev_link;
-        slot_it->second.in_progress_ = true;
-    } else {
-        page_info->prev_version_.erase(slot_it);
-    }
-    
-    return true;
-}
-
-/**
- * @brief 更新一个版本链接，该链接将表堆元组与第一个撤销日志连接起来
- */
-bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLink> prev_version,
-                                          std::function<bool(std::optional<VersionUndoLink>)> &&check) {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return false;
-    }
-    
-    // 获取页面信息
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
-    if (it == version_info_.end()) {
-        guard.unlock();
-        std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find(rid.page_no);
-    }
-    
-    auto page_info = it->second;
-    guard.unlock();
-    
-    // 更新版本链接
-    std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
-    auto slot_it = page_info->prev_version_.find(rid.slot_no);
-    if (slot_it == page_info->prev_version_.end()) {
-        if (check && !check(std::nullopt)) {
-            return false;
-        }
-        if (prev_version.has_value()) {
-            page_info->prev_version_[rid.slot_no] = *prev_version;
-        }
-        return true;
-    }
-    
-    if (check && !check(std::make_optional(slot_it->second))) {
-        return false;
-    }
-    
-    if (prev_version.has_value()) {
-        slot_it->second = *prev_version;
-    } else {
-        page_info->prev_version_.erase(slot_it);
-    }
-    
-    return true;
-}
-
-/**
- * @brief 获取表堆元组的第一个撤销日志
- */
-std::optional<UndoLink> TransactionManager::GetUndoLink(Rid rid) {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return std::nullopt;
-    }
-    
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
-    if (it == version_info_.end()) {
-        return std::nullopt;
-    }
-    
-    auto page_info = it->second;
-    std::shared_lock<std::shared_mutex> page_guard(page_info->mutex_);
-    auto slot_it = page_info->prev_version_.find(rid.slot_no);
-    if (slot_it == page_info->prev_version_.end()) {
-        return std::nullopt;
-    }
-    
-    return slot_it->second.prev_;
-}
-
-/**
- * @brief 获取表堆元组的第一个版本链接
- */
-std::optional<VersionUndoLink> TransactionManager::GetVersionLink(Rid rid) {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return std::nullopt;
-    }
-    
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
-    if (it == version_info_.end()) {
-        return std::nullopt;
-    }
-    
-    auto page_info = it->second;
-    std::shared_lock<std::shared_mutex> page_guard(page_info->mutex_);
-    auto slot_it = page_info->prev_version_.find(rid.slot_no);
-    if (slot_it == page_info->prev_version_.end()) {
-        return std::nullopt;
-    }
-    
-    return slot_it->second;
-}
-
-/**
- * @brief 访问事务撤销日志缓冲区并获取撤销日志
- */
-std::optional<UndoLog> TransactionManager::GetUndoLogOptional(UndoLink link) {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return std::nullopt;
-    }
-    
+void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manager)
+{
     std::unique_lock<std::mutex> lock(latch_);
-    auto txn_it = txn_map.find(link.prev_txn_);
-    if (txn_it == txn_map.end()) {
-        return std::nullopt;
-    }
-    
-    Transaction* txn = txn_it->second;
-    lock.unlock();
-    
-    if (link.prev_log_idx_ >= static_cast<int>(txn->GetUndoLogNum())) {
-        return std::nullopt;
-    }
-    
-    return txn->GetUndoLog(link.prev_log_idx_);
-}
-
-/**
- * @brief 访问事务撤销日志缓冲区并获取撤销日志
- */
-UndoLog TransactionManager::GetUndoLog(UndoLink link) {
-    auto log_opt = GetUndoLogOptional(link);
-    if (!log_opt.has_value()) {
-        throw std::runtime_error("Failed to get undo log");
-    }
-    return *log_opt;
-}
-
-/**
- * @brief 获取系统中的最低读时间戳
- */
-timestamp_t TransactionManager::GetWatermark() {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return 0;
-    }
-    
-    return running_txns_.GetWatermark();
-}
-
-/**
- * @brief 垃圾回收
- */
-void TransactionManager::GarbageCollection() {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return;
-    }
-    
-    timestamp_t watermark = GetWatermark();
-    
-    // 清理版本信息
-    std::unique_lock<std::shared_mutex> guard(version_info_mutex_);
-    for (auto it = version_info_.begin(); it != version_info_.end();) {
-        auto page_info = it->second;
-        std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
-        
-        for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
-            // 获取版本链中最早的时间戳
-            UndoLink link = slot_it->second.prev_;
-            bool can_remove = false;
-            
-            while (link.IsValid()) {
-                auto log_opt = GetUndoLogOptional(link);
-                if (!log_opt.has_value()) {
-                    break;
-                }
-                
-                UndoLog log = *log_opt;
-                if (log.ts_ <= watermark) {
-                    can_remove = true;
-                    break;
-                }
-                
-                link = log.prev_version_;
-            }
-            
-            if (can_remove) {
-                slot_it = page_info->prev_version_.erase(slot_it);
-            } else {
-                ++slot_it;
-            }
-        }
-        
-        if (page_info->prev_version_.empty()) {
-            it = version_info_.erase(it);
-        } else {
-            ++it;
+    // 1。 先收集活动事务
+    std::unordered_map<txn_id_t, Transaction *> txn_map_ac = {};
+    for (const auto &[txn_id, txn_ptr] : txn_map)
+    {
+        if (txn_ptr && txn_ptr->get_state() != TransactionState::COMMITTED &&
+            txn_ptr->get_state() != TransactionState::ABORTED)
+        {
+            txn_map_ac[txn_id] = txn_ptr;
         }
     }
+    
+    // 2. 等待所有活动事务完成
+    while (true)
+    {
+        bool all_done = true;
+        for (const auto &[txn_id, txn_ptr] : txn_map_ac)
+        {
+            Transaction *const real_txn_ptr = txn_map[txn_id];
+            if (real_txn_ptr && real_txn_ptr->get_state() != TransactionState::COMMITTED &&
+                real_txn_ptr->get_state() != TransactionState::ABORTED)
+            {
+                all_done = false;
+                break;
+            }
+        }
+        if (all_done)
+            break;
+        // 可以适当sleep防止忙等
+        // std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    
+    // 全部活动事务完成，此时都在脏页上，数据还没刷盘（刷盘操作不必须！）
+    //  刷所有脏页
+    sm_manager->flush_database();
+    
+    // 3. 写入静态检查点日志
+    StaticCKPTLogRecord ckpt_log;
+    lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);
+    context->log_mgr_->flush_log_to_disk();
 }

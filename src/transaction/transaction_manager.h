@@ -62,6 +62,8 @@ public:
     void commit(Transaction* txn, LogManager* log_manager);
 
     void abort(Transaction* txn, LogManager* log_manager);
+    
+    void static_checkpoint(Context *context, SmManager *sm_manager);
 
     ConcurrencyMode get_concurrency_mode() { return concurrency_mode_; }
 
@@ -137,7 +139,8 @@ public:
     std::shared_mutex version_info_mutex_;
     /** 存储表堆中每个元组的先前版本。 */
     std::unordered_map<page_id_t, std::shared_ptr<PageVersionInfo>> version_info_;
-
+    //HP：上一个静态检查点的事务序号，TODO：是不是应该写在表的meta里面？？？
+    std::atomic<txn_id_t> last_checkpoint_txn_id_{0}; // 用于记录上一个静态检查点的事务ID
 
 private:
     ConcurrencyMode concurrency_mode_=ConcurrencyMode::MVCC;      // 事务使用的并发控制算法，目前只需要考虑MVCCL
