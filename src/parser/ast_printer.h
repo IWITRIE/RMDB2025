@@ -148,7 +148,7 @@ private:
         } else if(auto x = std::dynamic_pointer_cast<BinaryArithExpr>(node)){
             std::cout << "BINARY_ARITH_EXPR\n";
             print_node(x->lhs, offset);
-            print_val(op2str(x->op), offset);
+            print_val(Arith_op2str(x->op), offset);
             print_node(x->rhs, offset);
         } else if (auto x = std::dynamic_pointer_cast<InsertStmt>(node)) {
             std::cout << "INSERT\n";
