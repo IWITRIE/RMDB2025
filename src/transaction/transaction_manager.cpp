@@ -118,10 +118,30 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
 }
 
 /**
- * HQZ: 这里实现的是对事务的回滚 DONE
- * @description: 事务的终止（回滚）方法
- * @param {Transaction *} txn 需要回滚的事务
- * @param {LogManager} *log_manager 日志管理器指针
+ * @brief 事务的终止（回滚）方法
+ * @param txn         需要回滚的事务指针
+ * @param log_manager 日志管理器指针
+ * 
+ * 实现步骤与说明：
+ * 1. 首先生成并写入Abort日志，保证WAL（Write-Ahead Logging）顺序正确，便于崩溃恢复。
+ * 2. 创建上下文Context，便于后续回滚操作中访问锁管理器、日志管理器和事务对象。
+ * 3. 根据并发控制模式分为两种处理方式：
+ *    - MVCC模式：
+ *      a) 从水位线（Watermark）中移除当前事务，维护活跃事务集合。
+ *      b) 逆序遍历写集，对每个写操作调用sm_manager_->rollback进行数据回滚，确保操作顺序正确。
+ *      c) 遍历UndoLog，检查并恢复或删除对应的版本链，保证MVCC下的多版本链表正确回退。
+ *      d) 清空写集，释放相关内存资源。
+ *    - 2PL模式：
+ *      a) 逆序回滚所有写操作，并释放写集内存。
+ *      b) 释放当前事务持有的所有锁，保证锁资源及时回收。
+ * 4. 刷新日志到磁盘，确保所有回滚操作的日志持久化。
+ * 5. 更新事务状态为ABORTED，标记事务已终止。
+ * 
+ * 返回值：无
+ * 
+ * 作用说明：
+ * - 该方法确保无论事务处于何种并发控制模式下，都能安全、完整地撤销所有已执行的写操作，并维护相关的元数据结构（如版本链、锁集等）。
+ * - 回滚过程中的所有操作均保证原子性和持久性，便于系统崩溃恢复和一致性维
  */
 void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 {
@@ -148,10 +168,20 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         // 回滚所有版本链（处理更新和删除）
         for (size_t i = 0; i < txn->GetUndoLogNum(); i++) {
             UndoLog log = txn->GetUndoLog(i);
-            // 获得记录的版本链
-            // 获取当前记录的版本链
-            // Rid rid;  // 需要从UndoLog中获取Rid
-            // auto version_link_opt = GetVersionLink(rid);
+            auto rid=log.rid_;  
+            auto version_link_opt = GetVersionLink(rid);
+            if (version_link_opt.has_value()) {
+                VersionUndoLink version_link=*version_link_opt;
+                // 检查这个版本链是否指向当前的版本
+                if(version_link.prev_.prev_txn_==txn->get_transaction_id()&&version_link.prev_.prev_log_idx_==static_cast<int>(i)){
+                    // 如果有前一个版本，恢复到前一个版本，如果没有前一个版本，删除版本链
+                    if(log.prev_version_.IsValid()){
+                        UpdateVersionLink(rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
+                    }else{
+                        UpdateVersionLink(rid, std::nullopt);
+                    }
+                }
+            }
 
         }
         // 清空写集
@@ -229,3 +259,70 @@ void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manag
     lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);
     context->log_mgr_->flush_log_to_disk();
 }
+
+/**
+ * @brief 更新一个撤销链接，该链接将表堆元组与第一个撤销日志连接起来
+ * @param rid       需要更新撤销链接的记录位置（包含page_no和slot_no）
+ * @param prev_link 新的撤销链接（可选），用于更新或插入版本链
+ * @param check     检查回调函数，参数为当前撤销链接（可选），返回是否允许更新
+ * @return true     更新成功或无需更新
+ * @return false    并发模式不为MVCC或check回调不通过
+ * 实现步骤如下：
+ * 1. 检查当前并发控制模式是否为MVCC，如果不是则直接返回false。
+ * 2. 通过共享锁获取version_info_，查找对应page_no的PageVersionInfo。
+ *    - 如果没有找到，释放共享锁，升级为独占锁并新建PageVersionInfo。
+ * 3. 获取对应页面的PageVersionInfo后，释放全局锁，进入该页面的独占锁保护区。
+ * 4. 查找该页面下slot_no对应的版本链：
+ *    - 如果不存在，先调用check回调（参数为nullopt），如不通过则返回false。
+ *      如果prev_link有值，则新建一个VersionUndoLink并插入prev_version_。
+ *      返回true。
+ *    - 如果存在，先调用check回调（参数为当前prev_），如不通过则返回false。
+ *      如果prev_link有值，则更新prev_和in_progress_；否则删除该slot的版本链。
+ * 5. 返回true表示更新成功。
+ */
+bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_link,
+                                       std::function<bool(std::optional<UndoLink>)> &&check) {
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+        return false;
+    }
+    
+    // 获取页面信息
+    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+    auto it = version_info_.find(rid.page_no);
+    if (it == version_info_.end()) {
+        guard.unlock();
+        std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
+        version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
+        it = version_info_.find(rid.page_no);
+    }
+    
+    auto page_info = it->second;
+    guard.unlock();
+    
+    // 更新撤销链接
+    std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
+    auto slot_it = page_info->prev_version_.find(rid.slot_no);
+    if (slot_it == page_info->prev_version_.end()) {
+        if (check && !check(std::nullopt)) {
+            return false;
+        }
+        if (prev_link.has_value()) {
+            page_info->prev_version_[rid.slot_no] = VersionUndoLink{*prev_link, true};
+        }
+        return true;
+    }
+    
+    if (check && !check(std::make_optional(slot_it->second.prev_))) {
+        return false;
+    }
+    
+    if (prev_link.has_value()) {
+        slot_it->second.prev_ = *prev_link;
+        slot_it->second.in_progress_ = true;
+    } else {
+        page_info->prev_version_.erase(slot_it);
+    }
+    
+    return true;
+}
+

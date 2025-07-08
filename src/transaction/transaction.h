@@ -51,6 +51,11 @@ struct UndoLog {
   timestamp_t ts_{INVALID_TS};
   /* 撤销日志的前一个版本 */
   UndoLink prev_version_{};
+
+  /*HQZ ADD: Rid 用来记录记录的定位*/
+  Rid rid_;
+  /*HQZ ADD: 用来定位表的名称 */
+  std::string table_name_;
 };
 
 
