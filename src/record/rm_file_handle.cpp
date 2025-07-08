@@ -17,24 +17,18 @@ See the Mulan PSL v2 for more details. */
  * @return {unique_ptr<RmRecord>} rid对应的记录对象指针
  */
 std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context) const {
-    // Todo:
-    // 申请锁
-    if (context)
-    {
-        context->lock_mgr_->lock_shared_on_record(context->txn_, rid, fd_);
+    if(!context||!context->txn_){
+        // 1. 获取指定记录所在的page handle
+        RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+        // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
+        char *slot = page_handle.get_slot(rid.slot_no);
+        int record_size = file_hdr_.record_size;
+        std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
+        
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        
+        return record;
     }
-    // 1. 获取指定记录所在的page handle
-    RmPageHandle page_handle = fetch_page_handle(rid.page_no);
-    // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
-    char *slot = page_handle.get_slot(rid.slot_no);
-    int record_size = file_hdr_.record_size;
-    std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
-    
-    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
-    
-    //这里怎么释放上面申请的锁？
-    // context->lock_mgr_->unlock(context->txn_, )
-    return record;
 }
 
 /**
