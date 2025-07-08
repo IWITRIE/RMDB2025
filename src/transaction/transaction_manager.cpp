@@ -350,7 +350,7 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
  *
  */
 bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLink> prev_version,
-                        std::function<bool(std::optional<VersionUndoLink>)> &&check = nullptr){
+                        std::function<bool(std::optional<VersionUndoLink>)> &&check){
     if(concurrency_mode_!=ConcurrencyMode::MVCC){
         return false;
     }
