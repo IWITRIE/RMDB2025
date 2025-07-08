@@ -643,3 +643,59 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid) {
     }
     return false;  // 不存在冲突
 }
+
+/**
+ * @brief 获取当前线程的事务栈
+ * @return 当前线程的事务栈引用
+ */
+std::stack<txn_id_t>& TransactionManager::GetCurrentThreadTxnStack() {
+    std::lock_guard<std::mutex> lock(txn_stack_mutex_);
+    std::thread::id thread_id = std::this_thread::get_id();
+    return thread_txn_stacks_[thread_id];
+}
+
+/**
+ * @brief 将事务ID压入当前线程的事务栈
+ * @param txn_id 要压入的事务ID
+ */
+void TransactionManager::PushTransaction(txn_id_t txn_id) {
+    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
+    txn_stack.push(txn_id);
+}
+
+/**
+ * @brief 从当前线程的事务栈弹出栈顶事务ID
+ * @return 栈顶事务ID，如果栈为空则返回INVALID_TXN_ID
+ */
+txn_id_t TransactionManager::PopTransaction() {
+    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
+    if (txn_stack.empty()) {
+        return INVALID_TXN_ID;
+    }
+    txn_id_t txn_id = txn_stack.top();
+    txn_stack.pop();
+    return txn_id;
+}
+
+/**
+ * @brief 获取当前线程事务栈的栈顶事务ID
+ * @return 栈顶事务ID，如果栈为空则返回INVALID_TXN_ID
+ */
+txn_id_t TransactionManager::GetTopTransaction() {
+    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
+    if (txn_stack.empty()) {
+        return INVALID_TXN_ID;
+    }
+    return txn_stack.top();
+}
+
+/**
+ * @brief 检查当前线程的事务栈是否为空
+ * @return 如果栈为空则返回true，否则返回false
+ */
+bool TransactionManager::IsTransactionStackEmpty() {
+    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
+    return txn_stack.empty();
+}
+
+

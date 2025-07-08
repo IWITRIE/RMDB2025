@@ -58,7 +58,7 @@ void sigint_handler(int signo)
     longjmp(jmpbuf, 1);
 }
 
-// 判断当前正在执行的是显式事务还是单条SQL语句的事务，并更新事务ID
+// 判断当前正在执行的是显式事务还是单条SQL语句的+事务，并更新事务ID
 void SetTransaction(txn_id_t *txn_id, Context *context)
 {
     context->txn_ = txn_manager->get_transaction(*txn_id);
