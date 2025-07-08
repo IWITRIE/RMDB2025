@@ -17,24 +17,72 @@ See the Mulan PSL v2 for more details. */
  * @return {unique_ptr<RmRecord>} rid对应的记录对象指针
  */
 std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context) const {
-    // Todo:
-    // 申请锁
-    if (context)
-    {
-        context->lock_mgr_->lock_shared_on_record(context->txn_, rid, fd_);
+    if(!context||!context->txn_||!context->txn_mgr_||context->txn_mgr_->get_concurrency_mode()!=ConcurrencyMode::MVCC){
+        // 1. 获取指定记录所在的page handle
+        RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+        // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
+        char *slot = page_handle.get_slot(rid.slot_no);
+        int record_size = file_hdr_.record_size;
+        std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        return record;
     }
-    // 1. 获取指定记录所在的page handle
-    RmPageHandle page_handle = fetch_page_handle(rid.page_no);
-    // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
-    char *slot = page_handle.get_slot(rid.slot_no);
+    //1. 获取当前的记录
+    auto txn=context->txn_;
+    auto txn_mgr=context->txn_mgr_;
+    auto page_handle=fetch_page_handle(rid.page_no);
+    auto slot =page_handle.get_slot(rid.slot_no);
     int record_size = file_hdr_.record_size;
     std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
-    
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
-    
-    //这里怎么释放上面申请的锁？
-    // context->lock_mgr_->unlock(context->txn_, )
-    return record;
+    // 2. 获取版本链
+    auto version_link_opt=txn_mgr->GetVersionLink(rid);
+    if(!version_link_opt.has_value()){
+        // 如果没有版本链
+        return record;
+    }
+    auto version_link=version_link_opt.value();
+    // 3. 遍历版本链，查找可见版本
+    auto version_link = version_link_opt.value();
+    UndoLink current_link = version_link.prev_;
+    while(true) {
+        // 获取当前版本的UndoLog
+        auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
+        if(!undo_log_opt.has_value()) {
+            // UndoLog不存在，返回当前记录
+            return record;
+        }
+        auto undo_log = undo_log_opt.value();
+        // 检查版本可见性
+        bool is_visible = false;
+        if(version_link.in_progress_) {
+            // 未提交版本，只对创建它的事务可见
+            if(current_link.prev_txn_ == txn->get_transaction_id()) {
+                is_visible = true;
+            }
+        } else {
+            // 已提交版本，检查时间戳
+            if(undo_log.ts_ <= txn->get_read_ts()) {
+                is_visible = true;
+            }
+        }
+        if(is_visible) {
+            // 找到可见版本
+            if(undo_log.is_deleted_) {
+                // 如果是删除标记，对当前事务该记录不可见
+                return nullptr;//要在调用getrecord上添加nullptr的处理！！！
+            }
+            return std::make_unique<RmRecord>(*undo_log.tuple_test_);
+        }
+        // 继续查找更早的版本
+        if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
+            // 没有更早的版本了
+            break;
+        }
+        current_link = undo_log.prev_version_;
+    }
+    //找不到也要返回nullptr
+    return nullptr;
 }
 
 /**
@@ -42,15 +90,10 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
  * @param {char*} buf 要插入的记录的数据
  * @param {Context*} context
  * @return {Rid} 插入的记录的记录号（位置）
+ * HQZ: 添加MVCC，现在对MVCC的处理是插入只添加Undo日志
  */
 Rid RmFileHandle::insert_record(char* buf, Context* context) {
-    // Todo:
-    // 申请锁
-    if (context)
-    {
-        context->lock_mgr_->lock_exclusive_on_table(context->txn_, fd_);
-    }
-    
+   
     // 1. 获取当前未满的page handle
     RmPageHandle page_handle = create_page_handle();
     
@@ -92,6 +135,23 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
     Bitmap::set(page_handle.bitmap, slot_no);
 
     PageId page_id = page_handle.page->get_page_id();
+   
+    // MVCC模式下记录版本信息
+    Rid new_rid = {page_handle.page->get_page_id().page_no, slot_no};
+    if(context && context->txn_ && context->txn_mgr_ && 
+       context->txn_mgr_->get_concurrency_mode() == ConcurrencyMode::MVCC) {
+        // 插入操作不需要创建撤销日志，因为是新记录
+        // 但需要在事务回滚时能够删除该记录
+        // 创建撤销日志，标记为插入操作
+        UndoLog undo_log;
+        undo_log.is_deleted_ = false; // 不是删除操作
+        undo_log.tuple_test_ = new RmRecord(file_hdr_.record_size, buf);
+        undo_log.rid_ = new_rid;
+        undo_log.ts_=INVALID_TS;
+        undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+        // 添加撤销日志到事务
+        context->txn_->AppendUndoLog(undo_log);
+    }
     buffer_pool_manager_->unpin_page(page_id, true);
 
     return {page_id.page_no, slot_no};
@@ -129,25 +189,59 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf) {
  * @param {Context*} context
  */
 void RmFileHandle::delete_record(const Rid& rid, Context* context) {
-    // Todo:
-    if(context){
-        context->lock_mgr_->lock_exclusive_on_table(context->txn_, fd_);
-    }
-    // 1. 获取指定记录所在的page handle
-    RmPageHandle page_handle = fetch_page_handle(rid.page_no);
-    // 2. 更新page_handle.page_hdr中的数据结构
-    if (Bitmap::is_set(page_handle.bitmap, rid.slot_no))
-    {
-        Bitmap::reset(page_handle.bitmap, rid.slot_no);
-        page_handle.page_hdr->num_records--;
-    }
+    if(!context || !context->txn_ || !context->txn_mgr_ || 
+       context->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
+        if(context && context->lock_mgr_) {
+            context->lock_mgr_->lock_exclusive_on_record(context->txn_, rid, fd_);
+        }
+        // 1. 获取指定记录所在的page handle
+        RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+        // 2. 更新page_handle.page_hdr中的数据结构
+        if (Bitmap::is_set(page_handle.bitmap, rid.slot_no))
+        {
+            Bitmap::reset(page_handle.bitmap, rid.slot_no);
+            page_handle.page_hdr->num_records--;
+        }
 
-    // 注意考虑删除一条记录后页面未满的情况，需要调用release_page_handle()
-    if (page_handle.page_hdr->num_records == file_hdr_.num_records_per_page - 1)
-    {
-        release_page_handle(page_handle);
+        // 注意考虑删除一条记录后页面未满的情况，需要调用release_page_handle()
+        if (page_handle.page_hdr->num_records == file_hdr_.num_records_per_page - 1)
+        {
+            release_page_handle(page_handle);
+        }
+        
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
+        return;
     }
-    
+    // MVCC模式下的处理
+    // MVCC模式下的处理
+    auto txn = context->txn_;
+    auto txn_mgr = context->txn_mgr_;
+    // 检查写入冲突
+    if(txn_mgr->CheckWriteConflict(txn, rid)) {
+        throw RMDBError("RmFileHandle::Write conflict detected during delete");
+    }
+    // 获取当前记录
+    RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+    char *slot = page_handle.get_slot(rid.slot_no);
+    int record_size = file_hdr_.record_size;
+    // 创建撤销日志，保存原始记录
+    UndoLog undo_log;
+    undo_log.is_deleted_ = true; // 标记为删除操作
+    undo_log.tuple_test_ = new RmRecord(record_size, slot);
+    undo_log.rid_ = rid;
+    undo_log.ts_=INVALID_TS;
+    undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+    // 获取当前版本链
+    auto version_link_opt = txn_mgr->GetVersionLink(rid);
+    if(version_link_opt.has_value()) {
+        // 如果存在版本链，设置前一个版本
+        undo_log.prev_version_ = version_link_opt->prev_;
+    }
+    // 添加撤销日志到事务
+    UndoLink undo_link = txn->AppendUndoLog(undo_log);
+    // 更新版本链
+    VersionUndoLink new_version_link{undo_link, true}; // in_progress_=true表示事务未提交
+    txn_mgr->UpdateVersionLink(rid, new_version_link);
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
 }
 
@@ -159,20 +253,53 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context) {
  * @param {Context*} context
  */
 void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
-    // Todo:done
-    //申请锁
-    if (context)
-    {
-        context->lock_mgr_->lock_exclusive_on_record(context->txn_, rid, fd_);
+    // 非MVCC模式下的处理
+    if(!context || !context->txn_ || !context->txn_mgr_ || 
+       context->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
+        // // 申请锁
+        // if(context && context->lock_mgr_) {
+        //     context->lock_mgr_->lock_exclusive_on_record(context->txn_, rid, fd_);
+        // }
+        // 获取指定记录所在的page handle
+        RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+        // 更新记录
+        char *slot = page_handle.get_slot(rid.slot_no);
+        memcpy(slot, buf, file_hdr_.record_size);
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
+        return;
     }
-    
-    // 1. 获取指定记录所在的page handle
+    // MVCC模式下的处理
+    auto txn = context->txn_;
+    auto txn_mgr = context->txn_mgr_;
+    // 检查写入冲突
+    if(txn_mgr->CheckWriteConflict(txn, rid)) {
+        throw RMDBError("RmFileHandle::update_record::Write conflict detected during update");
+    }
+    // 获取当前记录
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
-
-    // 2. 更新记录
     char *slot = page_handle.get_slot(rid.slot_no);
+    int record_size = file_hdr_.record_size;
+    // 创建撤销日志，保存原始记录
+    UndoLog undo_log;//这里不用设置时间戳，在commit的时候设置
+    undo_log.is_deleted_ = false; // 不是删除操作
+    undo_log.tuple_test_ = new RmRecord(record_size, slot);
+    undo_log.rid_ = rid;
+    undo_log.ts_=INVALID_TS;
+    undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+    // 获取当前版本链
+    auto version_link_opt = txn_mgr->GetVersionLink(rid);
+    if(version_link_opt.has_value()) {
+        // 如果存在版本链，设置前一个版本
+        undo_log.prev_version_ = version_link_opt->prev_;
+    }
+    // 添加撤销日志到事务
+    UndoLink undo_link = txn->AppendUndoLog(undo_log);
+    // 更新版本链
+    VersionUndoLink new_version_link{undo_link, true}; // in_progress_=true表示事务未提交
+    txn_mgr->UpdateVersionLink(rid, new_version_link);
+    // 更新记录
     memcpy(slot, buf, file_hdr_.record_size);
-
+    
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
 }
 

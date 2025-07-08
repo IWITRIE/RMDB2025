@@ -102,14 +102,13 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         timestamp_t commit_ts = next_timestamp_.fetch_add(1);
         txn->set_commit_ts(commit_ts);
         last_commit_ts_ = commit_ts;
-        
         // 从水位线中移除事务
         running_txns_.RemoveTxn(txn->get_read_ts());
         running_txns_.UpdateCommitTs(commit_ts);
-        
         auto undo_log_num=txn->GetUndoLogNum();
         // 标记所有版本链中的in_progress_为false
         for (size_t i=0;i<undo_log_num;++i) {
+            // 在这里要将所以的改成时间的时间戳
             auto& log= txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
             Rid rid = log.rid_;
@@ -320,10 +319,8 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
         version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
         it = version_info_.find(rid.page_no);
     }
-    
     auto page_info = it->second;
     guard.unlock();
-    
     // 更新撤销链接
     std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
     auto slot_it = page_info->prev_version_.find(rid.slot_no);
