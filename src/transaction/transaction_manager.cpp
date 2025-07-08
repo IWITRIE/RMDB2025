@@ -112,11 +112,6 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         delete *itor;
         itor = txn->get_write_set()->erase(itor);
     }
-    for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
-    {
-        lock_manager_->unlock(txn, *itor);
-        itor = txn->get_lock_set()->erase(itor);
-    }
     //刷磁盘
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::COMMITTED);
