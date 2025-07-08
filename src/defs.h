@@ -52,9 +52,7 @@ enum ColType
     TYPE_TIMESTAMP,
     TYPE_DATE,
     TYPE_TIME,
-    TYPE_YEAR,
-    TYPE_BOOL, // 布尔类型
-    TYPE_UNKNOWN // 未知类型，通常用于错误处理或初始化
+    TYPE_YEAR
 };
 
 // 打印ColType的字符串表示

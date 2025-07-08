@@ -11,7 +11,6 @@ See the Mulan PSL v2 for more details. */
 #pragma once
 
 #include "transaction/transaction.h"
-#include "transaction/transaction_manager.h"  // 包含事务管理器头文件
 #include "transaction/concurrency/lock_manager.h"
 #include "recovery/log_manager.h"
 
@@ -30,13 +29,9 @@ public:
           }
 
     // TransactionManager *txn_mgr_;
-    Context(LockManager *lock_mgr, LogManager *log_mgr, Transaction *txn, TransactionManager *txn_mgr, 
-            char *data_send = nullptr, int *offset = nullptr)
-        : lock_mgr_(lock_mgr), log_mgr_(log_mgr), txn_(txn), data_send_(data_send), offset_(offset), txn_mgr_(txn_mgr) {}
     LockManager *lock_mgr_;
     LogManager *log_mgr_;
     Transaction *txn_;
-    TransactionManager *txn_mgr_;  // 添加事务管理器指针
     char *data_send_;
     int *offset_;
     bool ellipsis_;

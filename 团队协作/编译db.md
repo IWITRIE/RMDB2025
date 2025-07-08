@@ -86,13 +86,3 @@ cd build
 cd rmdb_client/build
 ./rmdb_client
 ```
-
-
-
-## 服务端编译
-```bash
-mkdir build
-cd build
-cmake .. -DCMAKE_BUILD_TYPE=Debug
-make rmdb -j16
-```

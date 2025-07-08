@@ -23,15 +23,6 @@ enum JoinType
     FULL_JOIN,
     SEMI_JOIN
 };
-
-enum ArithOp
-{
-    ARITH_OP_ADD,
-    ARITH_OP_SUB,
-    ARITH_OP_MUL,
-    ARITH_OP_DIV
-};
-
 namespace ast
 {
     // 聚合函数枚举类型
@@ -245,12 +236,11 @@ namespace ast
     struct SetClause : public TreeNode
     {
         std::string col_name;
-        std::shared_ptr<ast::Expr> expr;
+        std::shared_ptr<Value> val;
 
-        SetClause(std::string col_name_, std::shared_ptr<ast::Expr> expr_) : col_name(std::move(col_name_)), expr(std::move(expr_)) {}
+        SetClause(std::string col_name_, std::shared_ptr<Value> val_) : col_name(std::move(col_name_)), val(std::move(val_)) {}
     };
 
-    //这个是比较的表达式
     struct BinaryExpr : public TreeNode
     {
         std::shared_ptr<Col> lhs;
@@ -260,21 +250,12 @@ namespace ast
         BinaryExpr(std::shared_ptr<Col> lhs_, SvCompOp op_, std::shared_ptr<Expr> rhs_) : lhs(std::move(lhs_)), op(op_), rhs(std::move(rhs_)) {}
     };
 
-    struct BinaryArithExpr : public Expr
-    {
-        std::shared_ptr<Expr> lhs;
-        ArithOp op;
-        std::shared_ptr<Expr> rhs;
-        BinaryArithExpr(std::shared_ptr<Expr> l, ArithOp o, std::shared_ptr<Expr> r)
-            : lhs(l), op(o), rhs(r) {}
-    };
-
     struct OrderBy : public TreeNode
     {
         std::shared_ptr<Col> col;
         // 排序类型
         OrderByDir orderby_dir;
-
+        
         OrderBy(std::shared_ptr<Col> col_, OrderByDir orderby_dir_) : col(std::move(col_)), orderby_dir(std::move(orderby_dir_)) {}
     };
 
@@ -397,7 +378,7 @@ namespace ast
 
         bool has_sort;
         std::vector<std::shared_ptr<OrderBy>> orders; // 可以有多个 ORDER BY 条件
-
+        
         int limit = -1; // 默认没有限制行数，-1表示无限制
         bool has_limit;
 
@@ -405,15 +386,15 @@ namespace ast
                    std::shared_ptr<TreeNode> from_clause_,
                    std::vector<std::shared_ptr<BinaryExpr>> conds_,
                    std::vector<std::shared_ptr<OrderBy>> orders_,
-                   std::shared_ptr<GroupBy> group_, int limit_ = -1, int has_limit_ = 0) : cols(std::move(cols_)),
-                                                                                           from_clause(std::move(from_clause_)),
-                                                                                           conds(std::move(conds_)),
-                                                                                           group(std::move(group_)),
-                                                                                           orders(std::move(orders_))
-
+                   std::shared_ptr<GroupBy> group_, int limit_ = -1,int has_limit_ = 0) : cols(std::move(cols_)),
+                                                      from_clause(std::move(from_clause_)),
+                                                      conds(std::move(conds_)),
+                                                      group(std::move(group_)),
+                                                      orders(std::move(orders_))
+                                                          
         {
             limit = limit_;
-            has_limit = has_limit_;
+            has_limit =has_limit_;  
             has_sort = !orders.empty(); // 如果有 ORDER BY 条件，则 has_sort 为 true
             extractTablesFromClause();
         }

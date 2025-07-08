@@ -281,7 +281,6 @@ void SmManager::create_index(const std::string &tab_name, const std::vector<std:
     while (!rm_scan.is_end())
     {
         auto record = rm_handle->get_record(rm_scan.rid(), context);
-        if(record==nullptr)continue;
         int offset = 0;
         for (size_t i = 0; i < cols.size(); ++i)
         {
@@ -426,7 +425,7 @@ void SmManager::rollback(WriteRecord* record, Context* context) {
 void SmManager::rollback_insert(const std::string &table_name, Rid &rid, Context* context) {
     auto file_handle = fhs_.at(table_name).get();
     auto inserted_record = file_handle->get_record(rid, context);
-    if(inserted_record==nullptr)return;
+
     // 从所有相关索引中删除该记录
     for (auto &index_meta : db_.get_table(table_name).indexes) {
         auto index_name = ix_manager_->get_index_name(table_name, index_meta.cols);
@@ -490,7 +489,7 @@ void SmManager::rollback_delete(const std::string &table_name, Rid &rid, RmRecor
 void SmManager::rollback_update(const std::string &table_name, Rid &rid, RmRecord &record, Context* context) {
     auto file_handle = fhs_.at(table_name).get();
     auto new_record = file_handle->get_record(rid, context);
-    if(new_record==nullptr)return;
+
     // 恢复表中的旧值
     file_handle->update_record(rid, record.data, context);
     auto page_handle = file_handle->fetch_page_handle(rid.page_no);

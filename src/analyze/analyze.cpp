@@ -263,7 +263,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         {
             SetClause set_clause;
             set_clause.lhs = {.tab_name = x->tab_name, .col_name = sv_set->col_name};
-            set_clause.rhs = convert_sv_expr(sv_set->expr);
+            set_clause.rhs = convert_sv_value(sv_set->val);
             query->set_clauses.push_back(set_clause);
         }
         get_clause(x->conds, query->conds);
@@ -552,58 +552,8 @@ Value Analyze::convert_sv_value(const std::shared_ptr<ast::Value> &sv_val)
     }
     return val;
 }
-std::shared_ptr<Expr> Analyze::convert_sv_expr(const std::shared_ptr<ast::Expr> &sv_expr)
-{
-    if (auto col = std::dynamic_pointer_cast<ast::Col>(sv_expr))
-    {
-        TabCol tab_col = {.tab_name = col->tab_name, .col_name = col->col_name, .aggr = col->aggr_type};
-        tab_col.type = TYPE_UNKNOWN; // 设置暂时不知道
-        return std::make_shared<TabCol>(tab_col); // 返回一个TabCol对象
-    }
-    else if (auto val = std::dynamic_pointer_cast<ast::Value>(sv_expr))
-    {
-        Value value = convert_sv_value(val);
-        return std::make_shared<Value>(value); // 返回一个Value对象
-    }
-    else if (auto bin_expr = std::dynamic_pointer_cast<ast::BinaryExpr>(sv_expr))
-    {
-        Condition cond;
-        std::vector<Condition> conds;
-        get_clause({bin_expr}, conds); // 这里直接把二元表达式转换成条件
-        cond = conds[0]; // 这里应该只有一个条件
-        cond.type = TYPE_BOOL;
-        return std::make_shared<Condition>(cond); // 返回一个Condition对象
-    }
-    else if (auto arith_expr = std::dynamic_pointer_cast<ast::BinaryArithExpr>(sv_expr))
-    {
-        ArithExpr expr;
-        expr.left = convert_sv_expr(bin_expr->lhs); // 左侧表达式
-        expr.op = arith_expr->op;                  // 操作符
-        expr.right = convert_sv_expr(bin_expr->rhs); // 右侧表达式
-        //判断两边type是否一致
-        if (expr.left->type != expr.right->type)
-        {
-            //如果都是数值类型，可以转为float
-            if(expr.left->type == TYPE_INT && expr.right->type == TYPE_FLOAT){
-                expr.left->type = TYPE_FLOAT; // 转为float
-            }
-            else if(expr.left->type == TYPE_FLOAT && expr.right->type == TYPE_INT){
-                expr.right->type = TYPE_FLOAT; // 转为float
-            }
-            else{
-                throw IncompatibleTypeError(coltype2str(expr.left->type), coltype2str(expr.right->type));
-            }
-        }
-        return std::make_shared<ArithExpr>(expr); // 返回一个ArithExpr对象
-    }
-    else
-    {
-        throw InternalError("Unexpected sv expression type");
-    }
-    return nullptr; // 这里应该不会到达
-}
 
-    CompOp Analyze::convert_sv_comp_op(ast::SvCompOp op)
+CompOp Analyze::convert_sv_comp_op(ast::SvCompOp op)
 {
     std::map<ast::SvCompOp, CompOp> m = {
         {ast::SV_OP_EQ, OP_EQ},

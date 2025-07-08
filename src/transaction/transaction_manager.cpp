@@ -102,13 +102,14 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         timestamp_t commit_ts = next_timestamp_.fetch_add(1);
         txn->set_commit_ts(commit_ts);
         last_commit_ts_ = commit_ts;
+        
         // 从水位线中移除事务
         running_txns_.RemoveTxn(txn->get_read_ts());
         running_txns_.UpdateCommitTs(commit_ts);
+        
         auto undo_log_num=txn->GetUndoLogNum();
         // 标记所有版本链中的in_progress_为false
         for (size_t i=0;i<undo_log_num;++i) {
-            // 在这里要将所以的改成时间的时间戳
             auto& log= txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
             Rid rid = log.rid_;
@@ -241,8 +242,7 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
  */
 void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manager)
 {
-    //??怎么上锁
-    // std::unique_lock<std::mutex> lock(latch_);
+    std::unique_lock<std::mutex> lock(latch_);
     // 1。 先收集活动事务
     std::unordered_map<txn_id_t, Transaction *> txn_map_ac = {};
     for (const auto &[txn_id, txn_ptr] : txn_map)
@@ -319,8 +319,10 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
         version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
         it = version_info_.find(rid.page_no);
     }
+    
     auto page_info = it->second;
     guard.unlock();
+    
     // 更新撤销链接
     std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
     auto slot_it = page_info->prev_version_.find(rid.slot_no);
@@ -555,58 +557,58 @@ UndoLog TransactionManager::GetUndoLog(UndoLink link) {
  *    - 否则继续遍历下一个页面。
  * 
  */
-void TransactionManager::GarbageCollection() {
-    // 只有MVCC模式才需要垃圾回收
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return;
-    }
-    // 获取当前水位线（最小读时间戳）
-    timestamp_t watermark = GetWatermark();
-    // 获取版本信息的共享锁
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    // 遍历所有页面
-    for (auto page_it = version_info_.begin(); page_it != version_info_.end();) {
-        auto page_info = page_it->second;
-        // 释放共享锁，获取页面的独占锁
-        guard.unlock();
-        std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
-        // 遍历页面中的所有槽位
-        for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
-            bool should_remove = false;
-            // 获取版本链
-            auto version_link = slot_it->second;
-            // 如果版本链指向的事务已经提交且时间戳小于水位线，可以清理
-            if (!version_link.in_progress_) {
-                // 获取版本链指向的UndoLog
-                auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
-                if (undo_log_opt.has_value()) {
-                    auto undo_log = *undo_log_opt;
-                    // 如果UndoLog的时间戳小于水位线，可以清理
-                    if (undo_log.ts_ < watermark) {
-                        should_remove = true;
-                    }
-                } else {
-                    // 如果UndoLog不存在（可能已被清理），可以清理版本链
-                    should_remove = true;
-                }
-            }
-            if (should_remove) {
-                slot_it = page_info->prev_version_.erase(slot_it);
-            } else {
-                ++slot_it;
-            }
-        }
-        // 重新获取版本信息的共享锁
-        page_guard.unlock();
-        guard.lock();
-        // 如果页面中没有版本链了，可以删除页面信息
-        if (page_info->prev_version_.empty()) {
-            page_it = version_info_.erase(page_it);
-        } else {
-            ++page_it;
-        }
-    }
-}
+// void TransactionManager::GarbageCollection() {
+//     // 只有MVCC模式才需要垃圾回收
+//     if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+//         return;
+//     }
+//     // 获取当前水位线（最小读时间戳）
+//     timestamp_t watermark = GetWatermark();
+//     // 获取版本信息的共享锁
+//     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+//     // 遍历所有页面
+//     for (auto page_it = version_info_.begin(); page_it != version_info_.end();) {
+//         auto page_info = page_it->second;
+//         // 释放共享锁，获取页面的独占锁
+//         guard.unlock();
+//         std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
+//         // 遍历页面中的所有槽位
+//         for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
+//             bool should_remove = false;
+//             // 获取版本链
+//             auto version_link = slot_it->second;
+//             // 如果版本链指向的事务已经提交且时间戳小于水位线，可以清理
+//             if (!version_link.in_progress_) {
+//                 // 获取版本链指向的UndoLog
+//                 auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
+//                 if (undo_log_opt.has_value()) {
+//                     auto undo_log = *undo_log_opt;
+//                     // 如果UndoLog的时间戳小于水位线，可以清理
+//                     if (undo_log.ts_ < watermark) {
+//                         should_remove = true;
+//                     }
+//                 } else {
+//                     // 如果UndoLog不存在（可能已被清理），可以清理版本链
+//                     should_remove = true;
+//                 }
+//             }
+//             if (should_remove) {
+//                 slot_it = page_info->prev_version_.erase(slot_it);
+//             } else {
+//                 ++slot_it;
+//             }
+//         }
+//         // 重新获取版本信息的共享锁
+//         page_guard.unlock();
+//         guard.lock();
+//         // 如果页面中没有版本链了，可以删除页面信息
+//         if (page_info->prev_version_.empty()) {
+//             page_it = version_info_.erase(page_it);
+//         } else {
+//             ++page_it;
+//         }
+//     }
+// }
 
 /**
  * @brief 检查写入冲突
@@ -643,59 +645,3 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid) {
     }
     return false;  // 不存在冲突
 }
-
-/**
- * @brief 获取当前线程的事务栈
- * @return 当前线程的事务栈引用
- */
-std::stack<txn_id_t>& TransactionManager::GetCurrentThreadTxnStack() {
-    std::lock_guard<std::mutex> lock(txn_stack_mutex_);
-    std::thread::id thread_id = std::this_thread::get_id();
-    return thread_txn_stacks_[thread_id];
-}
-
-/**
- * @brief 将事务ID压入当前线程的事务栈
- * @param txn_id 要压入的事务ID
- */
-void TransactionManager::PushTransaction(txn_id_t txn_id) {
-    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
-    txn_stack.push(txn_id);
-}
-
-/**
- * @brief 从当前线程的事务栈弹出栈顶事务ID
- * @return 栈顶事务ID，如果栈为空则返回INVALID_TXN_ID
- */
-txn_id_t TransactionManager::PopTransaction() {
-    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
-    if (txn_stack.empty()) {
-        return INVALID_TXN_ID;
-    }
-    txn_id_t txn_id = txn_stack.top();
-    txn_stack.pop();
-    return txn_id;
-}
-
-/**
- * @brief 获取当前线程事务栈的栈顶事务ID
- * @return 栈顶事务ID，如果栈为空则返回INVALID_TXN_ID
- */
-txn_id_t TransactionManager::GetTopTransaction() {
-    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
-    if (txn_stack.empty()) {
-        return INVALID_TXN_ID;
-    }
-    return txn_stack.top();
-}
-
-/**
- * @brief 检查当前线程的事务栈是否为空
- * @return 如果栈为空则返回true，否则返回false
- */
-bool TransactionManager::IsTransactionStackEmpty() {
-    std::stack<txn_id_t>& txn_stack = GetCurrentThreadTxnStack();
-    return txn_stack.empty();
-}
-
-
