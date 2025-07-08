@@ -58,12 +58,26 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
 }
 
 /**
- * HQZ:这里实现COMMIT的方法，实现将COMMIT的写事务放入
- */
-/**
- * @description: 事务的提交方法
- * @param {Transaction*} txn 需要提交的事务
- * @param {LogManager*} log_manager 日志管理器指针
+ * @brief 事务的提交方法
+ * @param txn         需要提交的事务指针
+ * @param log_manager 日志管理器指针
+ *
+ * 实现步骤与说明：
+ * 1. 写入Commit日志，保证WAL顺序正确，便于崩溃恢复。
+ * 2. MVCC模式下：
+ *    a) 分配全局唯一的提交时间戳，设置到事务对象。
+ *    b) 更新全局最后提交时间戳。
+ *    c) 从水位线中移除该事务，并更新水位线。
+ *    d) 遍历UndoLog，将所有UndoLog的ts_字段标记为commit_ts。
+ * 3. 2PL模式下：
+ *    a) 释放当前事务持有的所有锁，清空锁集。
+ * 4. 清理写集，释放相关内存资源。
+ * 5. 刷新日志到磁盘，确保所有提交操作的日志持久化。
+ * 6. 更新事务状态为COMMITTED，标记事务已提交。
+ *
+ * 作用说明：
+ * - 该方法确保无论事务处于何种并发控制模式下，都能安全、完整地提交所有已执行的写操作，并维护相关的元数据结构（如版本链、锁集等）。
+ * - 提交过程中的所有操作均保证原子性和持久性，便于系统崩溃恢复和一致性维护。
  */
 void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
 {
@@ -96,7 +110,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         auto undo_log_num=txn->GetUndoLogNum();
         // 标记所有版本链中的in_progress_为false
         for (size_t i=0;i<undo_log_num;++i) {
-            auto log=txn->GetUndoLog(i);
+            auto& log= txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
         }
     } else {
@@ -457,4 +471,131 @@ std::optional<VersionUndoLink> TransactionManager::GetVersionLink(Rid rid) {
     return slot_it->second;
 }
 
+/**
+ * @brief 访问事务撤销日志缓冲区并获取撤销日志
+ * @param link 撤销链接，包含事务ID和日志索引
+ * @return 如果事务存在，返回对应的撤销日志；否则返回nullopt
+ * @note 如果索引超出范围，仍然会抛出异常
+ */
+std::optional<UndoLog> TransactionManager::GetUndoLogOptional(UndoLink link) {
+    // 检查事务ID是否有效
+    if (link.prev_txn_ == INVALID_TXN_ID) {
+        return std::nullopt;
+    }
+    // 获取事务对象
+    std::shared_lock<std::shared_mutex> guard(txn_map_mutex_);
+    auto it = txn_map.find(link.prev_txn_);
+    if (it == txn_map.end()) {
+        // 事务不存在
+        return std::nullopt;
+    }
+    Transaction* txn = it->second;
+    guard.unlock();
+    // 检查日志索引是否在范围内
+    if (link.prev_log_idx_ < 0 || static_cast<size_t>(link.prev_log_idx_) >= txn->GetUndoLogNum()) {
+        throw IndexOutOfRangeException("UndoLog index out of range");
+    }
+    // 获取撤销日志
+    return txn->GetUndoLog(link.prev_log_idx_);
+}
 
+/**
+ * @brief 访问事务撤销日志缓冲区并获取撤销日志
+ * @param link 撤销链接，包含事务ID和日志索引
+ * @return 指定事务和索引的撤销日志
+ * @throw TransactionNotFoundError 如果事务不存在
+ * @throw IndexOutOfRangeException 如果索引超出范围
+ */
+UndoLog TransactionManager::GetUndoLog(UndoLink link) {
+    // 检查事务ID是否有效
+    if (link.prev_txn_ == INVALID_TXN_ID) {
+        throw TransactionNotFoundError("Invalid transaction ID");
+    }
+    // 获取事务对象
+    std::shared_lock<std::shared_mutex> guard(txn_map_mutex_);
+    auto it = txn_map.find(link.prev_txn_);
+    if (it == txn_map.end()) {
+        // 事务不存在，抛出异常
+        throw TransactionNotFoundError("Transaction not found");
+    }
+    Transaction* txn = it->second;
+    guard.unlock();
+    // 检查日志索引是否在范围内
+    if (link.prev_log_idx_ < 0 || static_cast<size_t>(link.prev_log_idx_) >= txn->GetUndoLogNum()) {
+        throw IndexOutOfRangeException("UndoLog index out of range");
+    }
+    // 获取撤销日志
+    return txn->GetUndoLog(link.prev_log_idx_);
+}
+
+/**
+ * @brief 垃圾回收，清理不再需要的历史版本数据
+ * 
+ * @details
+ * 该函数用于在MVCC（多版本并发控制）模式下，定期或在系统空闲时清理所有对当前活跃事务不可见的历史版本链，释放内存空间，提升系统性能。
+ * 
+ * 实现步骤如下：
+ * 1. 仅在MVCC模式下执行垃圾回收，其他并发控制模式下直接返回。
+ * 2. 获取当前水位线（watermark），即所有活跃事务的最小读时间戳。只有小于该时间戳的历史版本才可以被安全清理。
+ * 3. 获取全局版本信息表（version_info_）的共享锁，遍历所有页面的版本信息。
+ * 4. 对每个页面，释放全局锁并加页面级独占锁，遍历该页面下所有槽位的版本链：
+ *    - 如果版本链的 in_progress_ 为 false（即对应事务已提交），且其 UndoLog 的时间戳小于水位线，则该版本链可以被安全清理。
+ *    - 如果 UndoLog 已不存在（可能已被清理），也可以安全清理该版本链。
+ *    - 满足上述条件则删除该槽位的版本链，否则保留。
+ * 5. 页面处理完后，释放页面锁并重新获取全局锁，检查该页面是否还有版本链：
+ *    - 如果页面下所有槽位的版本链都已被清理，则删除该页面的版本信息。
+ *    - 否则继续遍历下一个页面。
+ * 
+ */
+void TransactionManager::GarbageCollection() {
+    // 只有MVCC模式才需要垃圾回收
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+        return;
+    }
+    // 获取当前水位线（最小读时间戳）
+    timestamp_t watermark = GetWatermark();
+    // 获取版本信息的共享锁
+    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+    // 遍历所有页面
+    for (auto page_it = version_info_.begin(); page_it != version_info_.end();) {
+        auto page_info = page_it->second;
+        // 释放共享锁，获取页面的独占锁
+        guard.unlock();
+        std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
+        // 遍历页面中的所有槽位
+        for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
+            bool should_remove = false;
+            // 获取版本链
+            auto version_link = slot_it->second;
+            // 如果版本链指向的事务已经提交且时间戳小于水位线，可以清理
+            if (!version_link.in_progress_) {
+                // 获取版本链指向的UndoLog
+                auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
+                if (undo_log_opt.has_value()) {
+                    auto undo_log = *undo_log_opt;
+                    // 如果UndoLog的时间戳小于水位线，可以清理
+                    if (undo_log.ts_ < watermark) {
+                        should_remove = true;
+                    }
+                } else {
+                    // 如果UndoLog不存在（可能已被清理），可以清理版本链
+                    should_remove = true;
+                }
+            }
+            if (should_remove) {
+                slot_it = page_info->prev_version_.erase(slot_it);
+            } else {
+                ++slot_it;
+            }
+        }
+        // 重新获取版本信息的共享锁
+        page_guard.unlock();
+        guard.lock();
+        // 如果页面中没有版本链了，可以删除页面信息
+        if (page_info->prev_version_.empty()) {
+            page_it = version_info_.erase(page_it);
+        } else {
+            ++page_it;
+        }
+    }
+}

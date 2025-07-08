@@ -124,6 +124,11 @@ class Transaction {
         std::scoped_lock<std::mutex> lck(latch_);
         return undo_logs_[log_id];
       }
+    //HQZ add 值拷贝函数，用于更新操作
+    inline UndoLog& GetUndoLogCopy(size_t log_id)  {
+        std::scoped_lock<std::mutex> lck(latch_);
+        return undo_logs_[log_id];
+      }
 
     /** @return 撤销日志的数量 */
     inline auto GetUndoLogNum() -> size_t {
