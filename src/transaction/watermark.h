@@ -12,6 +12,7 @@ See the Mulan PSL v2 for more details. */
 
 #include <map>
 #include <unordered_map>
+#include <mutex>
 
 #include "transaction/transaction.h"
 
@@ -40,4 +41,6 @@ public:
   timestamp_t watermark_;
 
   std::map<timestamp_t, int> current_reads_;
+  std::mutex mutex_;
 };
+

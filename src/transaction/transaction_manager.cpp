@@ -609,3 +609,39 @@ void TransactionManager::GarbageCollection() {
         }
     }
 }
+
+/**
+ * @brief 检查写入冲突
+ * @param txn 当前事务
+ * @param rid 要更新的记录ID
+ * @return true 如果存在写入冲突
+ * @return false 如果不存在写入冲突
+ */
+bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid) {
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+        return false;  // 非MVCC模式不检查写入冲突
+    }
+    auto version_link_opt = GetVersionLink(rid);
+    if (!version_link_opt.has_value()) {
+        return false;  // 没有版本链，不存在冲突
+    }
+    auto version_link = *version_link_opt;
+    // 获取版本链指向的UndoLog
+    auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
+    if (!undo_log_opt.has_value()) {
+        return false;  // UndoLog不存在，不存在冲突
+    }
+    auto undo_log = *undo_log_opt;
+    // 情况1: 版本链指向未提交的事务
+    if (version_link.in_progress_) {
+        // 如果不是当前事务创建的版本，存在冲突
+        if (version_link.prev_.prev_txn_ != txn->get_transaction_id()) {
+            return true;
+        }
+    }
+    // 情况2: 版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳
+    if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts()) {
+        return true;
+    }
+    return false;  // 不存在冲突
+}
