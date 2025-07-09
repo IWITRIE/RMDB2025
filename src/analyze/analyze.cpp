@@ -108,13 +108,13 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
          * HQZ: 在这里添加对SEMI JOIN 的处理
          * 这里的逻辑是遍历JOIN TREE 如果JOINTREE中的JOINTREE 类型是SEMI JOIN的话，将SEMI JOIN的右侧依赖的表全部删除
          */
-        bool has_semi_join = false;
+        // bool has_semi_join = false;
         std::vector<std::string> effective_tables = query->tables;
         for (const auto &join_expr : query->jointree)
         {
             if (join_expr->type == SEMI_JOIN)
             {
-                has_semi_join = true;
+                // has_semi_join = true;
                 // 这里右侧如果是表（带别名的话）直接去除右侧表的名称
                 if (auto right_table = std::dynamic_pointer_cast<ast::TableRef>(join_expr->right))
                 {
