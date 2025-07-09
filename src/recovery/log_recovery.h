@@ -48,4 +48,6 @@ private:
     std::unordered_map<txn_id_t, lsn_t> undo_txn_;             // 需要undo的事务
     int last_checkpoint_;                                      // 最后一个checkpoint的lsn
     std::vector<txn_id_t> txn_list_;                           // 事务列表
+
+    std::unordered_map<PageId, lsn_t> dpt_;                    // DPT: 每个page的LSN，记录最后一次修改该page的LSN
 };
