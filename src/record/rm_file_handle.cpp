@@ -222,7 +222,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context) {
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
     if(txn_mgr->CheckWriteConflict(txn, rid)) {
-        throw RMDBError("RmFileHandle::Write conflict detected during delete");
+        throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
     }
     // 获取当前记录
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
@@ -278,7 +278,7 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
     if(txn_mgr->CheckWriteConflict(txn, rid)) {
-        throw RMDBError("RmFileHandle::update_record::Write conflict detected during update");
+        throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
     }
     // 获取当前记录
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
