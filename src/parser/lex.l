@@ -123,6 +123,10 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "<=" { return LEQ; }
 "<>" { return NEQ; }
 "!=" { return NEQ; }
+"+"     return '+'; 
+"-"     return '-';
+"*"     return '*';
+"/"     return '/';
 BETWEEN { return BETWEEN; }
 {single_op} { return yytext[0]; }
     /* id */
