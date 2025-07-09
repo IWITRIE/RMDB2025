@@ -57,16 +57,12 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
 
         // 检查版本可见性
         bool is_visible = false;
-        if(version_link.in_progress_) {
-            // 未提交版本，只对创建它的事务可见
-            if(current_link.prev_txn_ == txn->get_transaction_id()) {
-                is_visible = true;
-            }
-        } else {
-            // 已提交版本，检查时间戳
-            if(undo_log.ts_ <= txn->get_read_ts()) {
-                is_visible = true;
-            }
+        if(current_link.prev_txn_ == txn->get_transaction_id()) {
+            // 如果是当前事务创建的版本，对当前事务可见
+            is_visible = true;
+        } else if(undo_log.ts_ != INVALID_TS && undo_log.ts_ <= txn->get_read_ts()) {
+            // 如果是其他事务已提交的版本，且提交时间戳小于等于当前事务的读时间戳，则可见
+            is_visible = true;
         }
         if(is_visible) {
             // 找到可见版本
@@ -81,7 +77,6 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
         // 继续查找更早的版本
         if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
             // 没有更早的版本了
-            //如果找到最后的链是插入日志，是不是应该直接返回nullptr
             if(undo_log.is_inserted_)return nullptr;
             break;
         }
