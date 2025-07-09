@@ -50,6 +50,8 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
         next_timestamp_.fetch_add(1);
     }
 
+    // 将最新的事务压栈
+    PushTransaction(next_txn_id_);
     next_txn_id_.fetch_add(1);
 
     BeginLogRecord log_record(new_txn->get_transaction_id());
@@ -95,6 +97,21 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     /**
      * HQZ: 这里是将日志记录刷到buffer上
      */
+
+    // COMMIT需要弹出事务栈的栈顶的事务，判断和当前事务的id是否一致
+    if (IsTransactionStackEmpty())
+    {
+        throw RMDBError("Transaction stack is empty, cannot commit transaction.");
+    }
+    else
+    {
+        txn_id_t stack_txn_id = PopTransaction();
+        if (stack_txn_id != txn->get_transaction_id())
+        {
+            throw RMDBError("Transaction ID mismatch, cannot commit transaction.");
+        }
+    }
+
     CommitLogRecord log_record(txn->get_transaction_id());
     log_record.prev_lsn_ = txn->get_prev_lsn();
     auto curr_lsn = log_manager->add_log_to_buffer(&log_record);
@@ -180,6 +197,17 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
  */
 void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 {
+    if (!IsTransactionStackEmpty())
+    {
+        // 获取栈顶事务ID
+        txn_id_t top_txn_id = GetTopTransaction();
+
+        // 如果回滚的事务与栈顶事务匹配，从栈中弹出
+        if (txn->get_transaction_id() == top_txn_id)
+        {
+            PopTransaction();
+        }
+    }
     // 创建abort日志记录
     AbortLogRecord abort_log(txn->get_transaction_id());
     abort_log.prev_lsn_ = txn->get_prev_lsn();
