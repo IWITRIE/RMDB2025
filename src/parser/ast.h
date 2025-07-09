@@ -57,6 +57,15 @@ namespace ast
         SV_OP_LE,
         SV_OP_GE
     };
+    
+    //算术符号
+    enum ArithOp
+    {
+        ARITH_OP_ADD,
+        ARITH_OP_SUB,
+        ARITH_OP_MUL,
+        ARITH_OP_DIV
+    };
 
     enum OrderByDir
     {
