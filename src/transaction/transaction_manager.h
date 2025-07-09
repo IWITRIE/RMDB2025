@@ -160,7 +160,7 @@ public:
     std::atomic<txn_id_t> last_checkpoint_txn_id_{0}; // 用于记录上一个静态检查点的事务ID
 
 private:
-    ConcurrencyMode concurrency_mode_ = ConcurrencyMode::MVCC; // 事务使用的并发控制算法，目前只需要考虑MVCCL
+    ConcurrencyMode concurrency_mode_; // 事务使用的并发控制算法，目前只需要考虑MVCCL
     std::atomic<txn_id_t> next_txn_id_{0};                     // 用于分发事务ID
     std::atomic<timestamp_t> next_timestamp_{0};               // 用于分发事务时间戳
     std::mutex latch_;                                         // 用于txn_map的并发
