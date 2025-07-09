@@ -67,7 +67,7 @@
 
 
 /* First part of user prologue.  */
-#line 1 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 1 "yacc.y"
 
 #include "ast.h"
 #include "yacc.tab.h"
@@ -88,7 +88,7 @@ void yyerror(YYLTYPE *locp, const char* s) {
 
 using namespace ast;
 
-#line 92 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 92 "yacc.tab.cpp"
 
 # ifndef YY_CAST
 #  ifdef __cplusplus
@@ -111,7 +111,7 @@ using namespace ast;
 #  endif
 # endif
 
-#include "yacc.tab.h"
+#include "yacc.tab.hpp"
 /* Symbol kind.  */
 enum yysymbol_kind_t
 {
@@ -1755,524 +1755,524 @@ yyreduce:
   switch (yyn)
     {
   case 2: /* start: stmt ';'  */
-#line 118 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 118 "yacc.y"
     {
         parse_tree = (yyvsp[-1].sv_node);
         YYACCEPT;
     }
-#line 1764 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1764 "yacc.tab.cpp"
     break;
 
   case 3: /* start: HELP  */
-#line 123 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 123 "yacc.y"
     {
         parse_tree = std::make_shared<Help>();
         YYACCEPT;
     }
-#line 1773 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1773 "yacc.tab.cpp"
     break;
 
   case 4: /* start: EXIT  */
-#line 128 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 128 "yacc.y"
     {
         parse_tree = nullptr;
         YYACCEPT;
     }
-#line 1782 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1782 "yacc.tab.cpp"
     break;
 
   case 5: /* start: T_EOF  */
-#line 133 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 133 "yacc.y"
     {
         parse_tree = nullptr;
         YYACCEPT;
     }
-#line 1791 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1791 "yacc.tab.cpp"
     break;
 
   case 11: /* stmt: EXPLAIN dml  */
-#line 146 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 146 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<ExplainStmt>((yyvsp[0].sv_node));
     }
-#line 1799 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1799 "yacc.tab.cpp"
     break;
 
   case 12: /* txnStmt: TXN_BEGIN  */
-#line 153 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 153 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<TxnBegin>();
     }
-#line 1807 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1807 "yacc.tab.cpp"
     break;
 
   case 13: /* txnStmt: TXN_COMMIT  */
-#line 157 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 157 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<TxnCommit>();
     }
-#line 1815 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1815 "yacc.tab.cpp"
     break;
 
   case 14: /* txnStmt: TXN_ABORT  */
-#line 161 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 161 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<TxnAbort>();
     }
-#line 1823 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1823 "yacc.tab.cpp"
     break;
 
   case 15: /* txnStmt: CREATE STATIC_CHECKPOINT  */
-#line 165 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 165 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<TxnStaticCheckpoint>();
     }
-#line 1831 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1831 "yacc.tab.cpp"
     break;
 
   case 16: /* txnStmt: TXN_ROLLBACK  */
-#line 169 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 169 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<TxnRollback>();
     }
-#line 1839 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1839 "yacc.tab.cpp"
     break;
 
   case 17: /* dbStmt: SHOW TABLES  */
-#line 176 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 176 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<ShowTables>();
     }
-#line 1847 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1847 "yacc.tab.cpp"
     break;
 
   case 18: /* dbStmt: SHOW INDEX FROM tbName  */
-#line 180 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 180 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<ShowIndex>((yyvsp[0].sv_str));
     }
-#line 1855 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1855 "yacc.tab.cpp"
     break;
 
   case 19: /* setStmt: SET set_knob_type '=' VALUE_BOOL  */
-#line 187 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 187 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<SetStmt>((yyvsp[-2].sv_setKnobType), (yyvsp[0].sv_bool));
     }
-#line 1863 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1863 "yacc.tab.cpp"
     break;
 
   case 20: /* ddl: CREATE TABLE tbName '(' fieldList ')'  */
-#line 194 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 194 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<CreateTable>((yyvsp[-3].sv_str), (yyvsp[-1].sv_fields));
     }
-#line 1871 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1871 "yacc.tab.cpp"
     break;
 
   case 21: /* ddl: DROP TABLE tbName  */
-#line 198 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 198 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<DropTable>((yyvsp[0].sv_str));
     }
-#line 1879 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1879 "yacc.tab.cpp"
     break;
 
   case 22: /* ddl: DESC tbName  */
-#line 202 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 202 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<DescTable>((yyvsp[0].sv_str));
     }
-#line 1887 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1887 "yacc.tab.cpp"
     break;
 
   case 23: /* ddl: CREATE INDEX tbName '(' colNameList ')'  */
-#line 206 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 206 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<CreateIndex>((yyvsp[-3].sv_str), (yyvsp[-1].sv_strs));
     }
-#line 1895 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1895 "yacc.tab.cpp"
     break;
 
   case 24: /* ddl: DROP INDEX tbName '(' colNameList ')'  */
-#line 210 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 210 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<DropIndex>((yyvsp[-3].sv_str), (yyvsp[-1].sv_strs));
     }
-#line 1903 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1903 "yacc.tab.cpp"
     break;
 
   case 25: /* dml: INSERT INTO tbName_alias VALUES '(' valueList ')'  */
-#line 217 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 217 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<InsertStmt>((yyvsp[-4].sv_table_ref), (yyvsp[-1].sv_vals));
     }
-#line 1911 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1911 "yacc.tab.cpp"
     break;
 
   case 26: /* dml: DELETE FROM tbName_alias optWhereClause  */
-#line 221 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 221 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<DeleteStmt>((yyvsp[-1].sv_table_ref), (yyvsp[0].sv_conds));
     }
-#line 1919 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1919 "yacc.tab.cpp"
     break;
 
   case 27: /* dml: UPDATE tbName_alias SET setClauses optWhereClause  */
-#line 225 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 225 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<UpdateStmt>((yyvsp[-3].sv_table_ref), (yyvsp[-1].sv_set_clauses), (yyvsp[0].sv_conds));
     }
-#line 1927 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1927 "yacc.tab.cpp"
     break;
 
   case 28: /* dml: SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause opt_limit  */
-#line 229 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 229 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<SelectStmt>((yyvsp[-6].sv_cols), (yyvsp[-4].sv_node), (yyvsp[-3].sv_conds), (yyvsp[-1].sv_orderby_list), (yyvsp[-2].sv_groupby), (yyvsp[0].sv_int), 1);
     }
-#line 1935 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1935 "yacc.tab.cpp"
     break;
 
   case 29: /* dml: SELECT selector FROM fromClause optWhereClause opt_group_clause opt_order_clause  */
-#line 233 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 233 "yacc.y"
     {
         (yyval.sv_node) = std::make_shared<SelectStmt>((yyvsp[-5].sv_cols), (yyvsp[-3].sv_node), (yyvsp[-2].sv_conds), (yyvsp[0].sv_orderby_list), (yyvsp[-1].sv_groupby));
     }
-#line 1943 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1943 "yacc.tab.cpp"
     break;
 
   case 30: /* fromClause: tableSource  */
-#line 240 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 240 "yacc.y"
     {
         (yyval.sv_node) = (yyvsp[0].sv_node);
     }
-#line 1951 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1951 "yacc.tab.cpp"
     break;
 
   case 31: /* tableSource: tbName_alias  */
-#line 245 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 245 "yacc.y"
       {
           (yyval.sv_node) = std::static_pointer_cast<TreeNode>((yyvsp[0].sv_table_ref));
       }
-#line 1959 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1959 "yacc.tab.cpp"
     break;
 
   case 32: /* tableSource: joinExpr  */
-#line 249 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 249 "yacc.y"
       {
           (yyval.sv_node) = std::static_pointer_cast<TreeNode>((yyvsp[0].sv_join_expr));
       }
-#line 1967 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1967 "yacc.tab.cpp"
     break;
 
   case 33: /* joinExpr: tableSource JOIN tbName_alias  */
-#line 256 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 256 "yacc.y"
         {
         // 没有 ON 条件的 JOIN，创建空的条件列表
             std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
             (yyval.sv_join_expr) = std::make_shared<JoinExpr>((yyvsp[-2].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[0].sv_table_ref)), empty_conds, INNER_JOIN);
         }
-#line 1977 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1977 "yacc.tab.cpp"
     break;
 
   case 34: /* joinExpr: tableSource ',' tbName_alias  */
-#line 262 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 262 "yacc.y"
         {
         // 逗号分隔的表也是一种隐式的笛卡尔积连接，没有 ON 条件
             std::vector<std::shared_ptr<BinaryExpr>> empty_conds;
             (yyval.sv_join_expr) = std::make_shared<JoinExpr>((yyvsp[-2].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[0].sv_table_ref)), empty_conds, INNER_JOIN);
         }
-#line 1987 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1987 "yacc.tab.cpp"
     break;
 
   case 35: /* joinExpr: tableSource JOIN tbName_alias ON condition  */
-#line 268 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 268 "yacc.y"
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { (yyvsp[0].sv_cond) };
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-4].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), on_conds, INNER_JOIN
           );
       }
-#line 1998 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 1998 "yacc.tab.cpp"
     break;
 
   case 36: /* joinExpr: tableSource LEFT JOIN tbName_alias ON condition  */
-#line 275 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 275 "yacc.y"
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { (yyvsp[0].sv_cond) };
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), on_conds, LEFT_JOIN
           );
       }
-#line 2009 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2009 "yacc.tab.cpp"
     break;
 
   case 37: /* joinExpr: tableSource RIGHT JOIN tbName_alias ON condition  */
-#line 282 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 282 "yacc.y"
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { (yyvsp[0].sv_cond) };
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), on_conds, RIGHT_JOIN
           );
       }
-#line 2020 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2020 "yacc.tab.cpp"
     break;
 
   case 38: /* joinExpr: tableSource INNER JOIN tbName_alias ON condition  */
-#line 289 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 289 "yacc.y"
       {
           std::vector<std::shared_ptr<BinaryExpr>> on_conds = { (yyvsp[0].sv_cond) };
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), on_conds, INNER_JOIN
           );
       }
-#line 2031 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2031 "yacc.tab.cpp"
     break;
 
   case 39: /* joinExpr: tableSource SEMI JOIN tbName_alias ON condition  */
-#line 296 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 296 "yacc.y"
     {
         std::vector<std::shared_ptr<BinaryExpr>> on_conds = { (yyvsp[0].sv_cond) };
         (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
             (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), on_conds, SEMI_JOIN
         );
     }
-#line 2042 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2042 "yacc.tab.cpp"
     break;
 
   case 40: /* joinExpr: tableSource JOIN tbName_alias ON whereClause  */
-#line 305 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 305 "yacc.y"
       {
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-4].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), (yyvsp[0].sv_conds), INNER_JOIN
           );
       }
-#line 2052 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2052 "yacc.tab.cpp"
     break;
 
   case 41: /* joinExpr: tableSource LEFT JOIN tbName_alias ON whereClause  */
-#line 311 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 311 "yacc.y"
       {
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), (yyvsp[0].sv_conds), LEFT_JOIN
           );
       }
-#line 2062 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2062 "yacc.tab.cpp"
     break;
 
   case 42: /* joinExpr: tableSource RIGHT JOIN tbName_alias ON whereClause  */
-#line 317 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 317 "yacc.y"
       {
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), (yyvsp[0].sv_conds), RIGHT_JOIN
           );
       }
-#line 2072 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2072 "yacc.tab.cpp"
     break;
 
   case 43: /* joinExpr: tableSource SEMI JOIN tbName_alias ON whereClause  */
-#line 323 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 323 "yacc.y"
       {
           (yyval.sv_join_expr) = std::make_shared<JoinExpr>(
               (yyvsp[-5].sv_node), std::static_pointer_cast<TreeNode>((yyvsp[-2].sv_table_ref)), (yyvsp[0].sv_conds), SEMI_JOIN
           );
       }
-#line 2082 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2082 "yacc.tab.cpp"
     break;
 
   case 44: /* fieldList: field  */
-#line 334 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 334 "yacc.y"
     {
         (yyval.sv_fields) = std::vector<std::shared_ptr<Field>>{(yyvsp[0].sv_field)};
     }
-#line 2090 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2090 "yacc.tab.cpp"
     break;
 
   case 45: /* fieldList: fieldList ',' field  */
-#line 338 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 338 "yacc.y"
     {
         (yyval.sv_fields).push_back((yyvsp[0].sv_field));
     }
-#line 2098 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2098 "yacc.tab.cpp"
     break;
 
   case 46: /* colNameList: colName  */
-#line 345 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 345 "yacc.y"
     {
         (yyval.sv_strs) = std::vector<std::string>{(yyvsp[0].sv_str)};
     }
-#line 2106 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2106 "yacc.tab.cpp"
     break;
 
   case 47: /* colNameList: colNameList ',' colName  */
-#line 349 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 349 "yacc.y"
     {
         (yyval.sv_strs).push_back((yyvsp[0].sv_str));
     }
-#line 2114 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2114 "yacc.tab.cpp"
     break;
 
   case 48: /* field: colName type  */
-#line 356 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 356 "yacc.y"
     {
         (yyval.sv_field) = std::make_shared<ColDef>((yyvsp[-1].sv_str), (yyvsp[0].sv_type_len));
     }
-#line 2122 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2122 "yacc.tab.cpp"
     break;
 
   case 49: /* type: INT  */
-#line 363 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 363 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_INT, sizeof(int));
     }
-#line 2130 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2130 "yacc.tab.cpp"
     break;
 
   case 50: /* type: CHAR '(' VALUE_INT ')'  */
-#line 367 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 367 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_STRING, (yyvsp[-1].sv_int));
     }
-#line 2138 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2138 "yacc.tab.cpp"
     break;
 
   case 51: /* type: FLOAT  */
-#line 371 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 371 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_FLOAT, sizeof(float));
     }
-#line 2146 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2146 "yacc.tab.cpp"
     break;
 
   case 52: /* type: DATE  */
-#line 375 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 375 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_DATE, 10*sizeof(char));
     }
-#line 2154 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2154 "yacc.tab.cpp"
     break;
 
   case 53: /* type: TIMESTAMP  */
-#line 380 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 380 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_TIMESTAMP, 19*sizeof(char));
     }
-#line 2162 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2162 "yacc.tab.cpp"
     break;
 
   case 54: /* type: DATETIME  */
-#line 385 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 385 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_TIMESTAMP, 19*sizeof(char));
     }
-#line 2170 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2170 "yacc.tab.cpp"
     break;
 
   case 55: /* type: TIME  */
-#line 390 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 390 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_TIME, 8*sizeof(char));
     }
-#line 2178 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2178 "yacc.tab.cpp"
     break;
 
   case 56: /* type: YEAR  */
-#line 395 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 395 "yacc.y"
     {
         (yyval.sv_type_len) = std::make_shared<TypeLen>(SV_TYPE_YEAR, 4*sizeof(char));
     }
-#line 2186 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2186 "yacc.tab.cpp"
     break;
 
   case 57: /* valueList: value  */
-#line 402 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 402 "yacc.y"
     {
         (yyval.sv_vals) = std::vector<std::shared_ptr<Value>>{(yyvsp[0].sv_val)};
     }
-#line 2194 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2194 "yacc.tab.cpp"
     break;
 
   case 58: /* valueList: valueList ',' value  */
-#line 406 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 406 "yacc.y"
     {
         (yyval.sv_vals).push_back((yyvsp[0].sv_val));
     }
-#line 2202 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2202 "yacc.tab.cpp"
     break;
 
   case 59: /* value: VALUE_INT  */
-#line 413 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 413 "yacc.y"
     {
         (yyval.sv_val) = std::make_shared<IntLit>((yyvsp[0].sv_int));
     }
-#line 2210 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2210 "yacc.tab.cpp"
     break;
 
   case 60: /* value: VALUE_FLOAT  */
-#line 417 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 417 "yacc.y"
     {
         (yyval.sv_val) = std::make_shared<FloatLit>((yyvsp[0].sv_float));
     }
-#line 2218 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2218 "yacc.tab.cpp"
     break;
 
   case 61: /* value: VALUE_STRING  */
-#line 421 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 421 "yacc.y"
     {
         (yyval.sv_val) = std::make_shared<StringLit>((yyvsp[0].sv_str));
     }
-#line 2226 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2226 "yacc.tab.cpp"
     break;
 
   case 62: /* value: VALUE_BOOL  */
-#line 425 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 425 "yacc.y"
     {
         (yyval.sv_val) = std::make_shared<BoolLit>((yyvsp[0].sv_bool));
     }
-#line 2234 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2234 "yacc.tab.cpp"
     break;
 
   case 63: /* condition: col op expr  */
-#line 432 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 432 "yacc.y"
     {
         (yyval.sv_cond) = std::make_shared<BinaryExpr>((yyvsp[-2].sv_col), (yyvsp[-1].sv_comp_op), (yyvsp[0].sv_expr));
     }
-#line 2242 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2242 "yacc.tab.cpp"
     break;
 
   case 64: /* optWhereClause: %empty  */
-#line 438 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 438 "yacc.y"
                       { /* ignore*/ }
-#line 2248 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2248 "yacc.tab.cpp"
     break;
 
   case 65: /* optWhereClause: WHERE whereClause  */
-#line 440 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 440 "yacc.y"
     {
         (yyval.sv_conds) = (yyvsp[0].sv_conds);
     }
-#line 2256 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2256 "yacc.tab.cpp"
     break;
 
   case 66: /* whereClause: condition  */
-#line 456 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 456 "yacc.y"
     {
         (yyval.sv_conds) = std::vector<std::shared_ptr<BinaryExpr>>{(yyvsp[0].sv_cond)};
     }
-#line 2264 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2264 "yacc.tab.cpp"
     break;
 
   case 67: /* whereClause: whereClause AND condition  */
-#line 460 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 460 "yacc.y"
     {
         (yyval.sv_conds).push_back((yyvsp[0].sv_cond));
     }
-#line 2272 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2272 "yacc.tab.cpp"
     break;
 
   case 68: /* whereClause: col BETWEEN expr AND expr  */
-#line 464 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 464 "yacc.y"
     {
         // 创建大于等于条件: col >= expr1
         auto ge_cond = std::make_shared<BinaryExpr>((yyvsp[-4].sv_col), SV_OP_GE, (yyvsp[-2].sv_expr));
@@ -2281,11 +2281,11 @@ yyreduce:
         
         (yyval.sv_conds) = std::vector<std::shared_ptr<BinaryExpr>>{ge_cond, le_cond};
     }
-#line 2285 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2285 "yacc.tab.cpp"
     break;
 
   case 69: /* whereClause: whereClause AND col BETWEEN expr AND expr  */
-#line 473 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 473 "yacc.y"
     {
         // 创建大于等于条件: col >= expr1
         auto ge_cond = std::make_shared<BinaryExpr>((yyvsp[-4].sv_col), SV_OP_GE, (yyvsp[-2].sv_expr));
@@ -2295,54 +2295,54 @@ yyreduce:
         (yyval.sv_conds).push_back(ge_cond);
         (yyval.sv_conds).push_back(le_cond);
     }
-#line 2299 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2299 "yacc.tab.cpp"
     break;
 
   case 70: /* col: opt_aggregate '(' tbName '.' colName ')'  */
-#line 486 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 486 "yacc.y"
     {
         (yyval.sv_col) = std::make_shared<Col>((yyvsp[-3].sv_str), (yyvsp[-1].sv_str));
         (yyval.sv_col)->aggr_type = (yyvsp[-5].sv_aggr_type);
     }
-#line 2308 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2308 "yacc.tab.cpp"
     break;
 
   case 71: /* col: opt_aggregate '(' colName ')'  */
-#line 492 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 492 "yacc.y"
     {
         (yyval.sv_col) = std::make_shared<Col>("", (yyvsp[-1].sv_str));
         (yyval.sv_col)->aggr_type = (yyvsp[-3].sv_aggr_type);
     }
-#line 2317 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2317 "yacc.tab.cpp"
     break;
 
   case 72: /* col: opt_aggregate '(' '*' ')'  */
-#line 498 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 498 "yacc.y"
     {
         (yyval.sv_col) = std::make_shared<Col>("", "*");
         (yyval.sv_col)->aggr_type = (yyvsp[-3].sv_aggr_type);
     }
-#line 2326 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2326 "yacc.tab.cpp"
     break;
 
   case 73: /* col: tbName '.' colName  */
-#line 504 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 504 "yacc.y"
     {
         (yyval.sv_col) = std::make_shared<Col>((yyvsp[-2].sv_str), (yyvsp[0].sv_str));
     }
-#line 2334 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2334 "yacc.tab.cpp"
     break;
 
   case 74: /* col: colName  */
-#line 508 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 508 "yacc.y"
     {
         (yyval.sv_col) = std::make_shared<Col>("", (yyvsp[0].sv_str));
     }
-#line 2342 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2342 "yacc.tab.cpp"
     break;
 
   case 75: /* col: opt_aggregate '(' VALUE_INT ')'  */
-#line 512 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 512 "yacc.y"
     {
         // 如果聚合类型是 COUNT，且参数是数字，则视为 count(*)
         if ((yyvsp[-3].sv_aggr_type) == AGGR_TYPE_COUNT) {
@@ -2354,362 +2354,362 @@ yyreduce:
             (yyval.sv_col)->aggr_type = (yyvsp[-3].sv_aggr_type);
         }
     }
-#line 2358 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2358 "yacc.tab.cpp"
     break;
 
   case 76: /* colList: col AS IDENTIFIER  */
-#line 527 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 527 "yacc.y"
     {
         (yyvsp[-2].sv_col)->alias = (yyvsp[0].sv_str);
         (yyval.sv_cols) = std::vector<std::shared_ptr<Col>>{(yyvsp[-2].sv_col)};
     }
-#line 2367 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2367 "yacc.tab.cpp"
     break;
 
   case 77: /* colList: col IDENTIFIER  */
-#line 533 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 533 "yacc.y"
     {
         (yyvsp[-1].sv_col)->alias = (yyvsp[0].sv_str);
         (yyval.sv_cols) = std::vector<std::shared_ptr<Col>>{(yyvsp[-1].sv_col)};
     }
-#line 2376 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2376 "yacc.tab.cpp"
     break;
 
   case 78: /* colList: col  */
-#line 539 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 539 "yacc.y"
     {
         (yyval.sv_cols) = std::vector<std::shared_ptr<Col>>{(yyvsp[0].sv_col)};
     }
-#line 2384 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2384 "yacc.tab.cpp"
     break;
 
   case 79: /* colList: colList ',' col AS IDENTIFIER  */
-#line 543 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 543 "yacc.y"
     {
         (yyvsp[-2].sv_col)->alias = (yyvsp[0].sv_str);
         (yyval.sv_cols).push_back((yyvsp[-2].sv_col));
     }
-#line 2393 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2393 "yacc.tab.cpp"
     break;
 
   case 80: /* colList: colList ',' col IDENTIFIER  */
-#line 548 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 548 "yacc.y"
     {
         (yyvsp[-1].sv_col)->alias = (yyvsp[0].sv_str);
         (yyval.sv_cols).push_back((yyvsp[-1].sv_col));
     }
-#line 2402 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2402 "yacc.tab.cpp"
     break;
 
   case 81: /* colList: colList ',' col  */
-#line 553 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 553 "yacc.y"
     {
         (yyval.sv_cols).push_back((yyvsp[0].sv_col));
     }
-#line 2410 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2410 "yacc.tab.cpp"
     break;
 
   case 82: /* op: '='  */
-#line 560 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 560 "yacc.y"
     {
         (yyval.sv_comp_op) = SV_OP_EQ;
     }
-#line 2418 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2418 "yacc.tab.cpp"
     break;
 
   case 83: /* op: '<'  */
-#line 564 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 564 "yacc.y"
     {
         (yyval.sv_comp_op) = SV_OP_LT;
     }
-#line 2426 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2426 "yacc.tab.cpp"
     break;
 
   case 84: /* op: '>'  */
-#line 568 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 568 "yacc.y"
     {
         (yyval.sv_comp_op) = SV_OP_GT;
     }
-#line 2434 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2434 "yacc.tab.cpp"
     break;
 
   case 85: /* op: NEQ  */
-#line 572 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 572 "yacc.y"
     {
         (yyval.sv_comp_op) = SV_OP_NE;
     }
-#line 2442 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2442 "yacc.tab.cpp"
     break;
 
   case 86: /* op: LEQ  */
-#line 576 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 576 "yacc.y"
     {
         (yyval.sv_comp_op) = SV_OP_LE;
     }
-#line 2450 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2450 "yacc.tab.cpp"
     break;
 
   case 87: /* op: GEQ  */
-#line 580 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 580 "yacc.y"
     {
         (yyval.sv_comp_op) = SV_OP_GE;
     }
-#line 2458 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2458 "yacc.tab.cpp"
     break;
 
   case 88: /* expr: expr '+' expr  */
-#line 587 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 587 "yacc.y"
     {
         (yyval.sv_expr) = std::make_shared<BinaryArithExpr>((yyvsp[-2].sv_expr), ARITH_OP_ADD, (yyvsp[0].sv_expr));
     }
-#line 2466 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2466 "yacc.tab.cpp"
     break;
 
   case 89: /* expr: expr '-' expr  */
-#line 591 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 591 "yacc.y"
     {
         (yyval.sv_expr) = std::make_shared<BinaryArithExpr>((yyvsp[-2].sv_expr), ARITH_OP_SUB, (yyvsp[0].sv_expr));
     }
-#line 2474 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2474 "yacc.tab.cpp"
     break;
 
   case 90: /* expr: expr '*' expr  */
-#line 595 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 595 "yacc.y"
     {
         (yyval.sv_expr) = std::make_shared<BinaryArithExpr>((yyvsp[-2].sv_expr), ARITH_OP_MUL, (yyvsp[0].sv_expr));
     }
-#line 2482 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2482 "yacc.tab.cpp"
     break;
 
   case 91: /* expr: expr '/' expr  */
-#line 599 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 599 "yacc.y"
     {
         (yyval.sv_expr) = std::make_shared<BinaryArithExpr>((yyvsp[-2].sv_expr), ARITH_OP_DIV, (yyvsp[0].sv_expr));
     }
-#line 2490 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2490 "yacc.tab.cpp"
     break;
 
   case 92: /* expr: value  */
-#line 603 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 603 "yacc.y"
     {
         (yyval.sv_expr) = std::static_pointer_cast<Expr>((yyvsp[0].sv_val));
     }
-#line 2498 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2498 "yacc.tab.cpp"
     break;
 
   case 93: /* expr: col  */
-#line 607 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 607 "yacc.y"
     {
         (yyval.sv_expr) = std::static_pointer_cast<Expr>((yyvsp[0].sv_col));
     }
-#line 2506 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2506 "yacc.tab.cpp"
     break;
 
   case 94: /* setClauses: setClause  */
-#line 613 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 613 "yacc.y"
     {
         (yyval.sv_set_clauses) = std::vector<std::shared_ptr<SetClause>>{(yyvsp[0].sv_set_clause)};
     }
-#line 2514 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2514 "yacc.tab.cpp"
     break;
 
   case 95: /* setClauses: setClauses ',' setClause  */
-#line 617 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 617 "yacc.y"
     {
         (yyval.sv_set_clauses).push_back((yyvsp[0].sv_set_clause));
     }
-#line 2522 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2522 "yacc.tab.cpp"
     break;
 
   case 96: /* setClause: colName '=' expr  */
-#line 629 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 629 "yacc.y"
     {
         (yyval.sv_set_clause) = std::make_shared<SetClause>((yyvsp[-2].sv_str), (yyvsp[0].sv_expr));
     }
-#line 2530 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2530 "yacc.tab.cpp"
     break;
 
   case 97: /* selector: '*'  */
-#line 636 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 636 "yacc.y"
     {
         (yyval.sv_cols) = {};
     }
-#line 2538 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2538 "yacc.tab.cpp"
     break;
 
   case 99: /* opt_order_clause: ORDER BY order_clause  */
-#line 659 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 659 "yacc.y"
     { 
         (yyval.sv_orderby_list) = (yyvsp[0].sv_orderby_list); 
     }
-#line 2546 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2546 "yacc.tab.cpp"
     break;
 
   case 100: /* opt_order_clause: %empty  */
-#line 662 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 662 "yacc.y"
                       { /* ignore*/ }
-#line 2552 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2552 "yacc.tab.cpp"
     break;
 
   case 101: /* order_clause: col opt_asc_desc  */
-#line 667 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 667 "yacc.y"
     { 
         auto order_by = std::make_shared<OrderBy>((yyvsp[-1].sv_col), (yyvsp[0].sv_orderby_dir));
         (yyval.sv_orderby_list) = std::vector<std::shared_ptr<OrderBy>>{order_by};
     }
-#line 2561 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2561 "yacc.tab.cpp"
     break;
 
   case 102: /* order_clause: order_clause ',' col opt_asc_desc  */
-#line 672 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 672 "yacc.y"
     {
         auto order_by = std::make_shared<OrderBy>((yyvsp[-1].sv_col), (yyvsp[0].sv_orderby_dir));
         (yyval.sv_orderby_list).push_back(order_by);
     }
-#line 2570 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2570 "yacc.tab.cpp"
     break;
 
   case 103: /* opt_group_clause: HAVING whereClause  */
-#line 680 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 680 "yacc.y"
     { 
         auto group_by = std::make_shared<GroupBy>(std::vector<std::shared_ptr<Col>>{},(yyvsp[0].sv_conds));
         (yyval.sv_groupby) = group_by;
     }
-#line 2579 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2579 "yacc.tab.cpp"
     break;
 
   case 104: /* opt_group_clause: GROUP BY colList  */
-#line 686 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 686 "yacc.y"
     { 
         auto group_by = std::make_shared<GroupBy>((yyvsp[0].sv_cols));
         (yyval.sv_groupby) = group_by;
     }
-#line 2588 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2588 "yacc.tab.cpp"
     break;
 
   case 105: /* opt_group_clause: GROUP BY colList HAVING whereClause  */
-#line 691 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 691 "yacc.y"
     {
         auto group_by = std::make_shared<GroupBy>((yyvsp[-2].sv_cols), (yyvsp[0].sv_conds));
         (yyval.sv_groupby) = group_by;
     }
-#line 2597 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2597 "yacc.tab.cpp"
     break;
 
   case 106: /* opt_group_clause: %empty  */
-#line 695 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 695 "yacc.y"
                       { /* ignore*/ }
-#line 2603 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2603 "yacc.tab.cpp"
     break;
 
   case 107: /* opt_asc_desc: ASC  */
-#line 700 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 700 "yacc.y"
     { 
         (yyval.sv_orderby_dir) = OrderBy_ASC;     
     }
-#line 2611 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2611 "yacc.tab.cpp"
     break;
 
   case 108: /* opt_asc_desc: DESC  */
-#line 704 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 704 "yacc.y"
     {
         (yyval.sv_orderby_dir) = OrderBy_DESC;    
     }
-#line 2619 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2619 "yacc.tab.cpp"
     break;
 
   case 109: /* opt_asc_desc: %empty  */
-#line 708 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 708 "yacc.y"
     {
         (yyval.sv_orderby_dir) = OrderBy_DEFAULT; 
     }
-#line 2627 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2627 "yacc.tab.cpp"
     break;
 
   case 110: /* opt_limit: LIMIT VALUE_INT  */
-#line 715 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 715 "yacc.y"
     {
         (yyval.sv_int) = (yyvsp[0].sv_int);
     }
-#line 2635 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2635 "yacc.tab.cpp"
     break;
 
   case 111: /* set_knob_type: ENABLE_NESTLOOP  */
-#line 721 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 721 "yacc.y"
                     { (yyval.sv_setKnobType) = EnableNestLoop; }
-#line 2641 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2641 "yacc.tab.cpp"
     break;
 
   case 112: /* set_knob_type: ENABLE_SORTMERGE  */
-#line 722 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 722 "yacc.y"
                          { (yyval.sv_setKnobType) = EnableSortMerge; }
-#line 2647 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2647 "yacc.tab.cpp"
     break;
 
   case 113: /* opt_aggregate: %empty  */
-#line 726 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 726 "yacc.y"
                 { (yyval.sv_aggr_type) = NO_AGGR; }
-#line 2653 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2653 "yacc.tab.cpp"
     break;
 
   case 114: /* opt_aggregate: MAX  */
-#line 727 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 727 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_MAX; }
-#line 2659 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2659 "yacc.tab.cpp"
     break;
 
   case 115: /* opt_aggregate: MIN  */
-#line 728 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 728 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_MIN; }
-#line 2665 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2665 "yacc.tab.cpp"
     break;
 
   case 116: /* opt_aggregate: SUM  */
-#line 729 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 729 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_SUM; }
-#line 2671 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2671 "yacc.tab.cpp"
     break;
 
   case 117: /* opt_aggregate: COUNT  */
-#line 730 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 730 "yacc.y"
             { (yyval.sv_aggr_type) = AGGR_TYPE_COUNT; }
-#line 2677 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2677 "yacc.tab.cpp"
     break;
 
   case 118: /* opt_aggregate: AVG  */
-#line 731 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 731 "yacc.y"
           { (yyval.sv_aggr_type) = AGGR_TYPE_AVG; }
-#line 2683 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2683 "yacc.tab.cpp"
     break;
 
   case 119: /* tbName_alias: tbName  */
-#line 736 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 736 "yacc.y"
     {
         (yyval.sv_table_ref) = std::make_shared<TableRef>((yyvsp[0].sv_str), "");
     }
-#line 2691 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2691 "yacc.tab.cpp"
     break;
 
   case 120: /* tbName_alias: tbName AS IDENTIFIER  */
-#line 740 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 740 "yacc.y"
     {
         (yyval.sv_table_ref) = std::make_shared<TableRef>((yyvsp[-2].sv_str), (yyvsp[0].sv_str));
         // delete $3;  // 避免内存泄漏？？？为什么需要
     }
-#line 2700 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2700 "yacc.tab.cpp"
     break;
 
   case 121: /* tbName_alias: tbName IDENTIFIER  */
-#line 745 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 745 "yacc.y"
     {
         (yyval.sv_table_ref) = std::make_shared<TableRef>((yyvsp[-1].sv_str), (yyvsp[0].sv_str));
         // delete $2;  // 避免内存泄漏
     }
-#line 2709 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2709 "yacc.tab.cpp"
     break;
 
 
-#line 2713 "/Users/wangyumeng/db/src/parser/yacc.tab.cpp"
+#line 2713 "yacc.tab.cpp"
 
       default: break;
     }
@@ -2938,5 +2938,5 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 753 "/Users/wangyumeng/db/src/parser/yacc.y"
+#line 753 "yacc.y"
 
