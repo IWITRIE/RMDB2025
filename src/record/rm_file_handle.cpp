@@ -9,7 +9,7 @@ MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
 #include "rm_file_handle.h"
-
+#include "transaction/transaction_manager.h"
 /**
  * @description: 获取当前表中记录号为rid的记录
  * @param {Rid&} rid 记录号，指定记录的位置
@@ -17,24 +17,71 @@ See the Mulan PSL v2 for more details. */
  * @return {unique_ptr<RmRecord>} rid对应的记录对象指针
  */
 std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context) const {
-    // Todo:
-    // 申请锁
-    if (context)
-    {
-        context->lock_mgr_->lock_shared_on_record(context->txn_, rid, fd_);
+    if(!context||!context->txn_||!context->txn_mgr_||context->txn_mgr_->get_concurrency_mode()!=ConcurrencyMode::MVCC){
+        // 1. 获取指定记录所在的page handle
+        RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+        // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
+        char *slot = page_handle.get_slot(rid.slot_no);
+        int record_size = file_hdr_.record_size;
+        std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        return record;
     }
-    // 1. 获取指定记录所在的page handle
-    RmPageHandle page_handle = fetch_page_handle(rid.page_no);
-    // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
-    char *slot = page_handle.get_slot(rid.slot_no);
+    //1. 获取当前的记录
+    auto txn=context->txn_;
+    auto txn_mgr=context->txn_mgr_;
+    auto page_handle=fetch_page_handle(rid.page_no);
+    auto slot =page_handle.get_slot(rid.slot_no);
     int record_size = file_hdr_.record_size;
     std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
-    
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
-    
-    //这里怎么释放上面申请的锁？
-    // context->lock_mgr_->unlock(context->txn_, )
-    return record;
+    // 2. 获取版本链
+    auto version_link_opt=txn_mgr->GetVersionLink(rid);
+    if(!version_link_opt.has_value()){
+        // 如果没有版本链
+        return record;
+    }
+    // 3. 遍历版本链，查找可见版本
+    auto version_link = version_link_opt.value();
+    UndoLink current_link = version_link.prev_;
+    while(true) {
+        // 获取当前版本的UndoLog
+        auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
+        if(!undo_log_opt.has_value()) {
+            // UndoLog不存在，返回当前记录
+            return record;
+        }
+        auto undo_log = undo_log_opt.value();
+        // 检查版本可见性
+        bool is_visible = false;
+        if(version_link.in_progress_) {
+            // 未提交版本，只对创建它的事务可见
+            if(current_link.prev_txn_ == txn->get_transaction_id()) {
+                is_visible = true;
+            }
+        } else {
+            // 已提交版本，检查时间戳
+            if(undo_log.ts_ <= txn->get_read_ts()) {
+                is_visible = true;
+            }
+        }
+        if(is_visible) {
+            // 找到可见版本
+            if(undo_log.is_deleted_) {
+                // 如果是删除标记，对当前事务该记录不可见
+                return nullptr;//要在调用getrecord上添加nullptr的处理！！！
+            }
+            return std::make_unique<RmRecord>(*undo_log.tuple_test_);
+        }
+        // 继续查找更早的版本
+        if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
+            // 没有更早的版本了
+            break;
+        }
+        current_link = undo_log.prev_version_;
+    }
+    //找不到也要返回nullptr
+    return nullptr;
 }
 
 /**
