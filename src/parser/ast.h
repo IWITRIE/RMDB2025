@@ -57,6 +57,15 @@ namespace ast
         SV_OP_LE,
         SV_OP_GE
     };
+    
+    //算术符号
+    enum ArithOp
+    {
+        ARITH_OP_ADD,
+        ARITH_OP_SUB,
+        ARITH_OP_MUL,
+        ARITH_OP_DIV
+    };
 
     enum OrderByDir
     {
@@ -205,13 +214,6 @@ namespace ast
         StringLit(std::string val_) : val(std::move(val_)) {}
     };
 
-    // struct TimestampLit : public Value
-    // {
-    //     std::string val;
-
-    //     TimestampLit(std::string val_) : val(std::move(val_)) {}
-    // };
-
     struct BoolLit : public Value
     {
         bool val;
@@ -232,13 +234,29 @@ namespace ast
             alias = "";
         }
     };
+    //算术式
+    struct BinaryArithExpr : public Expr
+    {
+        std::shared_ptr<Expr> lhs; // 左操作数
+        ArithOp op;                // 算术运算符
+        std::shared_ptr<Expr> rhs; // 右操作数
+
+        BinaryArithExpr(std::shared_ptr<Expr> lhs_, ArithOp op_, std::shared_ptr<Expr> rhs_) : lhs(std::move(lhs_)), op(op_), rhs(std::move(rhs_)) {}
+    };
 
     struct SetClause : public TreeNode
     {
         std::string col_name;
         std::shared_ptr<Value> val;
 
-        SetClause(std::string col_name_, std::shared_ptr<Value> val_) : col_name(std::move(col_name_)), val(std::move(val_)) {}
+        SetClause(std::string col_name_, std::shared_ptr<Expr> val_) : col_name(std::move(col_name_)){
+            if(auto x = std::dynamic_pointer_cast<Value>(val_)){
+                val = std::move(x);
+            }
+            else{
+                throw InternalError("SetClause value must be a Value type");
+            }
+        }
     };
 
     struct BinaryExpr : public TreeNode
@@ -249,6 +267,8 @@ namespace ast
 
         BinaryExpr(std::shared_ptr<Col> lhs_, SvCompOp op_, std::shared_ptr<Expr> rhs_) : lhs(std::move(lhs_)), op(op_), rhs(std::move(rhs_)) {}
     };
+    
+    
 
     struct OrderBy : public TreeNode
     {

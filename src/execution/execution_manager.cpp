@@ -113,6 +113,8 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         case T_Transaction_begin:
         {
             // 显示开启一个事务
+            context->txn_ = txn_mgr_->begin(nullptr, context->log_mgr_);
+            *txn_id = context->txn_->get_transaction_id();
             context->txn_->set_txn_mode(true);
             break;
         }
@@ -123,18 +125,34 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
             {
                 throw RMDBError("No transaction is running, cannot commit.");
             }
+            txn_id_t top_txn_id = txn_mgr_->GetTopTransaction();
+            if (top_txn_id == INVALID_TXN_ID || top_txn_id != *txn_id)
+            {
+                throw RMDBError("Transaction stack error: attempting to commit a transaction that is not at the top of the stack.");
+            }
+            
             context->txn_ = txn_mgr_->get_transaction(*txn_id);
             txn_mgr_->commit(context->txn_, context->log_mgr_);
             break;
         }
         case T_Transaction_rollback:
         {
+            txn_id_t top_txn_id = txn_mgr_->GetTopTransaction();
+            if (top_txn_id == INVALID_TXN_ID || top_txn_id != *txn_id)
+            {
+                throw RMDBError("Transaction stack error: attempting to commit a transaction that is not at the top of the stack.");
+            }
             context->txn_ = txn_mgr_->get_transaction(*txn_id);
             txn_mgr_->abort(context->txn_, context->log_mgr_);
             break;
         }
         case T_Transaction_abort:
         {
+            txn_id_t top_txn_id = txn_mgr_->GetTopTransaction();
+            if (top_txn_id == INVALID_TXN_ID || top_txn_id != *txn_id)
+            {
+                throw RMDBError("Transaction stack error: attempting to commit a transaction that is not at the top of the stack.");
+            }
             // 检查是否在开启事务的状态
             if (context->txn_->get_txn_mode() == false)
             {
