@@ -59,10 +59,23 @@ void sigint_handler(int signo)
 // 判断当前正在执行的是显式事务还是单条SQL语句的事务，并更新事务ID
 void SetTransaction(txn_id_t *txn_id, Context *context)
 {
-    context->txn_ = txn_manager->get_transaction(*txn_id);
-    if (context->txn_ == nullptr || context->txn_->get_state() == TransactionState::COMMITTED ||
-        context->txn_->get_state() == TransactionState::ABORTED)
+    // 如果栈顶不空 使用栈顶的事务
+    if (!txn_manager->IsTransactionStackEmpty())
     {
+        *txn_id = txn_manager->GetTopTransaction();
+        context->txn_ = txn_manager->get_transaction(*txn_id);
+        // 栈顶事务提交或者回滚，创建新事务
+        if (context->txn_ == nullptr || context->txn_->get_state() == TransactionState::COMMITTED || context->txn_->get_state() == TransactionState::ABORTED)
+        {
+            // 创建新事务并且压入栈
+            context->txn_ = txn_manager->begin(nullptr, context->log_mgr_);
+            *txn_id = context->txn_->get_transaction_id();
+            context->txn_->set_txn_mode(false); // 这种情况设置为隐式事务
+        }
+    }
+    else
+    {
+        // 如果线程栈是空的，创建新的事务并压入栈中
         context->txn_ = txn_manager->begin(nullptr, context->log_mgr_);
         *txn_id = context->txn_->get_transaction_id();
         context->txn_->set_txn_mode(false);
@@ -127,7 +140,7 @@ void *client_handler(void *sock_fd)
         offset = 0;
 
         // 开启事务，初始化系统所需的上下文信息（包括事务对象指针、锁管理器指针、日志管理器指针、存放结果的buffer、记录结果长度的变量）
-        Context *context = new  Context(lock_manager.get(), log_manager.get(), nullptr, data_send, &offset);
+        Context *context = new Context(lock_manager.get(), log_manager.get(), nullptr, data_send, &offset);
         SetTransaction(&txn_id, context);
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
