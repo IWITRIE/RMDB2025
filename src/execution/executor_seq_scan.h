@@ -86,6 +86,8 @@ public:
         {
             // 获取第一个记录
             rec = fh_->get_record(scan_->rid(), context_);
+            if (!rec)
+                continue;
             // 检查记录是否符合条件
             if (check_Conditions(fed_conds_, rec))
                 break;
@@ -104,6 +106,8 @@ public:
         {
             // 获取第一个记录
             rec = fh_->get_record(scan_->rid(), context_);
+            if (!rec)
+                continue;
             // 检查记录是否符合条件
             if (check_Conditions(fed_conds_, rec))
                 break;
@@ -115,7 +119,7 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
-        //std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        // std::this_thread::sleep_for(std::chrono::milliseconds(10));
         return fh_->get_record(rid_, context_);
         // return nullptr;
     }

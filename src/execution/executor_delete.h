@@ -52,6 +52,8 @@ public:
         {
             // 获取记录
             auto pos = fh_->get_record(rid, context_);
+            if (!pos)
+                continue;
             auto &rec = *pos;
 
             // 写入日志
