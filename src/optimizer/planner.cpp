@@ -1030,7 +1030,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
             
             auto projection_plan = std::make_shared<ProjectionPlan>(
                 T_Projection, plan, projected_cols, projected_aliases, 
-                table_names, aliases, false
+                table_names, aliases, INT_MAX,false
             );
             //HP：个人感觉如果实现聚合函数下推，直接在这里if分支生成ProjectionPlan或者AggrPlan就可以了
             return projection_plan;
