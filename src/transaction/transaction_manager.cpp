@@ -338,16 +338,18 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
     auto it = version_info_.find(rid.page_no);
+    bool is_gurad_unlock=false;
     if (it == version_info_.end())
     {
         guard.unlock();
         std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
         version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
         it = version_info_.find(rid.page_no);
+        is_gurad_unlock=true;
     }
 
     auto page_info = it->second;
-    guard.unlock();
+    if(!is_gurad_unlock)guard.unlock();
 
     // 更新撤销链接
     std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
@@ -414,6 +416,7 @@ bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLin
         return false;
     }
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
+    bool is_gurad_unlock=false;
     auto it = version_info_.find(rid.page_no);
     if (it == version_info_.end())
     {
@@ -421,9 +424,10 @@ bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLin
         std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
         version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
         it = version_info_.find(rid.page_no);
+        is_gurad_unlock=true;
     }
     auto page_info = it->second;
-    guard.unlock();
+    if(!is_gurad_unlock)guard.unlock();
     std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
     auto slot_it = page_info->prev_version_.find(rid.slot_no);
     if (slot_it == page_info->prev_version_.end())
