@@ -42,5 +42,5 @@ target_link_libraries(test_index
 # 设置包含目录
 target_include_directories(test_index PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-# 指定 Homebrew 安装的 bison 路径
-set(BISON_EXECUTABLE "/opt/homebrew/opt/bison/bin/bison")
+# # 指定 Homebrew 安装的 bison 路径
+# set(BISON_EXECUTABLE "/opt/homebrew/opt/bison/bin/bison")
