@@ -23,3 +23,9 @@ auto ReconstructTuple(const TabMeta *schema, const RmRecord &base_tuple, const T
 
 
 auto IsWriteWriteConflict(timestamp_t tuple_ts, Transaction *txn) -> bool;
+
+// 获得这个expr的值,递归
+Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx, const std::vector<ColMeta> &cols, RmRecord &record, int &i);
+
+// 根据表的所有meta，获取set右边需要的下标,TODO：HP：感觉这个递归能放在外面
+void get_expr_col_metas(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx, std::vector<ColMeta> cols);

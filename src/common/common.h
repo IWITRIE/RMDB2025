@@ -27,7 +27,14 @@ See the Mulan PSL v2 for more details. */
 #include "record/rm_defs.h"
 #include "parser/ast.h"
 
-struct TabCol
+// expr表达式
+struct Expr
+{
+    ColType type; // type
+    virtual ~Expr() = default; // 只要有一个虚函数即可
+};
+
+struct TabCol : public Expr
 {
     // 表名
     std::string tab_name;
@@ -35,6 +42,12 @@ struct TabCol
     std::string col_name;
     // 聚合函数
     ast::AggregationType aggr;
+    
+    TabCol() = default; // 默认构造函数
+    
+    TabCol(std::string tab_name_, std::string col_name_, ast::AggregationType aggr_ = ast::NO_AGGR)
+        : tab_name(std::move(tab_name_)), col_name(std::move(col_name_)), aggr(aggr_) {}
+    
     // 这里比的啥？？？HP疑问
     friend bool operator<(const TabCol &x, const TabCol &y)
     {
@@ -46,9 +59,9 @@ struct TabCol
     }
 };
 
-struct Value
+struct Value : public Expr
 {
-    ColType type; // type of value
+    // ColType type; // type of value
     bool is_null = false; // NULL状态标识
     union
     {
@@ -484,6 +497,11 @@ struct Value
     {
         return !(*this < other);
     }
+
+    Value get_value()
+    {
+        return *this;
+    }
 };
 
 /**
@@ -505,16 +523,23 @@ enum CompOp
 };
 struct ColMeta;
 
+
+
+
 /**
  * 这个是条件表达式
  */
-struct Condition
+struct Condition : public Expr
 {
     TabCol lhs_col;  // left-hand side column，左边的元素只能为属性
     CompOp op;       // comparison operator
     bool is_rhs_val; // true if right-hand side is a value (not a column)，右边可能是属性也可能是常量值
     TabCol rhs_col;  // right-hand side column，如果右边是属性的话，这里存储属性信息
     Value rhs_val;   // right-hand side value，如果右边是常量值的话，这里存储常量值信息
+    
+    Condition(){
+        type = TYPE_BOOL; // 条件表达式的类型是布尔型
+    }
 
     // HP：这里放表的元信息的迭代器，用来保存并查询Meta信息，不直接存Meta是因为Meta可能会被修改，而且比较大
     std::vector<ColMeta>::const_iterator lhs_colmeta_iter;
@@ -553,5 +578,13 @@ struct Condition
 struct SetClause
 {
     TabCol lhs;
-    Value rhs;
+    std::shared_ptr<Expr> rhs;
 };
+
+struct ArithExpr : public Expr
+{
+    std::shared_ptr<Expr> left;
+    std::shared_ptr<Expr> right;
+    ast::ArithOp op;  
+};
+

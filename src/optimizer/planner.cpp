@@ -608,7 +608,7 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
     std::vector<Condition> join_conditions;
     for (const auto& ast_cond : join_expr->on_conds) {
         Condition cond;
-        cond.lhs_col = {.tab_name = ast_cond->lhs->tab_name, .col_name = ast_cond->lhs->col_name};
+        cond.lhs_col = TabCol(ast_cond->lhs->tab_name, ast_cond->lhs->col_name);
         
         // 转换别名为表名
         for(int i = 0; i < tbNames.size(); i++) {
@@ -642,7 +642,7 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
             cond.rhs_val = convert_sv_value(rhs_val);
         } else if (auto rhs_col = std::dynamic_pointer_cast<ast::Col>(ast_cond->rhs)) {
             cond.is_rhs_val = false;
-            cond.rhs_col = {.tab_name = rhs_col->tab_name, .col_name = rhs_col->col_name};
+            cond.rhs_col = TabCol(rhs_col->tab_name, rhs_col->col_name);
             
             for(int i = 0; i < tbNames.size(); i++) {
                 if (tbAlias[i] == cond.rhs_col.tab_name) {
