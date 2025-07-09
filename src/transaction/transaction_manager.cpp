@@ -337,6 +337,14 @@ void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manag
     context->log_mgr_->flush_log_to_disk();
 }
 
+//恢复之后 加一个静态检查点的标记，下次不会重复在undoredo前面的日志
+void TransactionManager::add_static_checkpoint(LogManager *log_manager)
+{
+    StaticCKPTLogRecord ckpt_log;
+    lsn_t lsn = log_manager->add_log_to_buffer(&ckpt_log);
+    log_manager->flush_log_to_disk();
+}
+
 /**
  * @brief 更新一个撤销链接，该链接将表堆元组与第一个撤销日志连接起来
  * @param rid       需要更新撤销链接的记录位置（包含page_no和slot_no）
