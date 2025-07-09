@@ -56,6 +56,8 @@ struct UndoLog {
   Rid rid_;
   /*HQZ ADD: 用来定位表的名称 */
   std::string table_name_;
+  /*HQZ ADD：用来判断是否是插入记录 */
+  bool is_inserted_=false;
 };
 
 

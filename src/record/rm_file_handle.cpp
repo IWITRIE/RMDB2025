@@ -45,6 +45,7 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
     auto version_link = version_link_opt.value();
     UndoLink current_link = version_link.prev_;
     RmRecord* lastest_record=nullptr;
+
     while(true) {
         // 获取当前版本的UndoLog
         auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
@@ -53,11 +54,9 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
             return record;
         }
         auto undo_log = undo_log_opt.value();
+
         // 检查版本可见性
         bool is_visible = false;
-        // if(current_link.prev_txn_ == txn->get_transaction_id()){
-        //     return record;
-        // }
         if(version_link.in_progress_) {
             // 未提交版本，只对创建它的事务可见
             if(current_link.prev_txn_ == txn->get_transaction_id()) {
@@ -82,10 +81,13 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
         // 继续查找更早的版本
         if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
             // 没有更早的版本了
+            //如果找到最后的链是插入日志，是不是应该直接返回nullptr
+            if(undo_log.is_inserted_)return nullptr;
             break;
         }
         current_link = undo_log.prev_version_;
     }
+
     //找不到也要返回nullptr
     return std::make_unique<RmRecord>(*lastest_record);
     return nullptr;
@@ -150,12 +152,18 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
         // 创建撤销日志，标记为插入操作
         UndoLog undo_log;
         undo_log.is_deleted_ = false; // 不是删除操作
+        undo_log.is_inserted_=true;
         undo_log.tuple_test_ = new RmRecord(file_hdr_.record_size, buf);
+        
         undo_log.rid_ = new_rid;
         undo_log.ts_=INVALID_TS;
         undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
         // 添加撤销日志到事务
-        context->txn_->AppendUndoLog(undo_log);
+        UndoLink undo_link = context->txn_->AppendUndoLog(undo_log);
+    
+        // 创建版本链，标记为未提交状态
+        VersionUndoLink new_version_link{undo_link, true}; // in_progress_=true表示事务未提交
+        context->txn_mgr_->UpdateVersionLink(new_rid, new_version_link);
     }
     buffer_pool_manager_->unpin_page(page_id, true);
     return {page_id.page_no, slot_no};
@@ -231,6 +239,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context) {
     // 创建撤销日志，保存原始记录
     UndoLog undo_log;
     undo_log.is_deleted_ = true; // 标记为删除操作
+    undo_log.is_inserted_=false;
     undo_log.tuple_test_ = new RmRecord(record_size, slot);
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
@@ -287,6 +296,7 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     // 创建撤销日志，保存原始记录
     UndoLog undo_log;//这里不用设置时间戳，在commit的时候设置
     undo_log.is_deleted_ = false; // 不是删除操作
+    undo_log.is_inserted_=false;
     undo_log.tuple_test_ = new RmRecord(record_size, slot);
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
