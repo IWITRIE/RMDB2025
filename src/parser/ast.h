@@ -247,16 +247,9 @@ namespace ast
     struct SetClause : public TreeNode
     {
         std::string col_name;
-        std::shared_ptr<Value> val;
+        std::shared_ptr<Expr> expr;
 
-        SetClause(std::string col_name_, std::shared_ptr<Expr> val_) : col_name(std::move(col_name_)){
-            if(auto x = std::dynamic_pointer_cast<Value>(val_)){
-                val = std::move(x);
-            }
-            else{
-                throw InternalError("SetClause value must be a Value type");
-            }
-        }
+        SetClause(std::string col_name_, std::shared_ptr<Expr> expr_) : col_name(std::move(col_name_)), expr(std::move(expr_)) {}
     };
 
     struct BinaryExpr : public TreeNode

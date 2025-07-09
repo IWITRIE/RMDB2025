@@ -52,7 +52,9 @@ enum ColType
     TYPE_TIMESTAMP,
     TYPE_DATE,
     TYPE_TIME,
-    TYPE_YEAR
+    TYPE_YEAR,
+    TYPE_BOOL,
+    TYPE_UNKNOWN
 };
 
 // 打印ColType的字符串表示
@@ -65,7 +67,9 @@ inline std::string coltype2str(ColType type)
         {TYPE_TIMESTAMP, "TIMESTAMP"},
         {TYPE_DATE, "DATE"},
         {TYPE_TIME, "TIME"},
-        {TYPE_YEAR, "YEAR"}};
+        {TYPE_YEAR, "YEAR"},
+        {TYPE_BOOL, "BOOL"},
+        {TYPE_UNKNOWN, "UNKNOWN"}};
     return m.at(type);
 }
 

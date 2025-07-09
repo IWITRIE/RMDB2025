@@ -188,6 +188,7 @@ void RecoveryManager::redo()
  */
 void RecoveryManager::undo()
 {
+
     // 取出所有undo的事务
     std::vector<txn_id_t> undo_txn_list;
     for (auto &txn_id : txn_list_)

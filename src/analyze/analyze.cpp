@@ -77,7 +77,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             {
                 throw AmbiguousColumnError("SELECT list contains both an aggregated and a non-aggregated column without GROUP BY clause");
             }
-            TabCol sel_col = {.tab_name = sv_sel_col->tab_name, .col_name = sv_sel_col->col_name, .aggr = sv_sel_col->aggr_type};
+            TabCol sel_col(sv_sel_col->tab_name, sv_sel_col->col_name, sv_sel_col->aggr_type);
             query->cols.push_back(sel_col);
             query->col_aliases.push_back(sv_sel_col->alias); // 添加投影列的别名
         }
@@ -142,7 +142,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             query->is_select_all = true;
             for (auto &col : all_cols)
             {
-                TabCol sel_col = {.tab_name = col.tab_name, .col_name = col.name};
+                TabCol sel_col(col.tab_name, col.name);
                 query->cols.push_back(sel_col);
                 query->col_aliases.push_back(col.name); // 列名作为别名
             }
@@ -161,10 +161,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         {
             for (auto &sv_group_col : x->group->cols)
             {
-                TabCol group_col = {
-                    .tab_name = sv_group_col->tab_name,
-                    .col_name = sv_group_col->col_name,
-                    .aggr = sv_group_col->aggr_type};
+                TabCol group_col(sv_group_col->tab_name, sv_group_col->col_name, sv_group_col->aggr_type);
                 // 处理别名情况
                 for (int i = 0; i < query->cols.size(); i++)
                 {
@@ -262,9 +259,11 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         for (auto &sv_set : x->set_clauses)
         {
             SetClause set_clause;
-            set_clause.lhs = {.tab_name = x->tab_name, .col_name = sv_set->col_name};
-            set_clause.rhs = convert_sv_value(sv_set->val);
+            set_clause.lhs = TabCol(x->tab_name, sv_set->col_name);
+            set_clause.rhs = convert_sv_expr(sv_set->expr); // 转换表达式
             query->set_clauses.push_back(set_clause);
+            // 检查set的列是否存在
+            check_expr_col(x->tab_name, set_clause.rhs, {x->tab_name}, {x->alias});
         }
         get_clause(x->conds, query->conds);
         check_clause({x->tab_name}, {x->alias}, query->conds);
@@ -393,7 +392,7 @@ void Analyze::get_clause(const std::vector<std::shared_ptr<ast::BinaryExpr>> &sv
     for (auto &expr : sv_conds)
     {
         Condition cond;
-        cond.lhs_col = {.tab_name = expr->lhs->tab_name, .col_name = expr->lhs->col_name, .aggr = expr->lhs->aggr_type};
+        cond.lhs_col = TabCol(expr->lhs->tab_name, expr->lhs->col_name, expr->lhs->aggr_type);
         cond.op = convert_sv_comp_op(expr->op);
         if (auto rhs_val = std::dynamic_pointer_cast<ast::Value>(expr->rhs))
         {
@@ -403,7 +402,7 @@ void Analyze::get_clause(const std::vector<std::shared_ptr<ast::BinaryExpr>> &sv
         else if (auto rhs_col = std::dynamic_pointer_cast<ast::Col>(expr->rhs))
         {
             cond.is_rhs_val = false;
-            cond.rhs_col = {.tab_name = rhs_col->tab_name, .col_name = rhs_col->col_name, .aggr = expr->lhs->aggr_type};
+            cond.rhs_col = TabCol(rhs_col->tab_name, rhs_col->col_name, expr->lhs->aggr_type);
         }
         conds.push_back(cond);
     }
@@ -553,6 +552,71 @@ Value Analyze::convert_sv_value(const std::shared_ptr<ast::Value> &sv_val)
     return val;
 }
 
+std::shared_ptr<Expr> Analyze::convert_sv_expr(const std::shared_ptr<ast::Expr> &sv_expr)
+{
+    if (auto col = std::dynamic_pointer_cast<ast::Col>(sv_expr))
+    {
+        TabCol tab_col(col->tab_name, col->col_name, col->aggr_type);
+        tab_col.type = TYPE_UNKNOWN;              // 设置暂时不知道
+        return std::make_shared<TabCol>(tab_col); // 返回一个TabCol对象
+    }
+    else if (auto val = std::dynamic_pointer_cast<ast::Value>(sv_expr))
+    {
+        Value value = convert_sv_value(val);
+        return std::make_shared<Value>(value); // 返回一个Value对象
+    }
+    else if (auto bin_expr = std::dynamic_pointer_cast<ast::BinaryExpr>(sv_expr))
+    {
+        Condition cond;
+        std::vector<Condition> conds;
+        get_clause({bin_expr}, conds); // 这里直接把二元表达式转换成条件
+        cond = conds[0];               // 这里应该只有一个条件
+        cond.type = TYPE_BOOL;
+        return std::make_shared<Condition>(cond); // 返回一个Condition对象
+    }
+    else if (auto arith_expr = std::dynamic_pointer_cast<ast::BinaryArithExpr>(sv_expr))
+    {
+        ArithExpr expr;
+        expr.left = convert_sv_expr(arith_expr->lhs); // 左侧表达式
+        expr.op = arith_expr->op;                    // 操作符
+        expr.right = convert_sv_expr(arith_expr->rhs); // 右侧表达式
+
+        if (expr.left->type == TYPE_UNKNOWN)
+        {
+            expr.left->type = expr.right->type; // 设置左侧为右侧的类型
+        }
+        else if (expr.right->type == TYPE_UNKNOWN)
+        {
+            expr.right->type = expr.left->type; // 设置右侧为左侧的类型
+        }
+
+        // 判断两边type是否一致
+        if (expr.left->type != expr.right->type)
+        {
+            // 如果都是数值类型，可以转为float
+            if (expr.left->type == TYPE_INT && expr.right->type == TYPE_FLOAT)
+            {
+                expr.left->type = TYPE_FLOAT; // 转为float
+            }
+            else if (expr.left->type == TYPE_FLOAT && expr.right->type == TYPE_INT)
+            {
+                expr.right->type = TYPE_FLOAT; // 转为float
+            }
+            else
+            {
+                throw IncompatibleTypeError(coltype2str(expr.left->type), coltype2str(expr.right->type));
+            }
+        }
+        expr.type = expr.left->type; // 设置表达式的类型为左侧的类型
+        return std::make_shared<ArithExpr>(expr); // 返回一个ArithExpr对象
+    }
+    else
+    {
+        throw InternalError("Unexpected sv expression type");
+    }
+    return nullptr; // 这里应该不会到达
+}
+
 CompOp Analyze::convert_sv_comp_op(ast::SvCompOp op)
 {
     std::map<ast::SvCompOp, CompOp> m = {
@@ -618,5 +682,40 @@ void Analyze::validate_join_conditions(const std::vector<Condition> &join_conds,
                 // 可以选择是否抛出警告或错误
             }
         }
+    }
+}
+
+void Analyze::check_expr_col(const std::string tab_name, const std::shared_ptr<Expr> &expr, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias)
+{
+    
+    if (auto val = std::dynamic_pointer_cast<Value>(expr)){
+        // 如果是值类型，直接返回
+        return;
+    }
+    else if (auto tab_col = std::dynamic_pointer_cast<TabCol>(expr))
+    {
+        std::vector<ColMeta> all_cols;
+        get_all_cols(tab_names, all_cols);
+        // 如果是TabCol类型，检查列是否存在
+        check_column(all_cols, *tab_col, tab_names, alias);
+    }
+    else if (auto arith_expr = std::dynamic_pointer_cast<ArithExpr>(expr))
+    {
+        // 如果是算术表达式，递归检查左右表达式
+        check_expr_col(tab_name, arith_expr->left, tab_names, alias);
+        check_expr_col(tab_name, arith_expr->right, tab_names, alias);
+    }
+    // else if (auto cond = std::dynamic_pointer_cast<Condition>(expr))//BOOL类型
+    // {
+    //     // 如果是条件表达式，检查左侧和右侧
+    //     check_expr_col(all_cols, cond->lhs_col, tab_names, alias);
+    //     if (!cond->is_rhs_val)
+    //     {
+    //         check_expr_col(all_cols, cond->rhs_col, tab_names, alias);
+    //     }
+    // }
+    else
+    {
+        throw InternalError("Unexpected expression type in check_expr_col");   
     }
 }
