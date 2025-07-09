@@ -19,6 +19,8 @@ void RecoveryManager::analyze()
     int checkpoint_offset = find_latest_checkpoint_offset(last_checkpoint_);
     // 1.先统计undo-redo事务
 
+    // 这里要把静态检查点里面的undo事物加进来
+
     int offset = checkpoint_offset; // 从检查点开始读取日志的偏移量
     LogRecord base_record;
     int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
@@ -82,7 +84,7 @@ void RecoveryManager::analyze()
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
             auto it = sm_manager_->fhs_.find(table_name);
-            RmFileHandle* fh;
+            RmFileHandle *fh;
             if (it == sm_manager_->fhs_.end() || it->second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
@@ -136,7 +138,7 @@ void RecoveryManager::analyze()
             std::shared_ptr<DeleteLogRecord> log_record = std::make_shared<DeleteLogRecord>();
             log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
             log_records_.emplace(base_record.lsn_, log_record);
-            undo_txn_[log_record->log_tid_] = base_record.lsn_;
+            undo_txn_[log_record->log_tid_] = base_record.lsn_; // 肯定是记的最后一条
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
             // auto fh = sm_manager_->fhs_[table_name].get();
@@ -218,9 +220,7 @@ void RecoveryManager::analyze()
             fh = it->second.get();
             // 安全使用 fh
         }
-        
-        
-        
+
         PageId pid = {fh->GetFd(), page_id};
         if (redo_logs_map_.find(pid) == redo_logs_map_.end())
         {
@@ -252,6 +252,7 @@ void RecoveryManager::redo()
             std::cout << "Warning: No redo logs found for page: " << pid.page_no << " in file descriptor: " << pid.fd << std::endl;
             continue;
         }
+
         auto &redo_logs_in_page = it->second;
         auto *table_file = redo_logs_in_page.table_file_;
         if (table_file == nullptr)
@@ -266,7 +267,7 @@ void RecoveryManager::redo()
             auto &log_record = log_records_[lsn];
             // 获取当前页面的pageLSN
             RmPageHandle rph = table_file->fetch_page_handle(pid.page_no); // 你需要保证有这个接口
-            lsn_t page_lsn = rph.page->get_page_lsn(); // 获取当前页面的LSN
+            lsn_t page_lsn = rph.page->get_page_lsn();                     // 获取当前页面的LSN
             if (page_lsn >= lsn)
             {
                 continue; // 只重做pageLSN < logLSN的日志
@@ -308,8 +309,8 @@ void RecoveryManager::undo()
 
     for (txn_id_t txn_id : undo_txn_list)
     {
-        lsn_t curr_lsn = undo_txn_[txn_id];
-        while (txn_id != INVALID_LSN)
+        lsn_t curr_lsn = undo_txn_[txn_id];//现在是这个事务最新的lsn
+        while (curr_lsn != INVALID_LSN)
         {
             auto &log_record = log_records_[curr_lsn];
             if (!log_record)
@@ -330,27 +331,13 @@ void RecoveryManager::undo()
                 else
                 {
                     table_file = it->second.get();
-                    // 安全使用 fh
                 }
-                // if (table_file == nullptr)
-                // {
-                //     std::cout << "Table file not found for table: " << table_name << std::endl;
-                //     curr_lsn = log_record->prev_lsn_;
-                //     continue;
-                // }
                 table_file->update_record(update_log_record->rid_, update_log_record->old_value_.data, nullptr);
             }
             else if (log_record->log_type_ == LogType::INSERT)
             {
                 std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
                 std::string table_name(insert_log_record->table_name_, insert_log_record->table_name_size_);
-                // RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
-                // if (table_file == nullptr)
-                // {
-                //     std::cout << "Table file not found for table: " << table_name << std::endl;
-                //     curr_lsn = log_record->prev_lsn_;
-                //     continue;
-                // }
                 auto it = sm_manager_->fhs_.find(table_name);
                 RmFileHandle *table_file;
                 if (it == sm_manager_->fhs_.end() || it->second == nullptr)
@@ -370,13 +357,6 @@ void RecoveryManager::undo()
             {
                 std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
                 std::string table_name(delete_log_record->table_name_, delete_log_record->table_name_size_);
-                // RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
-                // if (table_file == nullptr)
-                // {
-                //     std::cout << "Table file not found for table: " << table_name << std::endl;
-                //     curr_lsn = log_record->prev_lsn_;
-                //     continue;
-                // }
                 auto it = sm_manager_->fhs_.find(table_name);
                 RmFileHandle *table_file;
                 if (it == sm_manager_->fhs_.end() || it->second == nullptr)
@@ -388,9 +368,13 @@ void RecoveryManager::undo()
                 else
                 {
                     table_file = it->second.get();
-                    // 安全使用 fh
                 }
                 table_file->insert_record(delete_log_record->rid_, delete_log_record->delete_value_.data);
+            }
+            else if (log_record->log_type_ == LogType::BEGIN)
+            {
+                // 到达事务起点，停止回溯
+                break;
             }
             curr_lsn = log_record->prev_lsn_;
         }
@@ -400,6 +384,7 @@ void RecoveryManager::undo()
     {
         return;
     }
+    //TODO：待优化
     // 删除索引，重新建立索引，这样能根本上防止索引树里面的数据不一致性
     for (auto &table : sm_manager_->fhs_)
     {
@@ -441,7 +426,6 @@ void RecoveryManager::undo()
             sm_manager_->create_index(table.first, index_cols, nullptr);
         }
     }
-    
 }
 
 /**
@@ -476,4 +460,8 @@ int RecoveryManager::find_latest_checkpoint_offset(lsn_t &latest_ckpt)
         buffer_.offset_ += base_record.log_tot_len_;
     }
     return latest_ckpt_offset;
+}
+
+void RecoveryManager::analyze4static_checkpoint(StaticCKPTLogRecord *ckpt_log)
+{
 }

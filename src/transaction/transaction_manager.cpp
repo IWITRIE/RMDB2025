@@ -304,47 +304,24 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 /**
  * @description: 创建静态检查点
  * 1.创造：收集正在活动的事务，并将其写入日志中
- *
+ * 2. 刷盘
  */
 void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manager)
 {
+    // 1. 上锁停止接受新的事务
     std::unique_lock<std::mutex> lock(latch_);
-    // 1。 先收集活动事务
-    std::unordered_map<txn_id_t, Transaction *> txn_map_ac = {};
-    for (const auto &[txn_id, txn_ptr] : txn_map)
-    {
-        if (txn_ptr && txn_ptr->get_state() != TransactionState::COMMITTED &&
-            txn_ptr->get_state() != TransactionState::ABORTED)
-        {
-            txn_map_ac[txn_id] = txn_ptr;
-        }
-    }
-
-    // 2. 等待所有活动事务完成
-    while (true)
-    {
-        bool all_done = true;
-        for (const auto &[txn_id, txn_ptr] : txn_map_ac)
-        {
-            Transaction *const real_txn_ptr = txn_map[txn_id];
-            if (real_txn_ptr && real_txn_ptr->get_state() != TransactionState::COMMITTED &&
-                real_txn_ptr->get_state() != TransactionState::ABORTED)
-            {
-                all_done = false;
-                break;
-            }
-        }
-        if (all_done)
-            break;
-        // 可以适当sleep防止忙等
-        // std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-
-    // 全部活动事务完成，此时都在脏页上，数据还没刷盘（刷盘操作不必须！）
-    //  刷所有脏页
+    
+    // 2. 把日志和缓冲区全部刷盘
+    context->log_mgr_->flush_log_to_disk();
     sm_manager->flush_database();
+    
+    // 3. 阅读日志，收集未完成的事务
+    // 3.1 找到上一个检查点，获取上一个检查点的活动事务
+    // 3.2 然后从上一个检查点开始检查日志，找到所有未完成的事务
+    
 
-    // 3. 写入静态检查点日志
+
+    // 4. 写入静态检查点日志，并刷入磁盘
     StaticCKPTLogRecord ckpt_log;
     lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);
     context->log_mgr_->flush_log_to_disk();
