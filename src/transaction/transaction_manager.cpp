@@ -227,29 +227,9 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         for (auto it = write_set->rbegin(); it != write_set->rend(); ++it)
         {
             WriteRecord *write_record = *it;
-            switch (write_record->GetWriteType()) {
-                case WType::INSERT_TUPLE: {
-                    // 插入操作回滚：标记该版本为已删除，但不实际删除记录
-                    Rid rid = write_record->GetRid();
-                    auto version_link_opt = GetVersionLink(rid);
-                    if (version_link_opt.has_value()) {
-                        auto version_link = *version_link_opt;
-                        // 如果是当前事务创建的版本，直接删除版本链
-                        if (version_link.prev_.prev_txn_ == txn->get_transaction_id()) {
-                            UpdateVersionLink(rid, std::nullopt);
-                        }
-                    }
-                    break;
-                }
-                case WType::DELETE_TUPLE:
-                case WType::UPDATE_TUPLE: {
-                    // 删除和更新操作回滚：不需要额外操作
-                    // 因为在后面的UndoLog处理中会恢复版本链
-                    break;
-                }
-                default:
-                    break;
-            }
+
+            // 回滚存疑
+            sm_manager_->rollback(write_record, &context);
         }
 
         // 回滚所有版本链（处理更新和删除）
@@ -264,22 +244,15 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 // 检查这个版本链是否指向当前的版本
                 if (version_link.prev_.prev_txn_ == txn->get_transaction_id() && version_link.prev_.prev_log_idx_ == static_cast<int>(i))
                 {
-                    // 如果是insert 日志
-                    if(log.is_inserted_){
-                        //直接删除 版本链（HQZ： 这是我自己加地）
-                        UpdateVersionLink(rid, std::nullopt);
-                    }else if(log.prev_version_.IsValid()){
-                        //如果又前一个版本回复前一个版本
+                    // 如果有前一个版本，恢复到前一个版本，如果没有前一个版本，删除版本链
+                    if (log.prev_version_.IsValid())
+                    {
                         UpdateVersionLink(rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
-                    }else if(log.is_deleted_){
-                        // 如果是删除操作且没有前一个版本，创建一个新的版本链但标记为非进行中
-                        VersionUndoLink new_version_link{version_link.prev_, false};
-                        UpdateVersionLink(rid, new_version_link);
-                    }else{
-                        version_link.in_progress_ = false;
+                    }
+                    else
+                    {
                         UpdateVersionLink(rid, std::nullopt);
                     }
-
                 }
             }
         }
