@@ -165,7 +165,8 @@ enum class AbortReason
 {
     LOCK_ON_SHIRINKING = 0,
     UPGRADE_CONFLICT,
-    DEADLOCK_PREVENTION
+    DEADLOCK_PREVENTION,
+    WRITE_CONFLICT
 };
 
 /* 事务回滚异常，在rmdb.cpp中进行处理 */
@@ -203,7 +204,13 @@ public:
             return "Transaction " + std::to_string(txn_id_) + " aborted for deadlock prevention\n";
         }
         break;
-
+        
+        case AbortReason::WRITE_CONFLICT:
+        {
+            return "Transaction " + std::to_string(txn_id_) + " aborted for write conflict\n";
+        }
+        break;
+        
         default:
         {
             return "Transaction aborted\n";
