@@ -83,9 +83,10 @@ void RecoveryManager::analyze()
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
+            
             auto it = sm_manager_->fhs_.find(table_name);
             RmFileHandle *fh;
-            if (it == sm_manager_->fhs_.end() || it->second == nullptr)
+            if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
                 offset += base_record.log_tot_len_;
@@ -94,9 +95,9 @@ void RecoveryManager::analyze()
             }
             else
             {
-                fh = it->second.get();
-                // 安全使用 fh
+                fh = (*it).second.get();
             }
+            
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
             if (dpt_.find(pid) == dpt_.end())
             {
@@ -114,7 +115,7 @@ void RecoveryManager::analyze()
             // auto fh = sm_manager_->fhs_[table_name].get();
             RmFileHandle *fh;
             auto it = sm_manager_->fhs_.find(table_name);
-            if (it == sm_manager_->fhs_.end() || it->second == nullptr)
+            if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
                 offset += base_record.log_tot_len_;
@@ -123,7 +124,7 @@ void RecoveryManager::analyze()
             }
             else
             {
-                auto fh = it->second.get();
+                fh = (*it).second.get();
                 // 安全使用 fh
             }
 
@@ -144,7 +145,7 @@ void RecoveryManager::analyze()
             // auto fh = sm_manager_->fhs_[table_name].get();
             RmFileHandle *fh;
             auto it = sm_manager_->fhs_.find(table_name);
-            if (it == sm_manager_->fhs_.end() || it->second == nullptr)
+            if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
                 offset += base_record.log_tot_len_;
@@ -153,7 +154,7 @@ void RecoveryManager::analyze()
             }
             else
             {
-                auto fh = it->second.get();
+                fh = (*it).second.get();
                 // 安全使用 fh
             }
 
@@ -209,7 +210,7 @@ void RecoveryManager::analyze()
         // }
         RmFileHandle *fh;
         auto it = sm_manager_->fhs_.find(table_name);
-        if (it == sm_manager_->fhs_.end() || it->second == nullptr)
+        if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
         {
             std::cout << "Table file not found for table: " << table_name << std::endl;
             continue;
@@ -217,7 +218,7 @@ void RecoveryManager::analyze()
         }
         else
         {
-            fh = it->second.get();
+            fh = (*it).second.get();
             // 安全使用 fh
         }
 
