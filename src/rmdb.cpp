@@ -151,7 +151,7 @@ void *client_handler(void *sock_fd)
 
         // 开启事务，初始化系统所需的上下文信息（包括事务对象指针、锁管理器指针、日志管理器指针、存放结果的buffer、记录结果长度的变量）
         Context *context = new Context(lock_manager.get(), log_manager.get(), nullptr,  txn_manager.get(),data_send, &offset);
-        SetTransaction(&txn_id, context,(strncasecmp(data_recv, "BEGIN", 5) == 0));
+        SetTransaction(&txn_id, context,(strncasecmp(data_recv, "BEGIN;", 6) == 0));
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
         bool finish_analyze = false;
