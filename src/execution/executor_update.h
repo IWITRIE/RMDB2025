@@ -96,6 +96,9 @@ public:
         for (auto &rid : rids_)
         {
             auto rec = fh_->get_record(rid, context_);
+            if (!rec)
+                continue;
+
             RmRecord old_rec(*rec);
             // 检查记录是否存在
             if (rec == nullptr)
