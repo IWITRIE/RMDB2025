@@ -76,6 +76,8 @@ public:
 
     void static_checkpoint(Context *context, SmManager *sm_manager);
 
+    void add_static_checkpoint(LogManager *log_manager);
+
     ConcurrencyMode get_concurrency_mode() { return concurrency_mode_; }
 
     void set_concurrency_mode(ConcurrencyMode concurrency_mode) { concurrency_mode_ = concurrency_mode; }

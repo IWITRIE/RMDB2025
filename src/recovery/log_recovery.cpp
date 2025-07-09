@@ -216,10 +216,18 @@ void RecoveryManager::redo()
             std::cout << "Warning: Table file not found for fd: " << pid.fd << std::endl;
             continue;
         }
+
         auto &redo_logs = redo_logs_in_page.redo_logs_;
         for (auto &lsn : redo_logs)
         {
             auto &log_record = log_records_[lsn];
+            // 获取当前页面的pageLSN
+            RmPageHandle rph = table_file->fetch_page_handle(pid.page_no); // 你需要保证有这个接口
+            lsn_t page_lsn = rph.page->get_page_lsn(); // 获取当前页面的LSN
+            if (page_lsn >= lsn)
+            {
+                continue; // 只重做pageLSN < logLSN的日志
+            }
             if (log_record->log_type_ == LogType::UPDATE)
             {
                 std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
@@ -268,6 +276,12 @@ void RecoveryManager::undo()
                 std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
                 std::string table_name(update_log_record->table_name_, update_log_record->table_name_size_);
                 RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
+                if (table_file == nullptr)
+                {
+                    std::cout << "Table file not found for table: " << table_name << std::endl;
+                    curr_lsn = log_record->prev_lsn_;
+                    continue;
+                }
                 table_file->update_record(update_log_record->rid_, update_log_record->old_value_.data, nullptr);
             }
             else if (log_record->log_type_ == LogType::INSERT)
@@ -275,6 +289,12 @@ void RecoveryManager::undo()
                 std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
                 std::string table_name(insert_log_record->table_name_, insert_log_record->table_name_size_);
                 RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
+                if (table_file == nullptr)
+                {
+                    std::cout << "Table file not found for table: " << table_name << std::endl;
+                    curr_lsn = log_record->prev_lsn_;
+                    continue;
+                }
                 table_file->delete_record(insert_log_record->rid_, nullptr);
             }
             else if (log_record->log_type_ == LogType::DELETE)
@@ -282,6 +302,12 @@ void RecoveryManager::undo()
                 std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
                 std::string table_name(delete_log_record->table_name_, delete_log_record->table_name_size_);
                 RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
+                if (table_file == nullptr)
+                {
+                    std::cout << "Table file not found for table: " << table_name << std::endl;
+                    curr_lsn = log_record->prev_lsn_;
+                    continue;
+                }
                 table_file->insert_record(delete_log_record->rid_, delete_log_record->delete_value_.data);
             }
             curr_lsn = log_record->prev_lsn_;
@@ -296,10 +322,13 @@ void RecoveryManager::undo()
     for (auto &table : sm_manager_->fhs_)
     {
         TabMeta tab;
-        try{
-        tab = sm_manager_->db_.get_table(table.first);
-        }catch(TableNotFoundError &e){
-            std::cout<< "1Table not found: " << table.first << std::endl;
+        try
+        {
+            tab = sm_manager_->db_.get_table(table.first);
+        }
+        catch (TableNotFoundError &e)
+        {
+            std::cout << "1Table not found: " << table.first << std::endl;
             // 如果表不存在，跳过
             continue;
         }
@@ -311,10 +340,26 @@ void RecoveryManager::undo()
             {
                 index_cols.push_back(col.name);
             }
-            sm_manager_->drop_index(table.first, index.cols, nullptr);
+            // 先检查index存不存在
+            if (!sm_manager_->get_ix_manager()->exists(table.first, index_cols))
+            {
+                std::cout << "Index not found: " << table.first << ".(";
+                for (size_t i = 0; i < index_cols.size(); ++i)
+                {
+                    if (i > 0)
+                        std::cout << ", ";
+                    std::cout << index_cols[i];
+                }
+                std::cout << ")" << std::endl;
+            }
+            else
+            {
+                sm_manager_->drop_index(table.first, index.cols, nullptr);
+            }
             sm_manager_->create_index(table.first, index_cols, nullptr);
         }
     }
+    
 }
 
 /**
