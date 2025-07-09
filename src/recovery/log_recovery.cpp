@@ -81,13 +81,19 @@ void RecoveryManager::analyze()
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
-            auto fh = sm_manager_->fhs_[table_name].get();
-            if (fh == nullptr)
+            auto it = sm_manager_->fhs_.find(table_name);
+            RmFileHandle* fh;
+            if (it == sm_manager_->fhs_.end() || it->second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
                 offset += base_record.log_tot_len_;
                 buffer_.offset_ += base_record.log_tot_len_;
                 continue;
+            }
+            else
+            {
+                fh = it->second.get();
+                // 安全使用 fh
             }
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
             if (dpt_.find(pid) == dpt_.end())
@@ -103,13 +109,20 @@ void RecoveryManager::analyze()
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
-            auto fh = sm_manager_->fhs_[table_name].get();
-            if (fh == nullptr)
+            // auto fh = sm_manager_->fhs_[table_name].get();
+            RmFileHandle *fh;
+            auto it = sm_manager_->fhs_.find(table_name);
+            if (it == sm_manager_->fhs_.end() || it->second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
                 offset += base_record.log_tot_len_;
                 buffer_.offset_ += base_record.log_tot_len_;
                 continue;
+            }
+            else
+            {
+                auto fh = it->second.get();
+                // 安全使用 fh
             }
 
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
@@ -126,13 +139,20 @@ void RecoveryManager::analyze()
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
-            auto fh = sm_manager_->fhs_[table_name].get();
-            if (fh == nullptr)
+            // auto fh = sm_manager_->fhs_[table_name].get();
+            RmFileHandle *fh;
+            auto it = sm_manager_->fhs_.find(table_name);
+            if (it == sm_manager_->fhs_.end() || it->second == nullptr)
             {
                 std::cout << "Table file not found for table: " << table_name << std::endl;
                 offset += base_record.log_tot_len_;
                 buffer_.offset_ += base_record.log_tot_len_;
                 continue;
+            }
+            else
+            {
+                auto fh = it->second.get();
+                // 安全使用 fh
             }
 
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
@@ -179,12 +199,28 @@ void RecoveryManager::analyze()
             page_id = delete_log_record->rid_.page_no;
             table_name = std::string(delete_log_record->table_name_, delete_log_record->table_name_size_);
         }
-        auto fh = sm_manager_->fhs_[table_name].get();
-        if (fh == nullptr)
+        // auto fh = sm_manager_->fhs_[table_name].get();
+        // if (fh == nullptr)
+        // {
+        //     std::cout << "Table file not found for table: " << table_name << std::endl;
+        //     continue;
+        // }
+        RmFileHandle *fh;
+        auto it = sm_manager_->fhs_.find(table_name);
+        if (it == sm_manager_->fhs_.end() || it->second == nullptr)
         {
             std::cout << "Table file not found for table: " << table_name << std::endl;
             continue;
+            continue;
         }
+        else
+        {
+            fh = it->second.get();
+            // 安全使用 fh
+        }
+        
+        
+        
         PageId pid = {fh->GetFd(), page_id};
         if (redo_logs_map_.find(pid) == redo_logs_map_.end())
         {
@@ -209,7 +245,14 @@ void RecoveryManager::redo()
         PageId pid = entry.first;
         lsn_t recLSN = entry.second;
         // 检查表是否存在
-        auto &redo_logs_in_page = redo_logs_map_[pid];
+        // auto &redo_logs_in_page = redo_logs_map_[pid];
+        auto it = redo_logs_map_.find(pid);
+        if (it == redo_logs_map_.end())
+        {
+            std::cout << "Warning: No redo logs found for page: " << pid.page_no << " in file descriptor: " << pid.fd << std::endl;
+            continue;
+        }
+        auto &redo_logs_in_page = it->second;
         auto *table_file = redo_logs_in_page.table_file_;
         if (table_file == nullptr)
         {
@@ -275,25 +318,51 @@ void RecoveryManager::undo()
             {
                 std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
                 std::string table_name(update_log_record->table_name_, update_log_record->table_name_size_);
-                RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
-                if (table_file == nullptr)
+                // RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
+                auto it = sm_manager_->fhs_.find(table_name);
+                RmFileHandle *table_file;
+                if (it == sm_manager_->fhs_.end() || it->second == nullptr)
                 {
                     std::cout << "Table file not found for table: " << table_name << std::endl;
                     curr_lsn = log_record->prev_lsn_;
                     continue;
                 }
+                else
+                {
+                    table_file = it->second.get();
+                    // 安全使用 fh
+                }
+                // if (table_file == nullptr)
+                // {
+                //     std::cout << "Table file not found for table: " << table_name << std::endl;
+                //     curr_lsn = log_record->prev_lsn_;
+                //     continue;
+                // }
                 table_file->update_record(update_log_record->rid_, update_log_record->old_value_.data, nullptr);
             }
             else if (log_record->log_type_ == LogType::INSERT)
             {
                 std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
                 std::string table_name(insert_log_record->table_name_, insert_log_record->table_name_size_);
-                RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
-                if (table_file == nullptr)
+                // RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
+                // if (table_file == nullptr)
+                // {
+                //     std::cout << "Table file not found for table: " << table_name << std::endl;
+                //     curr_lsn = log_record->prev_lsn_;
+                //     continue;
+                // }
+                auto it = sm_manager_->fhs_.find(table_name);
+                RmFileHandle *table_file;
+                if (it == sm_manager_->fhs_.end() || it->second == nullptr)
                 {
                     std::cout << "Table file not found for table: " << table_name << std::endl;
                     curr_lsn = log_record->prev_lsn_;
                     continue;
+                }
+                else
+                {
+                    table_file = it->second.get();
+                    // 安全使用 fh
                 }
                 table_file->delete_record(insert_log_record->rid_, nullptr);
             }
@@ -301,12 +370,25 @@ void RecoveryManager::undo()
             {
                 std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
                 std::string table_name(delete_log_record->table_name_, delete_log_record->table_name_size_);
-                RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
-                if (table_file == nullptr)
+                // RmFileHandle *table_file = sm_manager_->fhs_[table_name].get();
+                // if (table_file == nullptr)
+                // {
+                //     std::cout << "Table file not found for table: " << table_name << std::endl;
+                //     curr_lsn = log_record->prev_lsn_;
+                //     continue;
+                // }
+                auto it = sm_manager_->fhs_.find(table_name);
+                RmFileHandle *table_file;
+                if (it == sm_manager_->fhs_.end() || it->second == nullptr)
                 {
                     std::cout << "Table file not found for table: " << table_name << std::endl;
                     curr_lsn = log_record->prev_lsn_;
                     continue;
+                }
+                else
+                {
+                    table_file = it->second.get();
+                    // 安全使用 fh
                 }
                 table_file->insert_record(delete_log_record->rid_, delete_log_record->delete_value_.data);
             }
