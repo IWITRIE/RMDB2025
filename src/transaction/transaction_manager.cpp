@@ -767,6 +767,72 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid)
 }
 
 /**
+ * @brief 检查插入记录是否与任何事务的undo日志中的删除记录冲突
+ * @param txn 当前事务
+ * @param table_name 表名
+ * @param record 要插入的记录
+ * @return true 如果存在冲突
+ */
+bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name, 
+                                                        const RmRecord &record)
+{
+    if (concurrency_mode_ != ConcurrencyMode::MVCC)
+    {
+        return false;
+    }
+    
+    // 获取当前事务的开始时间戳
+    timestamp_t txn_start_ts = txn->get_start_ts();
+    txn_id_t txn_id = txn->get_transaction_id();
+    
+    // 遍历所有事务
+    std::shared_lock<std::shared_mutex> guard(txn_map_mutex_);
+    
+    for (const auto &[other_txn_id, other_txn] : txn_map) {
+        // 跳过当前事务
+        if (other_txn_id == txn_id)
+        {
+            continue;
+        }
+        
+        // 获取事务状态和时间戳
+        TransactionState other_txn_state = other_txn->get_state();
+        timestamp_t other_txn_commit_ts = other_txn->get_commit_ts();
+        
+        // 检查事务状态
+        // 1. 如果是未提交事务，需要检查冲突
+        // 2. 如果是已提交事务，但提交时间戳大于当前事务的开始时间戳，也需要检查冲突
+        bool check_conflict = (other_txn_state != TransactionState::COMMITTED) || 
+                             (other_txn_state == TransactionState::COMMITTED && other_txn_commit_ts > txn_start_ts);
+        
+        if (!check_conflict)
+        {
+            continue;
+        }
+        
+        // 检查该事务的所有undo日志
+        for (size_t i = 0; i < other_txn->GetUndoLogNum(); i++) {
+            auto undo_log = other_txn->GetUndoLog(i);
+            
+            // 只关注删除操作和同一个表
+            if (!undo_log.is_deleted_ )
+            {
+                continue;
+            }
+            
+            // 检查删除的记录值是否与当前插入的值一致
+            if (undo_log.tuple_test_ && 
+                record.size == undo_log.tuple_test_->size &&
+                memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0) {
+                
+                return true; // 发现冲突
+            }
+        }
+    }
+    
+    return false;
+}
+/**
  * @brief 获取当前线程的事务栈
  * @return 当前线程的事务栈引用
  */

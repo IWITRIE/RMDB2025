@@ -144,7 +144,9 @@ public:
 
     /** HQZ:检查是否有写冲突*/
     bool CheckWriteConflict(Transaction *txn, Rid rid);
-
+    
+    bool CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name, 
+                                                        const RmRecord &record);
     struct PageVersionInfo
     {
         std::shared_mutex mutex_;
