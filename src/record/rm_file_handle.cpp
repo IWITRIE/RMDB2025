@@ -95,7 +95,19 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
  * @return {Rid} 插入的记录的记录号（位置）
  */
 Rid RmFileHandle::insert_record(char* buf, Context* context) {
-   
+    // 检查MVCC模式下的冲突
+    if(context && context->txn_ && context->txn_mgr_ && 
+       context->txn_mgr_->get_concurrency_mode() == ConcurrencyMode::MVCC) {
+        
+        // 创建记录对象用于冲突检测
+        RmRecord new_record(file_hdr_.record_size, buf);
+        
+        // 检查是否与任何事务的undo日志中的删除记录冲突
+        std::string table_name = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+        if (context->txn_mgr_->CheckInsertConflictWithUndoLogs(context->txn_, table_name, new_record)) {
+            throw TransactionAbortException(context->txn_->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+        }
+    }
     // 1. 获取当前未满的page handle
     RmPageHandle page_handle = create_page_handle();
     
@@ -140,11 +152,16 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
     buffer_pool_manager_->unpin_page(page_id, true);
     // MVCC模式下记录版本信息
     Rid new_rid = {page_handle.page->get_page_id().page_no, slot_no};
+    // 创建记录对象用于冲突检测
+    RmRecord new_record(file_hdr_.record_size, buf);
+    
+    
     if(context && context->txn_ && context->txn_mgr_ && 
        context->txn_mgr_->get_concurrency_mode() == ConcurrencyMode::MVCC) {
         // 插入操作不需要创建撤销日志，因为是新记录
         // 但需要在事务回滚时能够删除该记录
         // 创建撤销日志，标记为插入操作
+        
         UndoLog undo_log;
         undo_log.is_deleted_ = false; // 不是删除操作
         undo_log.is_inserted_=true;
