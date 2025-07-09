@@ -24,7 +24,7 @@ void RecoveryManager::analyze()
     int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
     buffer_.offset_ = 0; // 重置缓冲区偏移量
 
-        while (true)
+    while (true)
     {
         if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size) // 不够生成完整一条日志记录
         {
@@ -82,6 +82,13 @@ void RecoveryManager::analyze()
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
             auto fh = sm_manager_->fhs_[table_name].get();
+            if (fh == nullptr)
+            {
+                std::cout << "Table file not found for table: " << table_name << std::endl;
+                offset += base_record.log_tot_len_;
+                buffer_.offset_ += base_record.log_tot_len_;
+                continue;
+            }
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
             if (dpt_.find(pid) == dpt_.end())
             {
@@ -97,6 +104,14 @@ void RecoveryManager::analyze()
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
             auto fh = sm_manager_->fhs_[table_name].get();
+            if (fh == nullptr)
+            {
+                std::cout << "Table file not found for table: " << table_name << std::endl;
+                offset += base_record.log_tot_len_;
+                buffer_.offset_ += base_record.log_tot_len_;
+                continue;
+            }
+
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
             if (dpt_.find(pid) == dpt_.end())
             {
@@ -112,6 +127,14 @@ void RecoveryManager::analyze()
             // DPT维护
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
             auto fh = sm_manager_->fhs_[table_name].get();
+            if (fh == nullptr)
+            {
+                std::cout << "Table file not found for table: " << table_name << std::endl;
+                offset += base_record.log_tot_len_;
+                buffer_.offset_ += base_record.log_tot_len_;
+                continue;
+            }
+
             PageId pid = {fh->GetFd(), log_record->rid_.page_no};
             if (dpt_.find(pid) == dpt_.end())
             {
@@ -156,11 +179,11 @@ void RecoveryManager::analyze()
             page_id = delete_log_record->rid_.page_no;
             table_name = std::string(delete_log_record->table_name_, delete_log_record->table_name_size_);
         }
-
         auto fh = sm_manager_->fhs_[table_name].get();
         if (fh == nullptr)
         {
-            throw TableNotFoundError(table_name);
+            std::cout << "Table file not found for table: " << table_name << std::endl;
+            continue;
         }
         PageId pid = {fh->GetFd(), page_id};
         if (redo_logs_map_.find(pid) == redo_logs_map_.end())
@@ -185,31 +208,32 @@ void RecoveryManager::redo()
     {
         PageId pid = entry.first;
         lsn_t recLSN = entry.second;
-        auto &redo_logs = redo_logs_map_[pid].redo_logs_;
-        auto &table_file = redo_logs_map_[pid].table_file_;
-        // 需要从磁盘或缓冲区读取pageLSN
-        RmPageHandle rph = table_file->fetch_page_handle(pid.page_no); // 获取page的句柄
-        lsn_t pageLSN = rph.page->get_page_lsn(); // 获取page的LSN
+        // 检查表是否存在
+        auto &redo_logs_in_page = redo_logs_map_[pid];
+        auto *table_file = redo_logs_in_page.table_file_;
+        if (table_file == nullptr)
+        {
+            std::cout << "Warning: Table file not found for fd: " << pid.fd << std::endl;
+            continue;
+        }
+        auto &redo_logs = redo_logs_in_page.redo_logs_;
         for (auto &lsn : redo_logs)
         {
-            if (lsn > pageLSN)
+            auto &log_record = log_records_[lsn];
+            if (log_record->log_type_ == LogType::UPDATE)
             {
-                auto &log_record = log_records_[lsn];
-                if (log_record->log_type_ == LogType::UPDATE)
-                {
-                    std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-                    table_file->update_record(update_log_record->rid_, update_log_record->new_value_.data, nullptr);
-                }
-                else if (log_record->log_type_ == LogType::INSERT)
-                {
-                    std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-                    table_file->insert_record(insert_log_record->rid_, insert_log_record->insert_value_.data);
-                }
-                else if (log_record->log_type_ == LogType::DELETE)
-                {
-                    std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-                    table_file->delete_record(delete_log_record->rid_, nullptr);
-                }
+                std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
+                table_file->update_record(update_log_record->rid_, update_log_record->new_value_.data, nullptr);
+            }
+            else if (log_record->log_type_ == LogType::INSERT)
+            {
+                std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
+                table_file->insert_record(insert_log_record->rid_, insert_log_record->insert_value_.data);
+            }
+            else if (log_record->log_type_ == LogType::DELETE)
+            {
+                std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
+                table_file->delete_record(delete_log_record->rid_, nullptr);
             }
         }
     }
@@ -271,7 +295,14 @@ void RecoveryManager::undo()
     // 删除索引，重新建立索引，这样能根本上防止索引树里面的数据不一致性
     for (auto &table : sm_manager_->fhs_)
     {
-        auto &tab = sm_manager_->db_.get_table(table.first);
+        TabMeta tab;
+        try{
+        tab = sm_manager_->db_.get_table(table.first);
+        }catch(TableNotFoundError &e){
+            std::cout<< "1Table not found: " << table.first << std::endl;
+            // 如果表不存在，跳过
+            continue;
+        }
         std::vector<IndexMeta> indexes = tab.indexes;
         for (auto &index : indexes)
         {
