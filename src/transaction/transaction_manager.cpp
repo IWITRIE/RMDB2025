@@ -224,13 +224,26 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 
         // 处理写集中的操作
         auto write_set = txn->get_write_set();
-        for (auto it = write_set->rbegin(); it != write_set->rend(); ++it)
-        {
-            WriteRecord *write_record = *it;
+        std::vector<WriteRecord*> records_to_rollback;
 
-            // 回滚存疑
-            sm_manager_->rollback(write_record, &context);
+        // 1. 复制写集到临时容器，避免迭代器失效
+        for (auto it = write_set->begin(); it != write_set->end(); ++it) {
+            records_to_rollback.push_back(*it);
         }
+
+        // 2. 逆序回滚所有操作
+        for (auto it = records_to_rollback.rbegin(); it != records_to_rollback.rend(); ++it) {
+            WriteRecord *write_record = *it;
+            try {
+                // 添加错误处理，防止单个回滚失败影响整体
+                sm_manager_->rollback(write_record, &context);
+            } catch (const std::exception& e) {
+                // 记录错误但继续回滚其他操作
+                std::cerr << "Error during rollback of " << write_record->GetTableName() 
+                        << " RID(" << write_record->GetRid().page_no << "," 
+                        << write_record->GetRid().slot_no << "): " << e.what() << std::endl;
+            }
+}
 
         // 回滚所有版本链（处理更新和删除）
         for (size_t i = 0; i < txn->GetUndoLogNum(); i++)
