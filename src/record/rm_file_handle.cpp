@@ -78,15 +78,16 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
             if(lastest_record)return std::make_unique<RmRecord>(*lastest_record);
             else return record;
         }
+        lastest_record=undo_log.tuple_test_;
         // 继续查找更早的版本
         if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
             // 没有更早的版本了
             break;
         }
-        lastest_record=undo_log.tuple_test_;
         current_link = undo_log.prev_version_;
     }
     //找不到也要返回nullptr
+    return std::make_unique<RmRecord>(*lastest_record);
     return nullptr;
 }
 
@@ -97,13 +98,7 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
  * @return {Rid} 插入的记录的记录号（位置）
  */
 Rid RmFileHandle::insert_record(char* buf, Context* context) {
-    // Todo:
-    // 申请锁
-    if (context)
-    {
-        context->lock_mgr_->lock_exclusive_on_table(context->txn_, fd_);
-    }
-    
+   
     // 1. 获取当前未满的page handle
     RmPageHandle page_handle = create_page_handle();
     
