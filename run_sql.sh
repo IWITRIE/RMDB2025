@@ -4,7 +4,7 @@
 # brew install coreutils
 
 # 配置
-PROJECT_ROOT="/Users/wangyumeng/db"
+PROJECT_ROOT="/Users/linshangjin/db"
 SQL_FILES_DIR="$PROJECT_ROOT/sql_tests"
 SERVER_PID=""
 

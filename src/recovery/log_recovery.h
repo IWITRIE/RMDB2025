@@ -35,6 +35,7 @@ public:
     void redo();
     void undo();
     int find_latest_checkpoint_offset(lsn_t &latest_ckpt);
+    void analyze4static_checkpoint(StaticCKPTLogRecord * ckpt_log);
 
 private:
     LogBuffer buffer_;                                              // 读入日志，用来存储日志记录的缓存

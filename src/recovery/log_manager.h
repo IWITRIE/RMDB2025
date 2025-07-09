@@ -185,6 +185,7 @@ public:
 class StaticCKPTLogRecord : public LogRecord
 {
 public:
+    // 记录在活动的事务列表中的事务ID，undo日志记录的LSN，变量对其transaction_mgr的
     StaticCKPTLogRecord()
     {
         log_type_ = LogType::STATIC_CHECKPOINT;
