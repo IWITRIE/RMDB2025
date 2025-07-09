@@ -282,7 +282,10 @@ void SmManager::create_index(const std::string &tab_name, const std::vector<std:
     {
         auto record = rm_handle->get_record(rm_scan.rid(), context);
         if (!record)
+        {
+            rm_scan.next();
             continue;
+        }
         int offset = 0;
         for (size_t i = 0; i < cols.size(); ++i)
         {

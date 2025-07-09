@@ -3,8 +3,8 @@
  */
 #pragma once
 #include <unordered_map>
-#include <algorithm>  // for std::find
-#include <limits>     // for std::numeric_limits
+#include <algorithm> // for std::find
+#include <limits>    // for std::numeric_limits
 #include "execution_defs.h"
 #include "execution_manager.h"
 #include "executor_abstract.h"
@@ -16,24 +16,23 @@ class IndexScanExecutor : public AbstractExecutor
 {
 private:
     SmManager *sm_manager_;
-    std::string tab_name_;             // 表名称
-    TabMeta tab_meta_;                      // 表的元数据
-    std::vector<std::string>index_col_names_; // 需要Index索引的列
-    RmFileHandle *fh_;                 // 表的数据文件句柄
-    std::vector<ColMeta> cols_;        // 需要读取的字段
-    size_t len_;                       // 选取出来的一条记录的长度
+    std::string tab_name_;                     // 表名称
+    TabMeta tab_meta_;                         // 表的元数据
+    std::vector<std::string> index_col_names_; // 需要Index索引的列
+    RmFileHandle *fh_;                         // 表的数据文件句柄
+    std::vector<ColMeta> cols_;                // 需要读取的字段
+    size_t len_;                               // 选取出来的一条记录的长度
 
-    IndexMeta index_meta_;                     // index scan涉及到的索引元数据
+    IndexMeta index_meta_; // index scan涉及到的索引元数据
     std::vector<Condition> conds_;
-    std::vector<Condition> use_index_conds_; //使用Index 索引的条件
+    std::vector<Condition> use_index_conds_;   // 使用Index 索引的条件
     std::vector<Condition> unuse_index_conds_; // 不使用Index索引的条件
-    
+
     std::unordered_map<std::string, std::vector<Condition>> col2conds_;
 
     Rid rid_;
     std::unique_ptr<RecScan> scan_;
-    bool is_end_=false; // 这里定义一个标记如果是恒假的条件需要额外的判断flo < 18815.829887 and flo >= 18824.323332
-
+    bool is_end_ = false; // 这里定义一个标记如果是恒假的条件需要额外的判断flo < 18815.829887 and flo >= 18824.323332
 
 public:
     /**
@@ -43,7 +42,7 @@ public:
      * @param {std::vector<Condition} conds 是扫描表的所有的条件包括INDEX_SCAN的条件和不能使用INDEX索引的条件
      * @param {std::vector<std::string>}index_col_names 这里是所有要使用索引查询的索引列
      * @param {Context}context 上下文管理器
-     * 
+     *
      * 这里面要实现的功能：
      * 1. 初始化基础部分的成员变量
      * 2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
@@ -54,59 +53,70 @@ public:
     IndexScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, std::vector<std::string> index_col_names,
                       Context *context)
     {
-        //1. 初始化基础部分的成员变量
-        sm_manager_=sm_manager;
-        tab_name_=tab_name;
-        tab_meta_=sm_manager_->db_.get_table(tab_name_);
-        index_col_names_=index_col_names;
-        fh_=sm_manager_->fhs_.at(tab_name_).get();
-        len_=tab_meta_.get_col_total_len();
+        // 1. 初始化基础部分的成员变量
+        sm_manager_ = sm_manager;
+        tab_name_ = tab_name;
+        tab_meta_ = sm_manager_->db_.get_table(tab_name_);
+        index_col_names_ = index_col_names;
+        fh_ = sm_manager_->fhs_.at(tab_name_).get();
+        len_ = tab_meta_.get_col_total_len();
         context_ = context;
         cols_ = tab_meta_.cols;
-        
-        //2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
-        index_meta_=*(tab_meta_.get_index_meta(index_col_names_));
-        //3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
-        // 为所有条件设置元数据迭代器（就是找到对应的ColMeta）
-        for (auto &cond : conds) {
+
+        // 2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
+        index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
+        // 3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
+        //  为所有条件设置元数据迭代器（就是找到对应的ColMeta）
+        for (auto &cond : conds)
+        {
             // 设置左列的元数据迭代器
-            auto lhs_pos = std::find_if(cols_.begin(), cols_.end(), 
-                [&](const ColMeta &col) { return col.name == cond.lhs_col.col_name; });
-            if (lhs_pos != cols_.end()) {
+            auto lhs_pos = std::find_if(cols_.begin(), cols_.end(),
+                                        [&](const ColMeta &col)
+                                        { return col.name == cond.lhs_col.col_name; });
+            if (lhs_pos != cols_.end())
+            {
                 cond.lhs_colmeta_iter = lhs_pos;
             }
-            
+
             // 如果右边也是列，设置右列的元数据迭代器
-            if (!cond.is_rhs_val) {
-                auto rhs_pos = std::find_if(cols_.begin(), cols_.end(), 
-                    [&](const ColMeta &col) { return col.name == cond.rhs_col.col_name; });
-                if (rhs_pos != cols_.end()) {
+            if (!cond.is_rhs_val)
+            {
+                auto rhs_pos = std::find_if(cols_.begin(), cols_.end(),
+                                            [&](const ColMeta &col)
+                                            { return col.name == cond.rhs_col.col_name; });
+                if (rhs_pos != cols_.end())
+                {
                     cond.rhs_colmeta_iter = rhs_pos;
                 }
             }
         }
-        for (auto cond:conds){
-            //如果在Index_col_names_说明需要使用索引调用
-            //4. 实现列名到条件的映射
-            auto it=std::find(index_col_names_.begin(), index_col_names_.end(), cond.lhs_col.col_name);
-            if(it != index_col_names_.end()&&cond.op!=OP_NE){
-                //就把这个cond放到use_index_conds_中
+        for (auto cond : conds)
+        {
+            // 如果在Index_col_names_说明需要使用索引调用
+            // 4. 实现列名到条件的映射
+            auto it = std::find(index_col_names_.begin(), index_col_names_.end(), cond.lhs_col.col_name);
+            if (it != index_col_names_.end() && cond.op != OP_NE)
+            {
+                // 就把这个cond放到use_index_conds_中
                 use_index_conds_.push_back(cond);
                 col2conds_[*it].push_back(cond); // 支持多条件
                 // 因为要确保大于和小于时不会返回等于的记录，所以需要将条件在不需要索引查找的添加
-                if(cond.op==OP_LT||cond.op==OP_GT){
+                if (cond.op == OP_LT || cond.op == OP_GT)
+                {
                     unuse_index_conds_.push_back(cond);
                 }
-            }else{
+            }
+            else
+            {
                 unuse_index_conds_.push_back(cond);
             }
         }
-        conds_=conds;
+        conds_ = conds;
         // 在这里添加对恒假条件的判断
-        if (check_contradictory_conditions()) {
+        if (check_contradictory_conditions())
+        {
             is_end_ = true;
         }
-       
     }
     /**
      * HQZ: 这里实现初始化EXECUTOR 迭代器，并且找到第一个符合条件的RID
@@ -118,57 +128,70 @@ public:
      */
     void beginTuple() override
     {
-        //1. 首先要获取Index管理器的句柄
-        // 这里要获取全部的index的名字，才能正确获得索引
+        // 1. 首先要获取Index管理器的句柄
+        //  这里要获取全部的index的名字，才能正确获得索引
         std::vector<std::string> full_index_col_names;
         for (const auto &col : index_meta_.cols)
         {
             full_index_col_names.push_back(col.name);
         }
         IxIndexHandle *ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, full_index_col_names)).get();
-        //2. 其次要创建需要索引查找到KEY的范围
-        char *lower_key=new char[index_meta_.col_tot_len];
-        char *upper_key=new char[index_meta_.col_tot_len];
+        // 2. 其次要创建需要索引查找到KEY的范围
+        char *lower_key = new char[index_meta_.col_tot_len];
+        char *upper_key = new char[index_meta_.col_tot_len];
         build_lower_key(lower_key);
         build_upper_key(upper_key);
-        if(memcmp(upper_key,lower_key,index_meta_.col_tot_len)<0){
-            is_end_=true;
-            delete[]lower_key;
-            delete[]upper_key;
+        if (memcmp(upper_key, lower_key, index_meta_.col_tot_len) < 0)
+        {
+            is_end_ = true;
+            delete[] lower_key;
+            delete[] upper_key;
             return;
         }
-        //3. 根据KEY创建scan_
-        auto lower_search_key=ih->lower_bound(lower_key);
-        auto upper_search_key=ih->upper_bound(upper_key);
+        // 3. 根据KEY创建scan_
+        auto lower_search_key = ih->lower_bound(lower_key);
+        auto upper_search_key = ih->upper_bound(upper_key);
         scan_ = std::make_unique<IxScan>(ih, lower_search_key, upper_search_key, sm_manager_->get_bpm());
-        //4. 根据不使用索引的条件判断是否符合要求
-        
+        // 4. 根据不使用索引的条件判断是否符合要求
+
         std::unique_ptr<RmRecord> rec;
         while (!scan_->is_end())
         {
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
+            if (!rec)
+            {
+                scan_->next();
+                continue; // 如果记录不存在，继续扫描
+            }
             // 如果找到第一个符合条件的记录我们就跳出
             if (check_Conditions(conds_, rec))
                 break;
             scan_->next();
         }
 
-        delete[]lower_key;
-        delete[]upper_key;
+        delete[] lower_key;
+        delete[] upper_key;
     }
 
     void nextTuple() override
     {
-        if (is_end_ || !scan_) return;
+        if (is_end_ || !scan_)
+            return;
         std::unique_ptr<RmRecord> rec;
-        if (scan_->is_end()) return;
+        if (scan_->is_end())
+            return;
         while (true)
         {
             scan_->next();
-            if (scan_->is_end()) break;
+            if (scan_->is_end())
+                break;
             rid_ = scan_->rid();
             rec = fh_->get_record(rid_, context_);
+            if (!rec)
+            {
+                continue; // 如果记录不存在，继续扫描
+            }
             // 如果找到第一个符合条件的记录我们就跳出
             if (check_Conditions(conds_, rec))
                 break;
@@ -189,7 +212,6 @@ public:
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
 private:
-
     /**
      * 优化版本：只对前缀做范围裁剪，把后缀条件留给客户端过滤
      * 对于复合索引(c1,c2,...)，只允许：
@@ -201,51 +223,66 @@ private:
     {
         int offset = 0;
         bool range_applied = false; // 标记是否已经应用了一个范围条件
-        
-        for(int i = 0; i < index_meta_.col_num; ++i) {
+
+        for (int i = 0; i < index_meta_.col_num; ++i)
+        {
             auto col = index_meta_.cols[i];
             auto it = col2conds_.find(col.name);
-            
-            if (it != col2conds_.end() && !range_applied) {
+
+            if (it != col2conds_.end() && !range_applied)
+            {
                 const auto &conds = it->second;
                 // 先查找等值条件
                 bool has_eq = false;
                 Condition eq_cond;
-                
-                for (const auto &cond : conds) {
-                    if (cond.op == OP_EQ) {
+
+                for (const auto &cond : conds)
+                {
+                    if (cond.op == OP_EQ)
+                    {
                         eq_cond = cond;
                         has_eq = true;
                         break;
                     }
                 }
-                
-                if (has_eq) {
+
+                if (has_eq)
+                {
                     // 如果有等值条件，使用等值
                     write_condition_rhs_val_to_key(key + offset, eq_cond, col.len);
-                } else {
+                }
+                else
+                {
                     // 如果没有等值条件，查找最佳下界
                     Condition best_lower_cond;
                     bool has_lower = false;
-                    
-                    for (const auto &cond : conds) {
-                        if (cond.op == OP_GT || cond.op == OP_GE) {
-                            if (!has_lower || is_better_lower_bound(cond, best_lower_cond)) {
+
+                    for (const auto &cond : conds)
+                    {
+                        if (cond.op == OP_GT || cond.op == OP_GE)
+                        {
+                            if (!has_lower || is_better_lower_bound(cond, best_lower_cond))
+                            {
                                 best_lower_cond = cond;
                                 has_lower = true;
                             }
                         }
                     }
-                    
-                    if (has_lower) {
+
+                    if (has_lower)
+                    {
                         write_condition_rhs_val_to_key(key + offset, best_lower_cond, col.len);
                         range_applied = true; // 标记已应用范围条件
-                    } else {
+                    }
+                    else
+                    {
                         write_min_to_key(key + offset, col.type, col.len);
                         range_applied = true; // 没有下界，后续列也不再考虑
                     }
                 }
-            } else {
+            }
+            else
+            {
                 // 已经应用过范围条件或没有该列的条件，使用最小值
                 write_min_to_key(key + offset, col.type, col.len);
             }
@@ -259,51 +296,66 @@ private:
     {
         int offset = 0;
         bool range_applied = false; // 标记是否已经应用了一个范围条件
-        
-        for(int i = 0; i < index_meta_.col_num; ++i) {
+
+        for (int i = 0; i < index_meta_.col_num; ++i)
+        {
             auto col = index_meta_.cols[i];
             auto it = col2conds_.find(col.name);
-            
-            if (it != col2conds_.end() && !range_applied) {
+
+            if (it != col2conds_.end() && !range_applied)
+            {
                 const auto &conds = it->second;
                 // 先查找等值条件
                 bool has_eq = false;
                 Condition eq_cond;
-                
-                for (const auto &cond : conds) {
-                    if (cond.op == OP_EQ) {
+
+                for (const auto &cond : conds)
+                {
+                    if (cond.op == OP_EQ)
+                    {
                         eq_cond = cond;
                         has_eq = true;
                         break;
                     }
                 }
-                
-                if (has_eq) {
+
+                if (has_eq)
+                {
                     // 如果有等值条件，使用等值
                     write_condition_rhs_val_to_key(key + offset, eq_cond, col.len);
-                } else {
+                }
+                else
+                {
                     // 如果没有等值条件，查找最佳上界
                     Condition best_upper_cond;
                     bool has_upper = false;
-                    
-                    for (const auto &cond : conds) {
-                        if (cond.op == OP_LT || cond.op == OP_LE) {
-                            if (!has_upper || is_better_upper_bound(cond, best_upper_cond)) {
+
+                    for (const auto &cond : conds)
+                    {
+                        if (cond.op == OP_LT || cond.op == OP_LE)
+                        {
+                            if (!has_upper || is_better_upper_bound(cond, best_upper_cond))
+                            {
                                 best_upper_cond = cond;
                                 has_upper = true;
                             }
                         }
                     }
-                    
-                    if (has_upper) {
+
+                    if (has_upper)
+                    {
                         write_condition_rhs_val_to_key(key + offset, best_upper_cond, col.len);
                         range_applied = true; // 标记已应用范围条件
-                    } else {
+                    }
+                    else
+                    {
                         write_max_to_key(key + offset, col.type, col.len);
                         range_applied = true; // 没有上界，后续列也不再考虑
                     }
                 }
-            } else {
+            }
+            else
+            {
                 // 已经应用过范围条件或没有该列的条件，使用最大值
                 write_max_to_key(key + offset, col.type, col.len);
             }
@@ -313,7 +365,8 @@ private:
     /**
      * HQZ: 实现将condition的右值写入key的函数
      */
-    void write_condition_rhs_val_to_key(char *key, const Condition &cond,int len=0){
+    void write_condition_rhs_val_to_key(char *key, const Condition &cond, int len = 0)
+    {
         switch (cond.rhs_val.type)
         {
         case TYPE_INT:
@@ -324,26 +377,31 @@ private:
             break;
         default:
             memset(key, 0, len);
-            if (len > 0 && !cond.rhs_val.str_val.empty()) {
+            if (len > 0 && !cond.rhs_val.str_val.empty())
+            {
                 int copy_len = std::min((int)cond.rhs_val.str_val.length(), len);
                 memcpy(key, cond.rhs_val.str_val.c_str(), copy_len);
             }
             break;
         }
     }
-   
+
     /**
      * HQZ: 这里实现向内存中写入极值的函数，分别是写入最大值和写入最小值
      */
 
-    void write_max_to_key(char *key, ColType type, int len) {
-        switch (type) {
-        case TYPE_INT: {
+    void write_max_to_key(char *key, ColType type, int len)
+    {
+        switch (type)
+        {
+        case TYPE_INT:
+        {
             int max_val = std::numeric_limits<int>::max();
             std::memcpy(key, &max_val, sizeof(int));
             break;
         }
-        case TYPE_FLOAT: {
+        case TYPE_FLOAT:
+        {
             float max_val = std::numeric_limits<float>::max();
             std::memcpy(key, &max_val, sizeof(float));
             break;
@@ -353,14 +411,18 @@ private:
             break;
         }
     }
-    void write_min_to_key(char *key, ColType type, int len) {
-        switch (type) {
-        case TYPE_INT: {
+    void write_min_to_key(char *key, ColType type, int len)
+    {
+        switch (type)
+        {
+        case TYPE_INT:
+        {
             int min_val = std::numeric_limits<int>::min();
             std::memcpy(key, &min_val, sizeof(int));
             break;
         }
-        case TYPE_FLOAT: {
+        case TYPE_FLOAT:
+        {
             float min_val = std::numeric_limits<float>::lowest();
             std::memcpy(key, &min_val, sizeof(float));
             break;
@@ -371,14 +433,16 @@ private:
         }
     }
 
-
-    bool is_better_lower_bound(const Condition& new_cond, const Condition& current_best) {
-        if (new_cond.rhs_val.type != current_best.rhs_val.type) {
+    bool is_better_lower_bound(const Condition &new_cond, const Condition &current_best)
+    {
+        if (new_cond.rhs_val.type != current_best.rhs_val.type)
+        {
             // 类型不匹配时的处理
             return false;
         }
-        
-        switch (new_cond.rhs_val.type) {
+
+        switch (new_cond.rhs_val.type)
+        {
         case TYPE_INT:
             return new_cond.rhs_val.int_val > current_best.rhs_val.int_val;
         case TYPE_FLOAT:
@@ -389,13 +453,16 @@ private:
             return false;
         }
     }
-    bool is_better_upper_bound(const Condition& new_cond, const Condition& current_best) {
-        if (new_cond.rhs_val.type != current_best.rhs_val.type) {
+    bool is_better_upper_bound(const Condition &new_cond, const Condition &current_best)
+    {
+        if (new_cond.rhs_val.type != current_best.rhs_val.type)
+        {
             // 类型不匹配时的处理
             return false;
         }
-        
-        switch (new_cond.rhs_val.type) {
+
+        switch (new_cond.rhs_val.type)
+        {
         case TYPE_INT:
             return new_cond.rhs_val.int_val < current_best.rhs_val.int_val; // 注意：上界要选更小的
         case TYPE_FLOAT:
@@ -413,135 +480,165 @@ private:
      * 2. 等值条件与范围条件冲突（如 x = 10 AND x > 20）
      * 3. 多个不同的等值条件（如 x = 10 AND x = 20）
      */
-    bool check_contradictory_conditions() {
+    bool check_contradictory_conditions()
+    {
         // 按列分组检查条件
         std::unordered_map<std::string, std::vector<Condition>> all_col_conds;
-        
-        for (const auto& cond : conds_) {
-            if (cond.is_rhs_val) {  // 只检查与常量值比较的条件
+
+        for (const auto &cond : conds_)
+        {
+            if (cond.is_rhs_val)
+            { // 只检查与常量值比较的条件
                 all_col_conds[cond.lhs_col.col_name].push_back(cond);
             }
         }
-        
+
         // 检查每一列的条件是否矛盾
-        for (const auto& [col_name, col_conds] : all_col_conds) {
-            if (is_column_conditions_contradictory(col_conds)) {
+        for (const auto &[col_name, col_conds] : all_col_conds)
+        {
+            if (is_column_conditions_contradictory(col_conds))
+            {
                 return true;
             }
         }
-        
+
         return false;
     }
-    
+
     /**
      * HQZ: 检查单个列的条件是否矛盾
      */
-    bool is_column_conditions_contradictory(const std::vector<Condition>& col_conds) {
-        if (col_conds.size() <= 1) return false;
-        
+    bool is_column_conditions_contradictory(const std::vector<Condition> &col_conds)
+    {
+        if (col_conds.size() <= 1)
+            return false;
+
         // 收集各种类型的条件
-        std::vector<Value> eq_vals;      // 等值条件的值
-        Value min_val, max_val;          // 范围条件的边界
+        std::vector<Value> eq_vals; // 等值条件的值
+        Value min_val, max_val;     // 范围条件的边界
         bool has_min = false, has_max = false;
         bool min_inclusive = false, max_inclusive = false;
-        
-        for (const auto& cond : col_conds) {
-            switch (cond.op) {
-                case OP_EQ:
-                    eq_vals.push_back(cond.rhs_val);
-                    break;
-                case OP_GT:
-                    if (!has_min || compare_values(cond.rhs_val, min_val) > 0) {
-                        min_val = cond.rhs_val;
-                        has_min = true;
-                        min_inclusive = false;
-                    }
-                    break;
-                case OP_GE:
-                    if (!has_min || compare_values(cond.rhs_val, min_val) > 0 ||
-                        (compare_values(cond.rhs_val, min_val) == 0 && !min_inclusive)) {
-                        min_val = cond.rhs_val;
-                        has_min = true;
-                        min_inclusive = true;
-                    }
-                    break;
-                case OP_LT:
-                    if (!has_max || compare_values(cond.rhs_val, max_val) < 0) {
-                        max_val = cond.rhs_val;
-                        has_max = true;
-                        max_inclusive = false;
-                    }
-                    break;
-                case OP_LE:
-                    if (!has_max || compare_values(cond.rhs_val, max_val) < 0 ||
-                        (compare_values(cond.rhs_val, max_val) == 0 && !max_inclusive)) {
-                        max_val = cond.rhs_val;
-                        has_max = true;
-                        max_inclusive = true;
-                    }
-                    break;
-                default:
-                    break;
+
+        for (const auto &cond : col_conds)
+        {
+            switch (cond.op)
+            {
+            case OP_EQ:
+                eq_vals.push_back(cond.rhs_val);
+                break;
+            case OP_GT:
+                if (!has_min || compare_values(cond.rhs_val, min_val) > 0)
+                {
+                    min_val = cond.rhs_val;
+                    has_min = true;
+                    min_inclusive = false;
+                }
+                break;
+            case OP_GE:
+                if (!has_min || compare_values(cond.rhs_val, min_val) > 0 ||
+                    (compare_values(cond.rhs_val, min_val) == 0 && !min_inclusive))
+                {
+                    min_val = cond.rhs_val;
+                    has_min = true;
+                    min_inclusive = true;
+                }
+                break;
+            case OP_LT:
+                if (!has_max || compare_values(cond.rhs_val, max_val) < 0)
+                {
+                    max_val = cond.rhs_val;
+                    has_max = true;
+                    max_inclusive = false;
+                }
+                break;
+            case OP_LE:
+                if (!has_max || compare_values(cond.rhs_val, max_val) < 0 ||
+                    (compare_values(cond.rhs_val, max_val) == 0 && !max_inclusive))
+                {
+                    max_val = cond.rhs_val;
+                    has_max = true;
+                    max_inclusive = true;
+                }
+                break;
+            default:
+                break;
             }
         }
-        
+
         // 检查多个等值条件
-        if (eq_vals.size() > 1) {
-            for (size_t i = 1; i < eq_vals.size(); i++) {
-                if (compare_values(eq_vals[0], eq_vals[i]) != 0) {
-                    return true;  // 不同等值条件矛盾
+        if (eq_vals.size() > 1)
+        {
+            for (size_t i = 1; i < eq_vals.size(); i++)
+            {
+                if (compare_values(eq_vals[0], eq_vals[i]) != 0)
+                {
+                    return true; // 不同等值条件矛盾
                 }
             }
         }
-        
+
         // 检查等值条件与范围条件的冲突
-        if (!eq_vals.empty()) {
-            const Value& eq_val = eq_vals[0];
-            if (has_min) {
+        if (!eq_vals.empty())
+        {
+            const Value &eq_val = eq_vals[0];
+            if (has_min)
+            {
                 int cmp = compare_values(eq_val, min_val);
-                if (cmp < 0 || (cmp == 0 && !min_inclusive)) {
-                    return true;  // 等值小于下界
+                if (cmp < 0 || (cmp == 0 && !min_inclusive))
+                {
+                    return true; // 等值小于下界
                 }
             }
-            if (has_max) {
+            if (has_max)
+            {
                 int cmp = compare_values(eq_val, max_val);
-                if (cmp > 0 || (cmp == 0 && !max_inclusive)) {
-                    return true;  // 等值大于上界
+                if (cmp > 0 || (cmp == 0 && !max_inclusive))
+                {
+                    return true; // 等值大于上界
                 }
             }
         }
-        
+
         // 检查范围条件的冲突
-        if (has_min && has_max) {
+        if (has_min && has_max)
+        {
             int cmp = compare_values(min_val, max_val);
-            if (cmp > 0 || (cmp == 0 && (!min_inclusive || !max_inclusive))) {
-                return true;  // 下界大于等于上界
+            if (cmp > 0 || (cmp == 0 && (!min_inclusive || !max_inclusive)))
+            {
+                return true; // 下界大于等于上界
             }
         }
-        
+
         return false;
     }
-    
+
     /**
      * HQZ: 比较两个值的大小
      * 返回值：-1表示v1<v2，0表示v1=v2，1表示v1>v2
      */
-    int compare_values(const Value& v1, const Value& v2) {
-        if (v1.type != v2.type) return 0;  // 类型不同暂时返回相等
-        
-        switch (v1.type) {
-            case TYPE_INT:
-                if (v1.int_val < v2.int_val) return -1;
-                if (v1.int_val > v2.int_val) return 1;
-                return 0;
-            case TYPE_FLOAT:
-                if (v1.float_val < v2.float_val) return -1;
-                if (v1.float_val > v2.float_val) return 1;
-                return 0;
-            case TYPE_STRING:
-                return v1.str_val.compare(v2.str_val);
-            default:
-                return 0;
+    int compare_values(const Value &v1, const Value &v2)
+    {
+        if (v1.type != v2.type)
+            return 0; // 类型不同暂时返回相等
+
+        switch (v1.type)
+        {
+        case TYPE_INT:
+            if (v1.int_val < v2.int_val)
+                return -1;
+            if (v1.int_val > v2.int_val)
+                return 1;
+            return 0;
+        case TYPE_FLOAT:
+            if (v1.float_val < v2.float_val)
+                return -1;
+            if (v1.float_val > v2.float_val)
+                return 1;
+            return 0;
+        case TYPE_STRING:
+            return v1.str_val.compare(v2.str_val);
+        default:
+            return 0;
         }
     }
 };
