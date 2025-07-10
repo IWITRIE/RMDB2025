@@ -63,11 +63,13 @@ public:
         for (auto &rid : rids_)
         {
             // 获取记录
-            auto pos = fh_->get_record(rid, context_);
+            auto pos = fh_->get_record(rid, context_,true);
             if (!pos)
                 continue;
             auto &rec = *pos;
-
+            /**
+             * HQZ: 这里好像要改一下，如果abort的话不应该写入修改日志
+             */
             // 写入日志
             DeleteLogRecord delete_log_rec(context_->txn_->get_transaction_id(), rec, rid, tab_name_);
             delete_log_rec.prev_lsn_ = context_->txn_->get_prev_lsn();
