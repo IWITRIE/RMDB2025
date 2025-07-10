@@ -112,7 +112,13 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
             throw RMDBError("Transaction ID mismatch, cannot commit transaction.");
         }
     }
-
+    // 检查写入冲突
+    if (concurrency_mode_ == ConcurrencyMode::MVCC)
+    {
+        if(CheckCommitConflict(txn)){
+            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+        }
+    }
     CommitLogRecord log_record(txn->get_transaction_id());
     log_record.prev_lsn_ = txn->get_prev_lsn();
     auto curr_lsn = log_manager->add_log_to_buffer(&log_record);
@@ -124,7 +130,6 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         timestamp_t commit_ts = next_timestamp_.fetch_add(1);
         txn->set_commit_ts(commit_ts);
         last_commit_ts_ = commit_ts;
-
         // 从水位线中移除事务
         running_txns_.RemoveTxn(txn->get_read_ts());
         running_txns_.UpdateCommitTs(commit_ts);
@@ -736,11 +741,11 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid)
             return true;
         }
     }
-    // 情况2: 版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳
-    if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
-    {
-        return true;
-    }
+    // // 情况2: 版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳
+    // if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
+    // {
+    //     return true;
+    // }
     return false; // 不存在冲突
 }
 
@@ -817,6 +822,56 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
     
     return false;
 }
+
+bool TransactionManager::CheckCommitConflict(Transaction*txn){
+    for (auto write_record : *txn->get_write_set())
+    {
+        Rid rid = write_record->GetRid();
+        auto version_link_opt = GetVersionLink(rid);
+        if (version_link_opt.has_value())
+        {
+            auto version_link = *version_link_opt;
+            // 如果当前版本是由当前事务创建的，需要检查前一个版本
+            if (version_link.prev_.prev_txn_ == txn->get_transaction_id())
+            {
+                // 获取当前事务的UndoLog
+                auto current_undo_log_opt = GetUndoLogOptional(version_link.prev_);
+                if (current_undo_log_opt.has_value())
+                {
+                    auto current_undo_log = *current_undo_log_opt;
+                    // 检查前一个版本
+                    if (current_undo_log.prev_version_.IsValid())
+                    {
+                        auto prev_undo_log_opt = GetUndoLogOptional(current_undo_log.prev_version_);
+                        if (prev_undo_log_opt.has_value())
+                        {
+                            auto prev_undo_log = *prev_undo_log_opt;
+                            // 如果前一个版本是已提交的，且提交时间戳大于当前事务的读时间戳，存在冲突
+                            if (prev_undo_log.ts_ > txn->get_read_ts())
+                            {
+                                throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            // 获取版本链指向的UndoLog
+            auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
+            if (undo_log_opt.has_value())
+            {
+                auto undo_log = *undo_log_opt;
+                // 如果版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳，存在冲突
+                if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 /**
  * @brief 获取当前线程的事务栈
  * @return 当前线程的事务栈引用
@@ -877,3 +932,4 @@ bool TransactionManager::IsTransactionStackEmpty()
     std::stack<txn_id_t> &txn_stack = GetCurrentThreadTxnStack();
     return txn_stack.empty();
 }
+
