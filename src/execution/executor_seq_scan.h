@@ -37,11 +37,11 @@ private:
 
     Rid rid_;                       // 当前迭代器所指记录的rid
     std::unique_ptr<RecScan> scan_; // table_iterator迭代器
-    bool is_parent_delete_;
+
     SmManager *sm_manager_;
 
 public:
-    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context,bool is_parent_delete=false)
+    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context)
     {
         sm_manager_ = sm_manager;
         tab_name_ = std::move(tab_name);
@@ -52,7 +52,7 @@ public:
         len_ = cols_.back().offset + cols_.back().len;
 
         context_ = context;
-        is_parent_delete_=is_parent_delete;
+
         // TODO：HP：这里应该是对条件进行处理，减少一些死条件
         fed_conds_ = conds_;
 
@@ -85,7 +85,7 @@ public:
         while (!scan_->is_end())
         {
             // 获取第一个记录
-            rec = fh_->get_record(scan_->rid(), context_,is_parent_delete_);
+            rec = fh_->get_record(scan_->rid(), context_);
             if (!rec)
             {
                 scan_->next();

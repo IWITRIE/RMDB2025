@@ -148,9 +148,6 @@ public:
     bool CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name, 
                                                         const RmRecord &record);
     bool CheckCommitConflict(Transaction* txn);
-    
-    bool CheckDeleteInsertConflict(Transaction*txn);
-
     struct PageVersionInfo
     {
         std::shared_mutex mutex_;
