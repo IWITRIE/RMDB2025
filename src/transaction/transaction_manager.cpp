@@ -328,6 +328,8 @@ void TransactionManager::static_checkpoint(Context *context,SmManager *sm_manage
     // 3.2 然后从上一个检查点开始检查日志，找到所有未完成的事务
     RecoveryManager *recovery = new RecoveryManager(sm_manager->get_disk_manager(), sm_manager->get_bpm(), sm_manager);
     recovery->analyze4static_checkpoint(&ckpt_log);
+    
+    delete recovery;
 
     // 4. 写入静态检查点日志，并刷入磁盘
     lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);

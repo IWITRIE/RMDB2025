@@ -331,6 +331,14 @@ public:
         printf("insert rid: %d, %d\n", rid_.page_no, rid_.slot_no);
         printf("table name: %s\n", table_name_);
     }
+    
+    ~InsertLogRecord()
+    {
+        if (table_name_ != nullptr)
+        {
+            delete[] table_name_;
+        }
+    }
 
     RmRecord insert_value_;  // 插入的记录
     Rid rid_;                // 记录插入的位置

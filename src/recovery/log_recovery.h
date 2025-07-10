@@ -29,6 +29,17 @@ public:
         disk_manager_ = disk_manager;
         buffer_pool_manager_ = buffer_pool_manager;
         sm_manager_ = sm_manager;
+        
+        rid_lsn_chain_.clear();
+        redo_txn_.clear();
+        undo_txn_.clear();
+        txn_list_.clear();
+        last_checkpoint_ = INVALID_LSN;
+        buffer_.offset_ = 0;
+        buffer_.buffer_[0] = '\0';
+        dpt_.clear();
+        redo_logs_map_.clear();
+        log_records_.clear();
     }
 
     void analyze();
@@ -36,6 +47,7 @@ public:
     void undo();
     int find_latest_checkpoint_offset(lsn_t &latest_ckpt);
     void analyze4static_checkpoint(StaticCKPTLogRecord * ckpt_log);
+    void cleanup();
 
 private:
     LogBuffer buffer_;                                              // 读入日志，用来存储日志记录的缓存
