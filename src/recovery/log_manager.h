@@ -13,6 +13,7 @@ See the Mulan PSL v2 for more details. */
 #include <mutex>
 #include <vector>
 #include <iostream>
+#include <unordered_map>
 #include "log_defs.h"
 #include "common/config.h"
 #include "record/rm_defs.h"
@@ -36,8 +37,7 @@ static std::string LogTypeStr[] = {
     "COMMIT",
     "ABORT",
     // "CKPT", // add CKPT enum HQZ
-    "STATIC_CHECKPOINT"
-};
+    "STATIC_CHECKPOINT"};
 
 class LogRecord
 {
@@ -76,6 +76,9 @@ public:
         printf("log_tot_len: %d\n", log_tot_len_);
         printf("log_tid: %ld\n", log_tid_);
         printf("prev_lsn: %d\n", prev_lsn_);
+    }
+    void update_log_tot_len(){
+        //do nothing, base class
     }
 };
 
@@ -185,29 +188,83 @@ public:
 class StaticCKPTLogRecord : public LogRecord
 {
 public:
-    // 记录在活动的事务列表中的事务ID，undo日志记录的LSN，变量对其transaction_mgr的
+    // 记录每个未完成事务的最早LSN
+    std::unordered_map<txn_id_t, lsn_t> undo_txn_map_;
+    // 记录最早LSN的物理偏移量
+    lsn_t min_undo_lsn_;
+    int min_undo_offset_;
+
     StaticCKPTLogRecord()
     {
         log_type_ = LogType::STATIC_CHECKPOINT;
         lsn_ = INVALID_LSN;
-        log_tot_len_ = LOG_HEADER_SIZE;
+        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t);
         log_tid_ = INVALID_TXN_ID;
-        prev_lsn_ = INVALID_LSN;//没有前一条日志记录
+        prev_lsn_ = INVALID_LSN; // 没有前一条日志记录
+        undo_txn_map_.clear();
+        min_undo_lsn_ = INVALID_LSN;
+        min_undo_offset_ = 0;
     }
-    // 序列化StaticCKPT日志记录到dest中
+    void update_log_tot_len()
+    {
+        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t) + undo_txn_map_.size() * (sizeof(txn_id_t) + sizeof(lsn_t));
+    }
     void serialize(char *dest) const override
     {
         LogRecord::serialize(dest);
+        int offset = OFFSET_LOG_DATA;
+        // 写入最早LSN和偏移量
+        memcpy(dest + offset, &min_undo_lsn_, sizeof(lsn_t));
+        offset += sizeof(lsn_t);
+        memcpy(dest + offset, &min_undo_offset_, sizeof(int));
+        offset += sizeof(int);
+        // 写入map大小
+        size_t map_size = undo_txn_map_.size();
+        memcpy(dest + offset, &map_size, sizeof(size_t));
+        offset += sizeof(size_t);
+        // 写入每个txn_id和lsn
+        for (const auto &kv : undo_txn_map_)
+        {
+            memcpy(dest + offset, &kv.first, sizeof(txn_id_t));
+            offset += sizeof(txn_id_t);
+            memcpy(dest + offset, &kv.second, sizeof(lsn_t));
+            offset += sizeof(lsn_t);
+        }
     }
-    // 从src中反序列化出一条StaticCKPT日志记录
     void deserialize(const char *src) override
     {
         LogRecord::deserialize(src);
+        int offset = OFFSET_LOG_DATA;
+        memcpy(&min_undo_lsn_, src + offset, sizeof(lsn_t));
+        offset += sizeof(lsn_t);
+        memcpy(&min_undo_offset_, src + offset, sizeof(int));
+        offset += sizeof(int);
+        size_t map_size = 0;
+        memcpy(&map_size, src + offset, sizeof(size_t));
+        offset += sizeof(size_t);
+        undo_txn_map_.clear();
+        for (size_t i = 0; i < map_size; ++i)
+        {
+            txn_id_t txn_id;
+            lsn_t lsn;
+            memcpy(&txn_id, src + offset, sizeof(txn_id_t));
+            offset += sizeof(txn_id_t);
+            memcpy(&lsn, src + offset, sizeof(lsn_t));
+            offset += sizeof(lsn_t);
+            undo_txn_map_[txn_id] = lsn;
+        }
     }
-    virtual void format_print() override
+    void format_print() override
     {
         std::cout << "log type in son_function: " << LogTypeStr[log_type_] << "\n";
         LogRecord::format_print();
+        std::cout << "min_undo_lsn_: " << min_undo_lsn_ << ", min_undo_offset_: " << min_undo_offset_ << std::endl;
+        std::cout << "undo_txn_map_: ";
+        for (const auto &kv : undo_txn_map_)
+        {
+            std::cout << "(" << kv.first << "," << kv.second << ") ";
+        }
+        std::cout << std::endl;
     }
 };
 
@@ -363,7 +420,7 @@ public:
 class UpdateLogRecord : public LogRecord
 {
 public:
-    RmRecord old_value_; // 更新前的记录
+    RmRecord old_value_;     // 更新前的记录
     RmRecord new_value_;     // 更新的记录
     Rid rid_;                // 记录插入的位置
     char *table_name_;       // 更新记录的表名称
@@ -482,4 +539,3 @@ private:
     lsn_t persist_lsn_;                // 记录已经持久化到磁盘中的最后一条日志的日志号
     DiskManager *disk_manager_;
 };
-

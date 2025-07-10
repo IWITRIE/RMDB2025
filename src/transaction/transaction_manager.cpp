@@ -12,6 +12,7 @@ See the Mulan PSL v2 for more details. */
 #include "record/rm_file_handle.h"
 #include "system/sm_manager.h"
 #include "common/condition.h"
+#include "recovery/log_recovery.h"
 
 std::unordered_map<txn_id_t, Transaction *> TransactionManager::txn_map = {};
 
@@ -312,7 +313,7 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
  * 1.创造：收集正在活动的事务，并将其写入日志中
  * 2. 刷盘
  */
-void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manager)
+void TransactionManager::static_checkpoint(Context *context,SmManager *sm_manager)
 {
     // 1. 上锁停止接受新的事务
     std::unique_lock<std::mutex> lock(latch_);
@@ -321,14 +322,14 @@ void TransactionManager::static_checkpoint(Context *context, SmManager *sm_manag
     context->log_mgr_->flush_log_to_disk();
     sm_manager->flush_database();
     
+    StaticCKPTLogRecord ckpt_log;
     // 3. 阅读日志，收集未完成的事务
     // 3.1 找到上一个检查点，获取上一个检查点的活动事务
     // 3.2 然后从上一个检查点开始检查日志，找到所有未完成的事务
-    
-
+    RecoveryManager *recovery = new RecoveryManager(sm_manager->get_disk_manager(), sm_manager->get_bpm(), sm_manager);
+    recovery->analyze4static_checkpoint(&ckpt_log);
 
     // 4. 写入静态检查点日志，并刷入磁盘
-    StaticCKPTLogRecord ckpt_log;
     lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);
     context->log_mgr_->flush_log_to_disk();
 }
