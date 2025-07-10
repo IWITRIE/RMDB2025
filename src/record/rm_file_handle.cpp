@@ -212,7 +212,7 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf) {
  * @param {Rid&} rid 要删除的记录的记录号（位置）
  * @param {Context*} context
  */
-void RmFileHandle::delete_record(const Rid& rid, Context* context) {
+void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Condition>* conds) {
     if(!context || !context->txn_ || !context->txn_mgr_ || 
        context->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
         if(context && context->lock_mgr_) {
@@ -256,6 +256,8 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context) {
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
     undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+    if(conds!=nullptr)
+        undo_log.conditions_=std::make_shared<std::vector<Condition>>(*conds);
     // 获取当前版本链
     auto version_link_opt = txn_mgr->GetVersionLink(rid);
     if(version_link_opt.has_value()) {

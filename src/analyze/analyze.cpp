@@ -262,7 +262,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
             set_clause.lhs = TabCol(x->tab_name, sv_set->col_name);
             set_clause.rhs = convert_sv_expr(sv_set->expr); // 转换表达式
             query->set_clauses.push_back(set_clause);
-            // 检查set的列是否存在
+            // 检查set的列是否存在，顺便判断类型
             check_expr_col(x->tab_name, set_clause.rhs, {x->tab_name}, {x->alias});
         }
         get_clause(x->conds, query->conds);
@@ -340,11 +340,13 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
                     throw AmbiguousColumnError(target.col_name);
                 }
                 tab_name = col.tab_name;
+                target.type = col.type;
             }
         }
         if (tab_name.empty() && target.aggr == ast::AggregationType::AGGR_TYPE_COUNT && target.col_name == "*")
         {                                    // ？？？这里不太对吧
             tab_name = all_cols[0].tab_name; // 如果是count(*)，则取第一个表的名字
+            target.type = TYPE_INT;
         }
 
         if (tab_name.empty())
@@ -355,18 +357,19 @@ TabCol Analyze::check_column(const std::vector<ColMeta> &all_cols, TabCol &targe
     }
     else if (target.col_name == "*")
     { // 如果是count(*)并且有表面，直接返回
+        target.type = TYPE_INT;
         return target;
     }
     else
     {
         /** TODO: Make sure target column exists 保证这个列存在，已完成*/
 
-        // TODO：HP：如果这里是别名怎么办？？？done
-        // 希望在这个函数里面加一个映射
+        // TODO：HP：如果这里是别名怎么办？？？done在前面映射为表名的时候已经处理了
         for (auto &col : all_cols)
         {
             if (col.tab_name == target.tab_name && col.name == target.col_name)
             {
+                target.type = col.type;
                 return target;
             }
         }
@@ -442,6 +445,7 @@ void Analyze::check_clause(const std::vector<std::string> &tab_names, const std:
             if (lhs_type != cond.rhs_val.type)
             {
                 cond.rhs_val.tocast(lhs_type); // 强制转换类型
+                cond.rhs_val.init_raw(lhs_col->len);
             }
             rhs_type = cond.rhs_val.type;
         }
@@ -486,6 +490,7 @@ void Analyze::check_having_clause(const std::vector<std::string> &tab_names, con
                 if (TYPE_INT != cond.rhs_val.type)
                 {
                     cond.rhs_val.tocast(TYPE_INT); // 强制转换类型
+                    cond.rhs_val.init_raw(sizeof(int));
                 }
                 rhs_type = cond.rhs_val.type;
             }
@@ -511,6 +516,7 @@ void Analyze::check_having_clause(const std::vector<std::string> &tab_names, con
             if (lhs_type != cond.rhs_val.type)
             {
                 cond.rhs_val.tocast(lhs_type); // 强制转换类型
+                cond.rhs_val.init_raw(lhs_col->len);
             }
             rhs_type = cond.rhs_val.type;
         }
@@ -577,37 +583,38 @@ std::shared_ptr<Expr> Analyze::convert_sv_expr(const std::shared_ptr<ast::Expr> 
     else if (auto arith_expr = std::dynamic_pointer_cast<ast::BinaryArithExpr>(sv_expr))
     {
         ArithExpr expr;
-        expr.left = convert_sv_expr(arith_expr->lhs); // 左侧表达式
-        expr.op = arith_expr->op;                    // 操作符
+        expr.left = convert_sv_expr(arith_expr->lhs);  // 左侧表达式
+        expr.op = arith_expr->op;                      // 操作符
         expr.right = convert_sv_expr(arith_expr->rhs); // 右侧表达式
 
-        if (expr.left->type == TYPE_UNKNOWN)
-        {
-            expr.left->type = expr.right->type; // 设置左侧为右侧的类型
-        }
-        else if (expr.right->type == TYPE_UNKNOWN)
-        {
-            expr.right->type = expr.left->type; // 设置右侧为左侧的类型
-        }
+        // HP：在后面找列的时候判断类型
+        //  if (expr.left->type == TYPE_UNKNOWN)
+        //  {
+        //      expr.left->type = expr.right->type; // 设置左侧为右侧的类型
+        //  }
+        //  else if (expr.right->type == TYPE_UNKNOWN)
+        //  {
+        //      expr.right->type = expr.left->type; // 设置右侧为左侧的类型
+        //  }
 
-        // 判断两边type是否一致
-        if (expr.left->type != expr.right->type)
-        {
-            // 如果都是数值类型，可以转为float
-            if (expr.left->type == TYPE_INT && expr.right->type == TYPE_FLOAT)
-            {
-                expr.left->type = TYPE_FLOAT; // 转为float
-            }
-            else if (expr.left->type == TYPE_FLOAT && expr.right->type == TYPE_INT)
-            {
-                expr.right->type = TYPE_FLOAT; // 转为float
-            }
-            else
-            {
-                throw IncompatibleTypeError(coltype2str(expr.left->type), coltype2str(expr.right->type));
-            }
-        }
-        expr.type = expr.left->type; // 设置表达式的类型为左侧的类型
+        // // 判断两边type是否一致
+        // if (expr.left->type != expr.right->type)
+        // {
+        //     // 如果都是数值类型，可以转为float
+        //     if (expr.left->type == TYPE_INT && expr.right->type == TYPE_FLOAT)
+        //     {
+        //         expr.left->type = TYPE_FLOAT; // 转为float
+        //     }
+        //     else if (expr.left->type == TYPE_FLOAT && expr.right->type == TYPE_INT)
+        //     {
+        //         expr.right->type = TYPE_FLOAT; // 转为float
+        //     }
+        //     else
+        //     {
+        //         throw IncompatibleTypeError(coltype2str(expr.left->type), coltype2str(expr.right->type));
+        //     }
+        // }
+        // expr.type = expr.left->type;              // 设置表达式的类型为左侧的类型
         return std::make_shared<ArithExpr>(expr); // 返回一个ArithExpr对象
     }
     else
@@ -687,8 +694,9 @@ void Analyze::validate_join_conditions(const std::vector<Condition> &join_conds,
 
 void Analyze::check_expr_col(const std::string tab_name, const std::shared_ptr<Expr> &expr, const std::vector<std::string> &tab_names, const std::vector<std::string> &alias)
 {
-    
-    if (auto val = std::dynamic_pointer_cast<Value>(expr)){
+
+    if (auto val = std::dynamic_pointer_cast<Value>(expr))
+    {
         // 如果是值类型，直接返回
         return;
     }
@@ -704,6 +712,27 @@ void Analyze::check_expr_col(const std::string tab_name, const std::shared_ptr<E
         // 如果是算术表达式，递归检查左右表达式
         check_expr_col(tab_name, arith_expr->left, tab_names, alias);
         check_expr_col(tab_name, arith_expr->right, tab_names, alias);
+        // 判断类型是否一致
+        if (arith_expr->left->type != arith_expr->right->type)
+        {
+            if (arith_expr->left->type == TYPE_STRING || arith_expr->right->type == TYPE_STRING)
+            {
+                // 暂时不处理string
+                throw InternalError("string type not support in arithmetic expression");
+            }
+            else if (arith_expr->left->type == TYPE_FLOAT || arith_expr->right->type == TYPE_FLOAT)
+            {
+                arith_expr->type = TYPE_FLOAT;
+            }
+            else
+            {
+                throw IncompatibleTypeError(coltype2str(arith_expr->left->type), coltype2str(arith_expr->right->type));
+            }
+        }
+        else
+        {
+            arith_expr->type = arith_expr->left->type;
+        }
     }
     // else if (auto cond = std::dynamic_pointer_cast<Condition>(expr))//BOOL类型
     // {
@@ -716,6 +745,6 @@ void Analyze::check_expr_col(const std::string tab_name, const std::shared_ptr<E
     // }
     else
     {
-        throw InternalError("Unexpected expression type in check_expr_col");   
+        throw InternalError("Unexpected expression type in check_expr_col");
     }
 }

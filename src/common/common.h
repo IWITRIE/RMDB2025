@@ -30,7 +30,7 @@ See the Mulan PSL v2 for more details. */
 // expr表达式
 struct Expr
 {
-    ColType type; // type
+    ColType type;              // type
     virtual ~Expr() = default; // 只要有一个虚函数即可
 };
 
@@ -42,12 +42,12 @@ struct TabCol : public Expr
     std::string col_name;
     // 聚合函数
     ast::AggregationType aggr;
-    
+
     TabCol() = default; // 默认构造函数
-    
+
     TabCol(std::string tab_name_, std::string col_name_, ast::AggregationType aggr_ = ast::NO_AGGR)
         : tab_name(std::move(tab_name_)), col_name(std::move(col_name_)), aggr(aggr_) {}
-    
+
     // 这里比的啥？？？HP疑问
     friend bool operator<(const TabCol &x, const TabCol &y)
     {
@@ -139,7 +139,7 @@ struct Value : public Expr
     // 初始化raw,就是初始化数据，不太懂意义是啥
     void init_raw(int len)
     {
-        assert(raw == nullptr);
+        // assert(raw == nullptr);
         raw = std::make_shared<RmRecord>(len);
         if (type == TYPE_INT)
         {
@@ -523,9 +523,6 @@ enum CompOp
 };
 struct ColMeta;
 
-
-
-
 /**
  * 这个是条件表达式
  */
@@ -536,8 +533,9 @@ struct Condition : public Expr
     bool is_rhs_val; // true if right-hand side is a value (not a column)，右边可能是属性也可能是常量值
     TabCol rhs_col;  // right-hand side column，如果右边是属性的话，这里存储属性信息
     Value rhs_val;   // right-hand side value，如果右边是常量值的话，这里存储常量值信息
-    
-    Condition(){
+
+    Condition()
+    {
         type = TYPE_BOOL; // 条件表达式的类型是布尔型
     }
 
@@ -585,6 +583,5 @@ struct ArithExpr : public Expr
 {
     std::shared_ptr<Expr> left;
     std::shared_ptr<Expr> right;
-    ast::ArithOp op;  
+    ast::ArithOp op;
 };
-

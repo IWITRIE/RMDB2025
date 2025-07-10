@@ -77,7 +77,7 @@ class RmFileHandle {
 
     void insert_record(const Rid &rid, char *buf);
 
-    void delete_record(const Rid &rid, Context *context);
+    void delete_record(const Rid &rid, Context *context,std::vector<Condition>* conds=nullptr);
 
     void update_record(const Rid &rid, char *buf, Context *context);
 

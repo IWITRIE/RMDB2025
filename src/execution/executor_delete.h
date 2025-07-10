@@ -38,6 +38,18 @@ public:
         conds_ = conds;
         rids_ = rids;
         context_ = context;
+
+        for (auto &cond : conds_)
+        {
+            TabMeta &lhs_tab = sm_manager_->db_.get_table(cond.lhs_col.tab_name);
+            cond.lhs_colmeta_iter = lhs_tab.get_col(cond.lhs_col.col_name);
+            if (!cond.is_rhs_val)
+            {
+                // 如果是列，则需要获取元数据
+                TabMeta &rhs_tab = sm_manager_->db_.get_table(cond.rhs_col.tab_name);
+                cond.rhs_colmeta_iter = rhs_tab.get_col(cond.rhs_col.col_name);
+            }
+        }
     }
 
     /**
@@ -92,7 +104,7 @@ public:
 
             // Delete record
             // 删除记录
-            fh_->delete_record(rid, context_);
+            fh_->delete_record(rid, context_,&conds_);
         }
 
         return nullptr;
