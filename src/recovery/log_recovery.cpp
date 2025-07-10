@@ -166,7 +166,7 @@ void RecoveryManager::analyze()
             log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
             log_records_.emplace(base_record.lsn_, log_record);
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
-            std::string table_name(log_record->table_name_, log_record->table_name_size_);
+            std::string table_name = log_record->table_name_;
 
             rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
 
@@ -196,7 +196,7 @@ void RecoveryManager::analyze()
             log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
             log_records_.emplace(base_record.lsn_, log_record);
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
-            std::string table_name(log_record->table_name_, log_record->table_name_size_);
+            std::string table_name = log_record->table_name_;
 
             rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
 
@@ -227,7 +227,7 @@ void RecoveryManager::analyze()
             log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
             log_records_.emplace(base_record.lsn_, log_record);
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
-            std::string table_name(log_record->table_name_, log_record->table_name_size_);
+            std::string table_name = log_record->table_name_;
 
             rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
 
@@ -276,19 +276,19 @@ void RecoveryManager::analyze()
         {
             std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
             page_id = update_log_record->rid_.page_no;
-            table_name = std::string(update_log_record->table_name_, update_log_record->table_name_size_);
+            table_name = update_log_record->table_name_;
         }
         else if (log_record->log_type_ == LogType::INSERT)
         {
             std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
             page_id = insert_log_record->rid_.page_no;
-            table_name = std::string(insert_log_record->table_name_, insert_log_record->table_name_size_);
+            table_name = insert_log_record->table_name_;
         }
         else if (log_record->log_type_ == LogType::DELETE)
         {
             std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
             page_id = delete_log_record->rid_.page_no;
-            table_name = std::string(delete_log_record->table_name_, delete_log_record->table_name_size_);
+            table_name = delete_log_record->table_name_;
         }
 
         RmFileHandle *fh;
@@ -422,6 +422,7 @@ void RecoveryManager::undo()
     // 如果没有事务要干，就跳过下面的索引重构
     if (redo_txn_.size() == 0 && undo_txn_.size() == 0)
     {
+        cleanup();
         return;
     }
 
@@ -456,7 +457,7 @@ void RecoveryManager::undo()
             {
                 // 撤销UPDATE：恢复old_value
                 std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-                std::string table_name(update_log_record->table_name_, update_log_record->table_name_size_);
+                std::string table_name = update_log_record->table_name_;
                 auto it = sm_manager_->fhs_.find(table_name);
                 if (it != sm_manager_->fhs_.end() && it->second != nullptr)
                 {
@@ -468,7 +469,7 @@ void RecoveryManager::undo()
             {
                 // 撤销INSERT：删除插入的记录
                 std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-                std::string table_name(insert_log_record->table_name_, insert_log_record->table_name_size_);
+                std::string table_name = insert_log_record->table_name_;
                 auto it = sm_manager_->fhs_.find(table_name);
                 if (it != sm_manager_->fhs_.end() && it->second != nullptr)
                 {
@@ -480,7 +481,7 @@ void RecoveryManager::undo()
             {
                 // 撤销DELETE：恢复被删除的记录
                 std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-                std::string table_name(delete_log_record->table_name_, delete_log_record->table_name_size_);
+                std::string table_name = delete_log_record->table_name_;
                 auto it = sm_manager_->fhs_.find(table_name);
                 if (it != sm_manager_->fhs_.end() && it->second != nullptr)
                 {
@@ -541,6 +542,8 @@ void RecoveryManager::undo()
             sm_manager_->create_index(table.first, index_cols, nullptr);
         }
     }
+
+    cleanup();
 }
 
 /**
@@ -802,5 +805,19 @@ void RecoveryManager::analyze4static_checkpoint(StaticCKPTLogRecord *ckpt_log)
     ckpt_log->undo_txn_map_ = min_lsn_map;
     ckpt_log->min_undo_lsn_ = min_lsn;
     ckpt_log->min_undo_offset_ = min_offset_found;
+
+    cleanup();
     return;
+}
+
+void RecoveryManager::cleanup()
+{
+    // 清理所有的事务状态和日志记录
+    undo_txn_.clear();
+    redo_txn_.clear();
+    txn_list_.clear();
+    log_records_.clear();
+    dpt_.clear();
+    rid_lsn_chain_.clear();
+    redo_logs_map_.clear();
 }
