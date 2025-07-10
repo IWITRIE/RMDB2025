@@ -161,9 +161,7 @@ void *client_handler(void *sock_fd)
         // SQL计数器自增，达到3000时assert(0)
         if (++g_sql_counter == 100)
         {
-            log_manager->flush_log_to_disk();
-            sm_manager->flush_database();
-            break;
+            assert(0);
         }
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
