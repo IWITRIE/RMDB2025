@@ -16,8 +16,8 @@ See the Mulan PSL v2 for more details. */
  * @param {Context*} context
  * @return {unique_ptr<RmRecord>} rid对应的记录对象指针
  */
-std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context,bool is_parent_delete) const {
-    if(is_parent_delete||!context||!context->txn_||!context->txn_mgr_||context->txn_mgr_->get_concurrency_mode()!=ConcurrencyMode::MVCC){
+std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context,bool is_parent) const {
+    if(is_parent||!context||!context->txn_||!context->txn_mgr_||context->txn_mgr_->get_concurrency_mode()!=ConcurrencyMode::MVCC){
         // 1. 获取指定记录所在的page handle
         RmPageHandle page_handle = fetch_page_handle(rid.page_no);
         // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）

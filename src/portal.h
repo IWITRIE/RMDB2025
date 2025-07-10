@@ -108,7 +108,7 @@ public:
             }
             case T_Delete:
             {
-                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context);
+                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context,true);
                 std::vector<Rid> rids;
                 for (scan->beginTuple(); !scan->is_end(); scan->nextTuple())
                 {

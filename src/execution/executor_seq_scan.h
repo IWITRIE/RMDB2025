@@ -108,7 +108,7 @@ public:
         while (!scan_->is_end())
         {
             // 获取第一个记录
-            rec = fh_->get_record(scan_->rid(), context_);
+            rec = fh_->get_record(scan_->rid(), context_,is_parent_delete_);
             if (!rec)
             {
                 scan_->next();
@@ -126,7 +126,7 @@ public:
     std::unique_ptr<RmRecord> Next() override
     {
         // std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        return fh_->get_record(rid_, context_);
+        return fh_->get_record(rid_, context_,is_parent_delete_);
         // return nullptr;
     }
 
