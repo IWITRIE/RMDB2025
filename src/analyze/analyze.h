@@ -49,6 +49,7 @@ class Query{
     std::vector<Condition> having_conds;
     // limit
     int limit;
+    bool has_orderby=false;
 
     /**
      * HQZ: 添加对Explain语句的支持

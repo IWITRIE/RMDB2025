@@ -50,6 +50,10 @@ public:
         }
         // 初始化输出列信息
         initOutputCols();
+        len_=0;
+        for (auto col:cols_){
+            len_+=col.len;
+        }
     }
 
     void beginTuple() override
@@ -94,6 +98,8 @@ public:
     const std::vector<ColMeta> &cols() const override { return cols_; }
 
     std::vector<std::string> &sel_col_alias() { return sel_col_alias_; }
+
+    size_t tupleLen() const override { return len_; }
 
 private:
     std::unique_ptr<AbstractExecutor> prev_; // 子执行器
@@ -752,4 +758,5 @@ private:
             // do noting
         }
     }
+    
 };

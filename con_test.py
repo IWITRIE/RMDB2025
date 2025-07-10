@@ -1,140 +1,185 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-concurrency_update_stress.py —— 强化版 Update 并发 & 冲突 & 回滚 验证
+complex_mvcc_test.py —— 综合测试 MVCC 的 Non-Repeatable Read 与 Lost Update
 """
+import os
+import subprocess
+import threading
+import queue
+import time
+import re
 
-import os, subprocess, threading, queue, time, signal, sys, textwrap
+# ------- 配置 --------
+ROOT       = os.getcwd()
+SERVER_BIN = os.path.join(ROOT, "build", "bin", "rmdb")
+CLIENT_BIN = os.path.join(ROOT, "rmdb_client", "build", "rmdb_client")
+PROMPT     = b"Rucbase> "
+TIMEOUT    = 5.0
 
-ROOT = os.path.abspath(os.path.dirname(__file__))
-SERVER_BIN  = os.path.join(ROOT, "build",        "bin",    "rmdb")
-CLIENT_BIN  = os.path.join(ROOT, "rmdb_client",  "build",  "rmdb_client")
-PROMPT      = b"Rucbase> "         # CLI 提示符
-
-# ---------- 通用交互辅助 ----------
+# ------- 启动 / 交互 --------
 def start_server():
-    p = subprocess.Popen([SERVER_BIN, "test"],
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    time.sleep(5)
-    return p
+    proc = subprocess.Popen(
+        [SERVER_BIN, "test"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    time.sleep(4)
+    return proc
 
-def start_client():
-    return subprocess.Popen([CLIENT_BIN],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, bufsize=0)
+class RMDBClient:
+    def __init__(self):
+        # 启动客户端进程
+        self.proc = subprocess.Popen(
+            [CLIENT_BIN], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+        )
+        self.out_q = queue.Queue()
+        threading.Thread(target=self._reader, daemon=True).start()
+        # 消耗启动时的初始提示符
+        try:
+            self.out_q.get(timeout=TIMEOUT)
+        except queue.Empty:
+            raise RuntimeError("初始化时未收到客户端提示符")
 
-def read_reply(proc) -> str:
-    data = bytearray()
-    while True:
-        ch = proc.stdout.read(1)
-        if not ch: break
-        data += ch
-        if data.endswith(PROMPT): break
-    return data[:-len(PROMPT)].decode("utf-8", "ignore").strip()
-
-def send_sql(proc, sql: str) -> str:
-    sql = sql.rstrip()
-    if not sql.endswith(";"): sql += ";"
-    sql += "\n"
-    proc.stdin.write(sql.encode())
-    proc.stdin.flush()
-    return read_reply(proc)
-
-# ---------- 线程封装 ----------
-class ClientThread(threading.Thread):
-    def __init__(self, tag):
-        super().__init__(name=tag, daemon=True)
-        self.proc  = start_client()
-        self.tasks: "queue.Queue[str]" = queue.Queue()
-        self.start()
-
-    def run(self):
+    def _reader(self):
+        buf = b""
         while True:
-            sql = self.tasks.get()
-            if sql is None:
-                self.tasks.task_done()
+            data = self.proc.stdout.read(1)
+            if not data:
                 break
-            res = send_sql(self.proc, sql)
-            print(f"[{self.name}] >>> {sql.strip()}")
-            if res: print(f"[{self.name}] <<<\n{res}\n")
-            self.tasks.task_done()
+            buf += data
+            if buf.endswith(PROMPT):
+                self.out_q.put(buf.decode(errors="ignore"))
+                buf = b""
 
-    def exec(self, sql: str): self.tasks.put(sql)
-    def join_tasks(self):      self.tasks.join()
+    def send(self, cmd):
+        # 发送命令并等待响应终止符PROMPT
+        self.proc.stdin.write(cmd.encode() + b"\n")
+        self.proc.stdin.flush()
+        try:
+            return self.out_q.get(timeout=TIMEOUT)
+        except queue.Empty:
+            raise RuntimeError(f"No response for: {cmd}")
+
     def close(self):
-        self.exec("exit;")
-        self.join_tasks()
-        self.tasks.put(None)
-        self.join()
-        self.proc.stdin.close(); self.proc.wait()
+        # 退出客户端并关闭进程
+        try:
+            self.send("exit")
+        except Exception:
+            pass
+        self.proc.terminate()
+        self.proc.wait()
 
-# ---------- 初始化 ----------
-def init_table():
-    batch = textwrap.dedent("""
-        DROP TABLE concurrency_test;
-        CREATE TABLE concurrency_test(id INT, name CHAR(8), score FLOAT);
-        INSERT INTO concurrency_test VALUES
-            (1,'Alice', 80.0),
-            (2,'Bob',   90.0),
-            (3,'Cathy', 85.0);
-        exit;
-    """)
-    subprocess.run([CLIENT_BIN], input=batch.encode(), check=True)
+# ------- 测试函数 --------
+def test_non_repeatable_read(client):
+    print("\n=== 测试: Non-Repeatable Read ===")
+    client.send("DROP TABLE IF EXISTS demo1;")
+    client.send("CREATE TABLE demo1(id INT PRIMARY KEY, balance INT);")
+    client.send("INSERT INTO demo1 VALUES (1, 100);")
 
-# ---------- 主测试 ----------
-def main():
-    srv = start_server()
-    print("🟢 server started")
+    evt1 = threading.Event()
+    evt2 = threading.Event()
+    results = {}
 
-    init_table();  print("✅ table ready\n")
+    def t1():
+        client.send("BEGIN;")
+        out1 = client.send("SELECT balance FROM demo1 WHERE id=1;")
+        nums = re.findall(r"\d+", out1)
+        if nums:
+            results['r1'] = int(nums[-1])  # 取最后一个数字作为 balance
+        else:
+            print("DEBUG: Unable to parse first read output:\n", out1)
+            raise RuntimeError("Failed to parse balance in first read")
+        evt1.set()
+        evt2.wait()
+        out2 = client.send("SELECT balance FROM demo1 WHERE id=1;")
+        nums2 = re.findall(r"\d+", out2)
+        if nums2:
+            results['r2'] = int(nums2[-1])
+        else:
+            print("DEBUG: Unable to parse second read output:\n", out2)
+            raise RuntimeError("Failed to parse balance in second read")
+        client.send("COMMIT;")
 
-    t1 = ClientThread("T1")
-    t2 = ClientThread("T2")
-    t3 = ClientThread("T3")
+    def t2():
+        evt1.wait()
+        client.send("BEGIN;")
+        client.send("UPDATE demo1 SET balance = balance + 50 WHERE id=1;")
+        client.send("COMMIT;")
+        evt2.set()
 
-    # ------- Round-1：T1/T2 写不同行；T3 快照读取 -------
-    t1.exec("BEGIN;")
-    t2.exec("BEGIN;")
-    t3.exec("BEGIN;")
+    th1 = threading.Thread(target=t1)
+    th2 = threading.Thread(target=t2)
+    th1.start(); th2.start()
+    th1.join(); th2.join()
 
-    t1.exec("UPDATE concurrency_test SET score = score + 10 WHERE id = 1;")  # id1 -> 90
-    t2.exec("UPDATE concurrency_test SET score = score + 20 WHERE id = 2;")  # id2 -> 110
+    print(f"第一次读取: {results['r1']}")
+    print(f"第二次读取: {results['r2']}")
+    if results['r1'] != results['r2']:
+        print("[✘] 出现不可重复读")
+    else:
+        print("[✔] 未出现不可重复读")
 
-    t3.exec("SELECT * FROM concurrency_test;")     # 快照：仍是 80 / 90 / 85
 
-    # ------- Round-2：交叉写同一行制造写冲突 -------
-    t1.exec("UPDATE concurrency_test SET score = score +  5 WHERE id = 2;")  # 等待 or 冲突
-    t2.exec("UPDATE concurrency_test SET score = score + 15 WHERE id = 1;")  # 等待 or 冲突
+def test_lost_update(client):
+    print("\n=== 测试: Lost Update ===")
+    client.send("DROP TABLE IF EXISTS demo2;")
+    client.send("CREATE TABLE demo2(id INT PRIMARY KEY, balance INT);")
+    client.send("INSERT INTO demo2 VALUES (1, 200);")
 
-    # ------- T2 故意回滚，T1 应被唤醒并能继续 -------
-    t2.exec("ABORT;")
+    evt3 = threading.Event()
+    evt4 = threading.Event()
+    results = {}
 
-    # T1 继续操作另一行，保证批量更新逻辑覆盖多个版本链
-    t1.exec("UPDATE concurrency_test SET score = score +  2.5 WHERE id < 3;")
+    def t3():
+        client.send("BEGIN;")
+        out3 = client.send("SELECT balance FROM demo2 WHERE id=1;")
+        nums3 = re.findall(r"\d+", out3)
+        if nums3:
+            results['t3_start'] = int(nums3[-1])
+        else:
+            print("DEBUG: Unable to parse T3 start balance:\n", out3)
+            raise RuntimeError("Failed to parse T3 start balance")
+        evt3.set()
+        evt4.wait()
+        client.send("UPDATE demo2 SET balance = balance + 10 WHERE id=1;")
+        commit3 = client.send("COMMIT;")
+        results['t3_commit'] = commit3
 
-    # T1 提交
-    t1.exec("COMMIT;")
+    def t4():
+        evt3.wait()
+        client.send("BEGIN;")
+        client.send("UPDATE demo2 SET balance = balance + 20 WHERE id=1;")
+        commit4 = client.send("COMMIT;")
+        results['t4_commit'] = commit4
+        evt4.set()
 
-    # T3 再次读取，验证仍看不到 T1 成功提交的结果
-    t3.exec("SELECT * FROM concurrency_test;")     # 快照不可见
+    th3 = threading.Thread(target=t3)
+    th4 = threading.Thread(target=t4)
+    th3.start(); th4.start()
+    th3.join(); th4.join()
 
-    # T3 结束
-    t3.exec("COMMIT;")
+    final_out = client.send("SELECT balance FROM demo2 WHERE id=1;")
+    final_nums = re.findall(r"\d+", final_out)
+    results['final_balance'] = int(final_nums[-1]) if final_nums else None
 
-    # ------- 新事务全表扫描核对最终结果 -------
-    t1.exec("BEGIN;")
-    t1.exec("SELECT * FROM concurrency_test;")     # 期望：id1 = 107.5 , id2 = 110 , id3 = 85
-    t1.exec("COMMIT;")
+    print(f"T3 开始时余额: {results['t3_start']}")
+    print(f"T4 提交结果: {results['t4_commit'].strip()}")
+    print(f"T3 提交结果: {results['t3_commit'].strip()}")
+    print(f"最终余额: {results['final_balance']}")
 
-    # Wait & teardown
-    t1.join_tasks(); t2.join_tasks(); t3.join_tasks()
-    t1.close(); t2.close(); t3.close()
-    srv.send_signal(signal.SIGINT); srv.wait()
-    print("🟡 server stopped")
+    if "Error" in results['t3_commit'] or "abort" in results['t3_commit'].lower():
+        print("[✔] Lost Update 被正确检测并阻止 (T3 回滚)")
+    else:
+        print("[✘] Lost Update 未被阻止，出现丢失更新")
 
-if __name__ == "__main__":
+# ------- 主流程 --------
+if __name__ == '__main__':
+    server = start_server()
+    client = RMDBClient()
     try:
-        main()
-    except KeyboardInterrupt:
-        print("Interrupted, exiting…", file=sys.stderr)
-        sys.exit(130)
+        test_non_repeatable_read(client)
+        test_lost_update(client)
+    finally:
+        client.close()
+        server.terminate()
+        server.wait()

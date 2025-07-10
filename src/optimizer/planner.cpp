@@ -316,6 +316,25 @@ std::shared_ptr<Plan> Planner::generate_sort_plan(std::shared_ptr<Query> query, 
         sort_cols.push_back(sort_col);
         order_dirs.push_back(order->orderby_dir); // 获取排序方向
     }
+    if(query->has_aggr||!query->group_cols.empty()){
+        std::vector<std::string> sel_cols;
+        auto proj_cols=query->group_cols;
+        for (auto it:query->group_cols ){
+            sel_cols.push_back(it.col_name);
+        }
+        for (auto it:query->cols){
+            if(it.aggr!=ast::AggregationType::NO_AGGR){
+                sel_cols.push_back(it.col_name);
+                proj_cols.push_back(it);
+            }
+        }
+        auto plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plan),
+                                                       (proj_cols),
+                                                       (sel_cols), query->tables, query->alias, query->group_cols, query->having_conds, query->limit, query->is_select_all,query->has_aggr);
+        query->has_orderby=true;
+        return std::make_shared<SortPlan>(T_Sort, std::move(plannerRoot), sort_cols,
+                                      order_dirs);
+    }
     ///在这里生成projectplan，然后吧要order的列放到ProjectionPlan中去
     return std::make_shared<SortPlan>(T_Sort, std::move(plan), sort_cols,
                                       order_dirs);
@@ -339,7 +358,7 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
     
     // 传入投影列的别名
     std::vector<std::string> sel_col_alias(query->col_aliases);
-    if(!query->has_aggr && query->group_cols.empty()){
+    if((!query->has_aggr && query->group_cols.empty())||query->has_orderby){
         plannerRoot = std::make_shared<ProjectionPlan>(T_Projection, std::move(plannerRoot),
                                                        std::move(sel_cols),
                                                        std::move(sel_col_alias),
