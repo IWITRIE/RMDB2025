@@ -170,8 +170,6 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
         delete *itor;
         itor = txn->get_write_set()->erase(itor);
     }
-    // 在事务提交后触发回调
-    TriggerTransactionCallbacks(txn->get_transaction_id());
     // 刷磁盘
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::COMMITTED);
@@ -303,8 +301,7 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
             it = txn->get_lock_set()->erase(it);
         }
     }
-    // 在事务中止后触发回调
-    TriggerTransactionCallbacks(txn->get_transaction_id());
+
     // 刷入磁盘并更新事务状态
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::ABORTED);
@@ -936,144 +933,3 @@ bool TransactionManager::IsTransactionStackEmpty()
     return txn_stack.empty();
 }
 
-/**
- * @brief 让事务等待某个记录上的冲突事务
- * @param txn 当前事务
- * @param rid 冲突的记录ID
- * @return true 如果等待成功，false 如果检测到死锁
- */
-bool TransactionManager::WaitForTransaction(Transaction* txn, Rid rid) {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-        return false;
-    }
-    
-    // 获取版本链
-    auto version_link_opt = GetVersionLink(rid);
-    if (!version_link_opt.has_value()) {
-        return true; // 没有版本链，不需要等待
-    }
-    
-    auto version_link = *version_link_opt;
-    txn_id_t waiting_for_txn_id = version_link.prev_.prev_txn_;
-    
-    // 如果是等待自己，直接返回
-    if (waiting_for_txn_id == txn->get_transaction_id()) {
-        return true;
-    }
-    
-    // 更新等待图
-    {
-        std::lock_guard<std::mutex> lock(wait_graph_mutex_);
-        wait_for_graph_[txn->get_transaction_id()].insert(waiting_for_txn_id);
-        
-        // 检测死锁
-        if (DetectDeadlock(txn->get_transaction_id(), waiting_for_txn_id)) {
-            // 移除等待关系
-            wait_for_graph_[txn->get_transaction_id()].erase(waiting_for_txn_id);
-            if (wait_for_graph_[txn->get_transaction_id()].empty()) {
-                wait_for_graph_.erase(txn->get_transaction_id());
-            }
-            return false; // 检测到死锁
-        }
-    }
-    
-    // 设置条件变量和互斥锁
-    std::mutex mtx;
-    std::condition_variable cv;
-    bool conflict_resolved = false;
-    
-    // 注册回调，当冲突事务提交或中止时通知当前事务
-    auto callback = [&mtx, &cv, &conflict_resolved]() {
-        std::lock_guard<std::mutex> lock(mtx);
-        conflict_resolved = true;
-        cv.notify_one();
-    };
-    
-    // 注册回调
-    RegisterTransactionCallback(waiting_for_txn_id, callback);
-    
-    // 等待冲突解决
-    {
-        std::unique_lock<std::mutex> lock(mtx);
-        cv.wait(lock, [&conflict_resolved]() { return conflict_resolved; });
-    }
-    
-    // 移除等待关系
-    {
-        std::lock_guard<std::mutex> lock(wait_graph_mutex_);
-        wait_for_graph_[txn->get_transaction_id()].erase(waiting_for_txn_id);
-        if (wait_for_graph_[txn->get_transaction_id()].empty()) {
-            wait_for_graph_.erase(txn->get_transaction_id());
-        }
-    }
-    
-    return true;
-}
-
-/**
- * @brief 检测等待图中是否存在死锁
- * @param txn_id 当前事务ID
- * @param waiting_for_txn_id 等待的事务ID
- * @return true 如果检测到死锁，false 否则
- */
-bool TransactionManager::DetectDeadlock(txn_id_t txn_id, txn_id_t waiting_for_txn_id) {
-    std::unordered_set<txn_id_t> visited;
-    return HasCycle(txn_id, visited);
-}
-
-/**
- * @brief 检测等待图中是否存在环
- * @param start_txn_id 起始事务ID
- * @param visited 已访问的事务ID集合
- * @return true 如果存在环，false 否则
- */
-bool TransactionManager::HasCycle(txn_id_t start_txn_id, std::unordered_set<txn_id_t>& visited) {
-    if (visited.count(start_txn_id) > 0) {
-        return true; // 找到环
-    }
-    
-    visited.insert(start_txn_id);
-    
-    auto it = wait_for_graph_.find(start_txn_id);
-    if (it != wait_for_graph_.end()) {
-        for (auto waiting_for_txn_id : it->second) {
-            if (HasCycle(waiting_for_txn_id, visited)) {
-                return true;
-            }
-        }
-    }
-    
-    visited.erase(start_txn_id);
-    return false;
-}
-
-/**
- * @brief 注册事务回调函数
- * @param txn_id 事务ID
- * @param callback 回调函数
- */
-void TransactionManager::RegisterTransactionCallback(txn_id_t txn_id, std::function<void()> callback) {
-    std::lock_guard<std::mutex> lock(txn_callbacks_mutex_);
-    txn_callbacks_[txn_id].push_back(callback);
-}
-
-/**
- * @brief 触发事务回调函数
- * @param txn_id 事务ID
- */
-void TransactionManager::TriggerTransactionCallbacks(txn_id_t txn_id) {
-    std::vector<std::function<void()>> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(txn_callbacks_mutex_);
-        auto it = txn_callbacks_.find(txn_id);
-        if (it != txn_callbacks_.end()) {
-            callbacks = std::move(it->second);
-            txn_callbacks_.erase(it);
-        }
-    }
-    
-    // 执行所有回调
-    for (auto& callback : callbacks) {
-        callback();
-    }
-}
