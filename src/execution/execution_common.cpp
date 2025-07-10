@@ -25,8 +25,8 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
         {
             memcpy(&res_val.int_val, record.data + offset, sizeof(int));
             res_val.type = TYPE_INT;
-            res_val.is_null = false; // 默认不为NULL
-            // res_val.init_raw(sizeof(int)); // 初始化raw
+            res_val.is_null = false;       // 默认不为NULL
+            res_val.init_raw(sizeof(int)); // 初始化raw
             i++;
             return res_val;
         }
@@ -34,8 +34,8 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
         {
             memcpy(&res_val.float_val, record.data + offset, sizeof(float));
             res_val.type = TYPE_FLOAT;
-            res_val.is_null = false; // 默认不为NULL
-            // res_val.init_raw(sizeof(float)); // 初始化raw
+            res_val.is_null = false;         // 默认不为NULL
+            res_val.init_raw(sizeof(float)); // 初始化raw
             i++;
             return res_val;
         }
@@ -45,17 +45,8 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
             memcpy(res_val.str_val.data(), record.data + offset, len);
             res_val.type = TYPE_STRING;
             res_val.is_null = false; // 默认不为NULL
-            // res_val.init_raw(len);   // 初始化raw
+            res_val.init_raw(len);   // 初始化raw
             i++;
-            return res_val;
-        }
-        else if (expr->type == TYPE_UNKNOWN)
-        {
-            // 设置成当前列的类型
-            expr->type = cols[col_metas_idx[i]].type;
-            res_val = get_expr_value(expr, col_metas_idx, cols, record, i);
-            // 因为在里层就加过了，这里就不加了
-            // i++;
             return res_val;
         }
         else // 暂时不考虑其他类型
@@ -77,22 +68,22 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
             if (left_val.type == TYPE_INT && right_val.type == TYPE_INT)
             {
                 res_val.set_int(left_val.int_val + right_val.int_val);
-                // res_val.init_raw(sizeof(int)); // 初始化raw
+                res_val.init_raw(sizeof(int)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.float_val + right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_INT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.int_val + right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_INT)
             {
                 res_val.set_float(left_val.float_val + right_val.int_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else
             {
@@ -105,22 +96,22 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
             if (left_val.type == TYPE_INT && right_val.type == TYPE_INT)
             {
                 res_val.set_int(left_val.int_val - right_val.int_val);
-                // res_val.init_raw(sizeof(int)); // 初始化raw
+                res_val.init_raw(sizeof(int)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.float_val - right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_INT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.int_val - right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_INT)
             {
                 res_val.set_float(left_val.float_val - right_val.int_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else
             {
@@ -133,22 +124,22 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
             if (left_val.type == TYPE_INT && right_val.type == TYPE_INT)
             {
                 res_val.set_int(left_val.int_val * right_val.int_val);
-                // res_val.init_raw(sizeof(int)); // 初始化raw
+                res_val.init_raw(sizeof(int)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.float_val * right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_INT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.int_val * right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_INT)
             {
                 res_val.set_float(left_val.float_val * right_val.int_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else
             {
@@ -166,17 +157,17 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
             if (left_val.type == TYPE_INT && right_val.type == TYPE_INT)
             {
                 res_val.set_int(left_val.int_val / right_val.int_val);
-                // res_val.init_raw(sizeof(int)); // 初始化raw
+                res_val.init_raw(sizeof(int)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.float_val / right_val.float_val);
-                // right_val.init_raw(sizeof(float)); // 初始化raw
+                right_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_INT && right_val.type == TYPE_FLOAT)
             {
                 res_val.set_float(left_val.int_val / right_val.float_val);
-                // res_val.init_raw(sizeof(float)); // 初始化raw
+                res_val.init_raw(sizeof(float)); // 初始化raw
             }
             else if (left_val.type == TYPE_FLOAT && right_val.type == TYPE_INT)
             {

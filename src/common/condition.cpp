@@ -23,12 +23,9 @@ static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmR
     case ColType::TYPE_INT:
     {
         int int_val = *(int *)(uintptr_t)(rec->data + offset);
-        if (int_val == INT_MIN)
-        {
+        if (int_val == INT_MIN) {
             val.set_null(TYPE_INT);
-        }
-        else
-        {
+        } else {
             val.set_int(int_val);
         }
         break;
@@ -36,12 +33,9 @@ static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmR
     case ColType::TYPE_FLOAT:
     {
         float float_val = *(float *)(uintptr_t)(rec->data + offset);
-        if (std::isnan(float_val))
-        {
+        if (std::isnan(float_val)) {
             val.set_null(TYPE_FLOAT);
-        }
-        else
-        {
+        } else {
             val.set_float(float_val);
         }
         break;
@@ -107,7 +101,6 @@ bool check_Condition(Condition cond, std::unique_ptr<RmRecord> &record)
         if (rhs_val.type != lhs_colmeta_iter->type)
         {
             rhs_val.tocast(lhs_colmeta_iter->type);
-            rhs_val.init_raw(lhs_colmeta_iter->len);
         }
     }
     // 如果右边是属性列
