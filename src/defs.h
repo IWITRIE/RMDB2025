@@ -30,6 +30,7 @@ std::istream &operator>>(std::istream &is, T &enum_val)
     return is;
 }
 
+
 struct Rid
 {
     int page_no;
@@ -42,6 +43,18 @@ struct Rid
 
     friend bool operator!=(const Rid &x, const Rid &y) { return !(x == y); }
 };
+
+namespace std
+{
+    template <>
+    struct hash<Rid>
+    {
+        std::size_t operator()(const Rid &rid) const noexcept
+        {
+            return std::hash<int>()(rid.page_no) ^ (std::hash<int>()(rid.slot_no) << 1);
+        }
+    };
+}
 
 // 属性列的元信息，属于什么类型，现在只支持三种类型：INT, FLOAT, STRING
 enum ColType

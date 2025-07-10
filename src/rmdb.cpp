@@ -356,7 +356,7 @@ int main(int argc, char **argv)
         recovery->redo();
         recovery->undo();
         //HP:恢复完之后加一个静态检查点日志记录，只是记录，防止下次重复恢复
-        txn_manager->add_static_checkpoint(log_manager.get());
+        // txn_manager->add_static_checkpoint(log_manager.get());
 
         // 开启服务端，开始接受客户端连接
         start_server();

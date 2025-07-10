@@ -51,4 +51,5 @@ private:
     std::vector<txn_id_t> txn_list_;                           // 事务列表
 
     std::unordered_map<PageId, lsn_t> dpt_;                    // DPT: 每个page的LSN，记录最后一次修改该page的LSN
+    std::unordered_map<Rid, std::vector<lsn_t>> rid_lsn_chain_; // 每个记录的LSN链，用于undo恢复
 };

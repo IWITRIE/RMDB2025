@@ -63,18 +63,24 @@ void RecoveryManager::analyze()
                     std::shared_ptr<UpdateLogRecord> log_record = std::make_shared<UpdateLogRecord>();
                     log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
                     log_records_.emplace(base_record.lsn_, log_record);
+
+                    rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
                 }
                 else if (base_record.log_type_ == LogType::INSERT)
                 {
                     std::shared_ptr<InsertLogRecord> log_record = std::make_shared<InsertLogRecord>();
                     log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
                     log_records_.emplace(base_record.lsn_, log_record);
+
+                    rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
                 }
                 else if (base_record.log_type_ == LogType::DELETE)
                 {
                     std::shared_ptr<DeleteLogRecord> log_record = std::make_shared<DeleteLogRecord>();
                     log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
                     log_records_.emplace(base_record.lsn_, log_record);
+
+                    rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
                 }
                 else if (base_record.log_type_ == LogType::BEGIN)
                 {
@@ -107,6 +113,9 @@ void RecoveryManager::analyze()
     LogRecord base_record;
     int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
     buffer_.offset_ = 0; // 重置缓冲区偏移量
+
+    // 新增：记录每个rid的lsn倒序链
+    rid_lsn_chain_.clear();
 
     while (true)
     {
@@ -159,6 +168,8 @@ void RecoveryManager::analyze()
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
 
+            rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
+
             auto it = sm_manager_->fhs_.find(table_name);
             RmFileHandle *fh;
             if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
@@ -186,6 +197,9 @@ void RecoveryManager::analyze()
             log_records_.emplace(base_record.lsn_, log_record);
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
+
+            rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
+
             RmFileHandle *fh;
             auto it = sm_manager_->fhs_.find(table_name);
             if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
@@ -214,6 +228,9 @@ void RecoveryManager::analyze()
             log_records_.emplace(base_record.lsn_, log_record);
             undo_txn_[log_record->log_tid_] = base_record.lsn_;
             std::string table_name(log_record->table_name_, log_record->table_name_size_);
+
+            rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
+
             RmFileHandle *fh;
             auto it = sm_manager_->fhs_.find(table_name);
             if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
@@ -273,6 +290,7 @@ void RecoveryManager::analyze()
             page_id = delete_log_record->rid_.page_no;
             table_name = std::string(delete_log_record->table_name_, delete_log_record->table_name_size_);
         }
+
         RmFileHandle *fh;
         auto it = sm_manager_->fhs_.find(table_name);
         if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
@@ -372,6 +390,9 @@ void RecoveryManager::undo()
         }
     }
 
+    // 记录所有要做的lsn和log
+    std::map<lsn_t, std::shared_ptr<LogRecord>> undo_logs_map_;
+
     for (txn_id_t txn_id : undo_txn_list)
     {
         lsn_t curr_lsn = undo_txn_[txn_id]; // 现在是这个事务最新的lsn
@@ -380,61 +401,16 @@ void RecoveryManager::undo()
             auto &log_record = log_records_[curr_lsn];
             if (!log_record)
                 break;
-            if (log_record->log_type_ == LogType::UPDATE)
+            // 只对UPDATE/INSERT/DELETE做undo
+            if (log_record->log_type_ == LogType::UPDATE ||
+                log_record->log_type_ == LogType::INSERT ||
+                log_record->log_type_ == LogType::DELETE)
             {
-                std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-                std::string table_name(update_log_record->table_name_, update_log_record->table_name_size_);
-                auto it = sm_manager_->fhs_.find(table_name);
-                RmFileHandle *table_file;
-                if (it == sm_manager_->fhs_.end() || it->second == nullptr)
-                {
-                    std::cout << "Table file not found for table: " << table_name << std::endl;
-                    curr_lsn = log_record->prev_lsn_;
-                    continue;
-                }
-                else
-                {
-                    table_file = it->second.get();
-                }
-                table_file->update_record(update_log_record->rid_, update_log_record->old_value_.data, nullptr);
+                // 放进undo_logs_map_里面
+                undo_logs_map_[curr_lsn] = log_record;
             }
-            else if (log_record->log_type_ == LogType::INSERT)
-            {
-                std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-                std::string table_name(insert_log_record->table_name_, insert_log_record->table_name_size_);
-                auto it = sm_manager_->fhs_.find(table_name);
-                RmFileHandle *table_file;
-                if (it == sm_manager_->fhs_.end() || it->second == nullptr)
-                {
-                    std::cout << "Table file not found for table: " << table_name << std::endl;
-                    curr_lsn = log_record->prev_lsn_;
-                    continue;
-                }
-                else
-                {
-                    table_file = it->second.get();
-                }
-                table_file->delete_record(insert_log_record->rid_, nullptr);
-            }
-            else if (log_record->log_type_ == LogType::DELETE)
-            {
-                std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-                std::string table_name(delete_log_record->table_name_, delete_log_record->table_name_size_);
-                auto it = sm_manager_->fhs_.find(table_name);
-                RmFileHandle *table_file;
-                if (it == sm_manager_->fhs_.end() || it->second == nullptr)
-                {
-                    std::cout << "Table file not found for table: " << table_name << std::endl;
-                    curr_lsn = log_record->prev_lsn_;
-                    continue;
-                }
-                else
-                {
-                    table_file = it->second.get();
-                }
-                table_file->insert_record(delete_log_record->rid_, delete_log_record->delete_value_.data);
-            }
-            else if (log_record->log_type_ == LogType::BEGIN)
+
+            if (log_record->log_type_ == LogType::BEGIN)
             {
                 // 到达事务起点，停止回溯
                 break;
@@ -442,11 +418,87 @@ void RecoveryManager::undo()
             curr_lsn = log_record->prev_lsn_;
         }
     }
+
     // 如果没有事务要干，就跳过下面的索引重构
     if (redo_txn_.size() == 0 && undo_txn_.size() == 0)
     {
         return;
     }
+
+    // 现在undo_logs_map_里面是顺序的lsn和log，我们倒叙undo
+    for (auto it = undo_logs_map_.rbegin(); it != undo_logs_map_.rend(); ++it)
+    {
+        lsn_t lsn = it->first;
+        auto &log_record = it->second;
+        Rid rid;
+        // 先获取rid
+        if (log_record->log_type_ == LogType::UPDATE)
+        {
+            std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
+            rid = update_log_record->rid_;
+        }
+        else if (log_record->log_type_ == LogType::INSERT)
+        {
+            std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
+            rid = insert_log_record->rid_;
+        }
+        else if (log_record->log_type_ == LogType::DELETE)
+        {
+            std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
+            rid = delete_log_record->rid_;
+        }
+
+        // 如果是lsn链最前面，则撤销
+        if (rid_lsn_chain_[rid].front() == lsn)
+        {
+            // 只需要删除最前面的lsn记录
+            if (log_record->log_type_ == LogType::UPDATE)
+            {
+                // 撤销UPDATE：恢复old_value
+                std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
+                std::string table_name(update_log_record->table_name_, update_log_record->table_name_size_);
+                auto it = sm_manager_->fhs_.find(table_name);
+                if (it != sm_manager_->fhs_.end() && it->second != nullptr)
+                {
+                    RmFileHandle *fh = it->second.get();
+                    fh->update_record(update_log_record->rid_, update_log_record->old_value_.data, nullptr);
+                }
+            }
+            else if (log_record->log_type_ == LogType::INSERT)
+            {
+                // 撤销INSERT：删除插入的记录
+                std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
+                std::string table_name(insert_log_record->table_name_, insert_log_record->table_name_size_);
+                auto it = sm_manager_->fhs_.find(table_name);
+                if (it != sm_manager_->fhs_.end() && it->second != nullptr)
+                {
+                    RmFileHandle *fh = it->second.get();
+                    fh->delete_record(insert_log_record->rid_, nullptr);
+                }
+            }
+            else if (log_record->log_type_ == LogType::DELETE)
+            {
+                // 撤销DELETE：恢复被删除的记录
+                std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
+                std::string table_name(delete_log_record->table_name_, delete_log_record->table_name_size_);
+                auto it = sm_manager_->fhs_.find(table_name);
+                if (it != sm_manager_->fhs_.end() && it->second != nullptr)
+                {
+                    RmFileHandle *fh = it->second.get();
+                    fh->insert_record(delete_log_record->rid_, delete_log_record->delete_value_.data);
+                }
+            }
+            // 删除最前面的lsn记录
+            rid_lsn_chain_[rid].erase(rid_lsn_chain_[rid].begin()); // 删除最前面的lsn
+        }
+        // 不是最前面，则说明对这个rid位置，有一个lsn记录不需要undo，保留那个redo即可
+        else
+        {
+            // 这里不需要做任何操作，因为这个lsn已经被保留在redo_logs_map_中了
+            // 只需要在redo阶段处理即可
+        }
+    }
+
     // TODO：待优化
     //  删除索引，重新建立索引，这样能根本上防止索引树里面的数据不一致性
     for (auto &table : sm_manager_->fhs_)
@@ -704,14 +756,14 @@ void RecoveryManager::analyze4static_checkpoint(StaticCKPTLogRecord *ckpt_log)
         while (curr != INVALID_LSN)
         {
             auto it = log_records_.find(curr);
-            if (it == log_records_.end())//没有这个，不在undo事务里的日志
+            if (it == log_records_.end()) // 没有这个，不在undo事务里的日志
                 break;
             auto &log_record = it->second;
-            if (log_record->log_tid_ != txn_id)//不是这个undo日志的
+            if (log_record->log_tid_ != txn_id) // 不是这个undo日志的
                 break;
             txn_min_lsn = curr;
             curr = log_record->prev_lsn_;
-            if (log_record->log_type_ == LogType::BEGIN)//找到这个undo事务的begin
+            if (log_record->log_type_ == LogType::BEGIN) // 找到这个undo事务的begin
                 break;
         }
         min_lsn_map[txn_id] = txn_min_lsn;
@@ -721,7 +773,7 @@ void RecoveryManager::analyze4static_checkpoint(StaticCKPTLogRecord *ckpt_log)
         }
     }
 
-    if (min_lsn != INVALID_LSN)//找offset
+    if (min_lsn != INVALID_LSN) // 找offset
     {
         int offset = 0;
         LogRecord base_record;
