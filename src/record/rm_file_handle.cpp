@@ -245,7 +245,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
         // 不立即抛出异常，而是尝试等待
         if(!txn_mgr->WaitForTransaction(txn, rid)) {
             // 如果检测到死锁，才抛出异常
-            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::DEADLOCK_PREVENTION);
+            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::DEADLOCK);
         }
     }
     // 获取当前记录
@@ -308,7 +308,7 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
         // 不立即抛出异常，而是尝试等待
         if(!txn_mgr->WaitForTransaction(txn, rid)) {
             // 如果检测到死锁，才抛出异常
-            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::DEADLOCK_PREVENTION);
+            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::DEADLOCK);
         }
     }
     // 获取当前记录
