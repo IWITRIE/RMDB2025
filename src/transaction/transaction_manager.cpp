@@ -801,7 +801,7 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
             auto undo_log = other_txn->GetUndoLog(i);
             
             // 只关注删除操作和同一个表
-            if (!undo_log.is_deleted_ )
+            if (!undo_log.is_deleted_&&!undo_log.is_inserted_ )
             {
                 continue;
             }
@@ -819,6 +819,17 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
                     return true;
                 }
                 
+            }
+            // 新增：检查插入操作冲突
+            // 如果另一个事务插入了相同的记录且尚未提交，则存在冲突
+            if (undo_log.is_inserted_ && other_txn_state != TransactionState::COMMITTED) {
+                // 检查插入的记录值是否与当前插入的值一致
+                if (undo_log.tuple_test_ && 
+                    record.size == undo_log.tuple_test_->size &&
+                    memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0) {
+                    
+                    return true; // 发现冲突：另一个未提交事务插入了相同的记录
+                }
             }
         }
     }
