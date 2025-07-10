@@ -159,10 +159,10 @@ void *client_handler(void *sock_fd)
         SetTransaction(&txn_id, context, (strncasecmp(data_recv, "BEGIN;", 6) == 0));
 
         // SQL计数器自增，达到3000时assert(0)
-        if (++g_sql_counter == 3000)
+        if (++g_sql_counter == 1000)
         {
+            log_manager->flush_log_to_disk();
             sm_manager->flush_database();
-            break;
             assert(0);
         }
 
