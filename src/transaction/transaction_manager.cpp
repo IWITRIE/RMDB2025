@@ -741,11 +741,11 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid)
             return true;
         }
     }
-    // // 情况2: 版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳
-    // if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
-    // {
-    //     return true;
-    // }
+    // 情况2: 版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳
+    if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
+    {
+        return true;
+    }
     return false; // 不存在冲突
 }
 
