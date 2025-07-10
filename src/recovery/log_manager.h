@@ -205,6 +205,12 @@ public:
         min_undo_lsn_ = INVALID_LSN;
         min_undo_offset_ = 0;
     }
+    StaticCKPTLogRecord(txn_id_t txn_id, lsn_t prev_lsn) : StaticCKPTLogRecord()
+    {
+        log_tid_ = txn_id;
+        prev_lsn_ = prev_lsn;
+    }
+
     void update_log_tot_len()
     {
         log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t) + undo_txn_map_.size() * (sizeof(txn_id_t) + sizeof(lsn_t));

@@ -30,6 +30,9 @@ See the Mulan PSL v2 for more details. */
 
 static bool should_exit = false;
 
+// 全局SQL计数器
+std::atomic<int> g_sql_counter{0};
+
 // 构建全局所需的管理器对象
 auto disk_manager = std::make_unique<DiskManager>();
 auto buffer_pool_manager = std::make_unique<BufferPoolManager>(BUFFER_POOL_SIZE, disk_manager.get());
@@ -61,14 +64,16 @@ void sigint_handler(int signo)
 void SetTransaction(txn_id_t *txn_id, Context *context, bool is_begin_statement = false)
 {
     // 如果是BEGIN语句，不创建新事务，等待执行器处理
-    if (is_begin_statement) {
-        if (!txn_manager->IsTransactionStackEmpty()) {
+    if (is_begin_statement)
+    {
+        if (!txn_manager->IsTransactionStackEmpty())
+        {
             *txn_id = txn_manager->GetTopTransaction();
             context->txn_ = txn_manager->get_transaction(*txn_id);
         }
         return;
     }
-    
+
     // 原有逻辑
     if (!txn_manager->IsTransactionStackEmpty())
     {
@@ -150,8 +155,14 @@ void *client_handler(void *sock_fd)
         offset = 0;
 
         // 开启事务，初始化系统所需的上下文信息（包括事务对象指针、锁管理器指针、日志管理器指针、存放结果的buffer、记录结果长度的变量）
-        Context *context = new Context(lock_manager.get(), log_manager.get(), nullptr,  txn_manager.get(),data_send, &offset);
-        SetTransaction(&txn_id, context,(strncasecmp(data_recv, "BEGIN;", 6) == 0));
+        Context *context = new Context(lock_manager.get(), log_manager.get(), nullptr, txn_manager.get(), data_send, &offset);
+        SetTransaction(&txn_id, context, (strncasecmp(data_recv, "BEGIN;", 6) == 0));
+
+        // SQL计数器自增，达到3000时assert(0)
+        if (++g_sql_counter == 2)
+        {
+            assert(0);
+        }
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
         bool finish_analyze = false;
@@ -355,8 +366,8 @@ int main(int argc, char **argv)
         recovery->analyze();
         recovery->redo();
         recovery->undo();
-        //HP:恢复完之后加一个静态检查点日志记录，只是记录，防止下次重复恢复
-        // txn_manager->add_static_checkpoint(log_manager.get());
+        // HP:恢复完之后加一个静态检查点日志记录，只是记录，防止下次重复恢复
+        //  txn_manager->add_static_checkpoint(log_manager.get());
 
         // 开启服务端，开始接受客户端连接
         start_server();
