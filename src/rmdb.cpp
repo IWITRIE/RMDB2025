@@ -159,11 +159,11 @@ void *client_handler(void *sock_fd)
         SetTransaction(&txn_id, context, (strncasecmp(data_recv, "BEGIN;", 6) == 0));
 
         // SQL计数器自增，达到3000时assert(0)
-        if (++g_sql_counter == 1000)
+        if (++g_sql_counter == 100)
         {
             log_manager->flush_log_to_disk();
             sm_manager->flush_database();
-            assert(0);
+            break;
         }
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
