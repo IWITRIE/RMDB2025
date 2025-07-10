@@ -242,7 +242,11 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
     if(txn_mgr->CheckWriteConflict(txn, rid)) {
-        throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+        // 不立即抛出异常，而是尝试等待
+        if(!txn_mgr->WaitForTransaction(txn, rid)) {
+            // 如果检测到死锁，才抛出异常
+            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::DEADLOCK);
+        }
     }
     // 获取当前记录
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
@@ -301,7 +305,11 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
     if(txn_mgr->CheckWriteConflict(txn, rid)) {
-        throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+        // 不立即抛出异常，而是尝试等待
+        if(!txn_mgr->WaitForTransaction(txn, rid)) {
+            // 如果检测到死锁，才抛出异常
+            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::DEADLOCK);
+        }
     }
     // 获取当前记录
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);

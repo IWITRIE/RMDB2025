@@ -177,6 +177,19 @@ private:
     std::unordered_map<std::thread::id, std::stack<txn_id_t>> thread_txn_stacks_; // 针对每一个线程创建一个事务栈
     std::mutex txn_stack_mutex_;                                                  // 保护事务栈的互斥锁
 
+    // 等待图相关
+    std::unordered_map<txn_id_t, std::unordered_set<txn_id_t>> wait_for_graph_;
+    std::mutex wait_graph_mutex_;
+    
+    // 事务回调相关
+    std::unordered_map<txn_id_t, std::vector<std::function<void()>>> txn_callbacks_;
+    std::mutex txn_callbacks_mutex_;
+    
+    // 死锁检测相关方法
+    bool HasCycle(txn_id_t start_txn_id, std::unordered_set<txn_id_t>& visited);
+    bool DetectDeadlock(txn_id_t txn_id, txn_id_t waiting_for_txn_id);
+    txn_id_t SelectVictim(std::vector<txn_id_t>& cycle);
+
 public:
     /*
      * WYM：实现原理叙叙述，为了实现MVCC多事务处理机制
@@ -195,4 +208,7 @@ public:
     txn_id_t GetTopTransaction();
     // 检查事务栈是否为空
     bool IsTransactionStackEmpty();
+    bool WaitForTransaction(Transaction* txn, Rid rid);
+    void RegisterTransactionCallback(txn_id_t txn_id, std::function<void()> callback);
+    void TriggerTransactionCallbacks(txn_id_t txn_id);
 };
