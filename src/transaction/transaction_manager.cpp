@@ -11,6 +11,7 @@ See the Mulan PSL v2 for more details. */
 #include "transaction_manager.h"
 #include "record/rm_file_handle.h"
 #include "system/sm_manager.h"
+#include "common/condition.h"
 
 std::unordered_map<txn_id_t, Transaction *> TransactionManager::txn_map = {};
 
@@ -826,6 +827,13 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
                 memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0) {
                 
                 return true; // 发现冲突
+            }
+            if (undo_log.conditions_ && !undo_log.conditions_->empty()) {
+                auto temp_record=std::make_unique<RmRecord>(record);
+                if(check_Conditions(*undo_log.conditions_ ,temp_record)==true) {
+                    return true;
+                }
+                
             }
         }
     }

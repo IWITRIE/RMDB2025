@@ -93,6 +93,7 @@ public:
                 }
             }
         }
+        
     }
     std::unique_ptr<RmRecord> Next() override
     {
