@@ -15,7 +15,7 @@ See the Mulan PSL v2 for more details. */
 #include "executor_abstract.h"
 #include "index/ix.h"
 #include "system/sm.h"
-//新加的头文件
+// 新加的头文件
 #include "execution_common.h"
 
 class UpdateExecutor : public AbstractExecutor
@@ -32,7 +32,7 @@ private:
     std::vector<size_t> set_idxs_;
     // 用来记录要修改的索引，与set有关的
     std::set<IndexMeta> update_indexes_;
-    //如果是set右边是expr，这里记录要用到的colmeta的下标，方便获取对应位置的值
+    // 如果是set右边是expr，这里记录要用到的colmeta的下标，方便获取对应位置的值
     std::vector<std::vector<int>> set_rhs_col_metas_;
 
 public:
@@ -67,7 +67,11 @@ public:
             }
             else if (auto arithExpr = std::dynamic_pointer_cast<ArithExpr>(set_clause.rhs))
             {
-                if (col_meta_iter->type != arithExpr->type)
+                if (arithExpr->type == TYPE_UNKNOWN)
+                {
+                    // 暂时不管
+                }
+                else if (col_meta_iter->type != arithExpr->type)
                 {
                     throw IncompatibleTypeError(coltype2str(col_meta_iter->type), coltype2str(arithExpr->type));
                 }
@@ -93,7 +97,6 @@ public:
                 }
             }
         }
-        
     }
     std::unique_ptr<RmRecord> Next() override
     {
@@ -113,6 +116,7 @@ public:
 
         for (auto &rid : rids_)
         {
+
             auto rec = fh_->get_record(rid, context_);
             if (!rec)
                 continue;
@@ -130,6 +134,12 @@ public:
                 auto &col = tab_.cols[set_idxs_[i]];
                 int g = 0;
                 auto val = get_expr_value(set_clauses_[i].rhs, set_rhs_col_metas_[i], tab_.cols, *rec, g);
+                // 这里需要判断左右类型是否一致，然后强转
+                if (val.type != col.type)
+                {
+                    val.tocast(col.type);
+                                }
+                val.init_raw(col.len);
                 memcpy(rec_new->data + col.offset, val.raw->data, col.len);
             }
 
@@ -193,7 +203,6 @@ public:
             TransactionRecord(context_->txn_, rid, tab_name_, old_rec, set_clauses_, set_idxs_);
 
             // 最后更新记录
-            
         }
         // TODO: 检查begin()中是否需要函数
         delete[] key;
