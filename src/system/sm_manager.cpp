@@ -9,12 +9,11 @@ MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
 #include "sm_manager.h"
-
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <fstream>
-
+#include <iostream>
 #include "index/ix.h"
 #include "record/rm.h"
 #include "record_printer.h"
@@ -584,4 +583,56 @@ void SmManager::flush_database()
         }
         entry.second = ix_manager_->open_index(table_name, cols);
     }
+}
+
+
+void SmManager::load_table(const std::string& csv_file_path, const std::string& table_name)
+{
+    std::ifstream csv_file(csv_file_path, std::ios::in);
+    auto file_handle = fhs_[table_name].get();
+    TabMeta &table_meta = db_.get_table(table_name);
+    if (!csv_file.is_open())
+    {
+        throw InternalError("error opening file");
+    }
+    std::string line;
+    std::string cell;
+    getline(csv_file, line); // 跳过表头
+    std::istringstream line_stream;
+    RmRecord record(file_handle->get_file_hdr().record_size);
+    char* index_key = new char[table_meta.get_col_total_len()];
+    auto& indexes = table_meta.indexes;
+    std::vector<IxIndexHandle*> index_handles;
+    for (auto& index : indexes) {
+        index_handles.push_back(ihs_.at(ix_manager_->get_index_name(table_name, index.cols)).get());
+    }
+    while (getline(csv_file, line))
+    {
+        line_stream.clear();
+        line_stream.str(line);
+        int col_idx = 0;
+        while (getline(line_stream, cell, ','))
+        {
+            Value value;
+            value.set_str(cell);
+            value.tocast(table_meta.cols[col_idx].type);
+            auto &col = table_meta.cols[col_idx];
+            value.init_raw(col.len);
+            memcpy(record.data + col.offset, value.raw->data, col.len);
+            col_idx++;
+        }
+        Rid rid = file_handle->insert_record(record.data, nullptr);
+        for (size_t i = 0; i < indexes.size(); ++i) {
+            auto& index = indexes[i];
+            auto& ih = index_handles[i];
+            int offset = 0;
+            for (size_t j = 0; j < (size_t)index.col_num; ++j) {
+                memcpy(index_key + offset, record.data + index.cols[j].offset, index.cols[j].len);
+                offset += index.cols[j].len;
+            }
+            ih->insert_entry(index_key, rid, nullptr);
+        }
+    }
+    csv_file.close();
+    delete[] index_key;
 }

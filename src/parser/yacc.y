@@ -754,5 +754,5 @@ tbName_alias:
     
 tbName: IDENTIFIER;
 colName: IDENTIFIER;
-fileName: IDENTIFIER;
+fileName: IDENTIFIER | VALUE_STRING;
 %%

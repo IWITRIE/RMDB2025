@@ -46,7 +46,8 @@ typedef enum PlanTag{
     T_Sort,
     T_Projection,
     T_Explain, // 添加对Explain的支持 BY：HQZ
-    T_Filter// 添加对T_Filter的支持 BY：HQZ
+    T_Filter,// 添加对T_Filter的支持 BY：HQZ
+    T_Load // 添加对Load指令的支持 BY: HQZ
 } PlanTag;
 
 // 查询执行计划
@@ -279,6 +280,20 @@ class ExplainPlan : public Plan
         }
         ~ExplainPlan(){}
         std::shared_ptr<Plan> subplan_;
+};
+
+class LoadPlan : public Plan
+{
+    public:
+        LoadPlan(std::string file_name, std::string tab_name)
+        {
+            Plan::tag = T_Load;
+            file_name_ = std::move(file_name);
+            tab_name_ = std::move(tab_name);
+        }
+        ~LoadPlan(){}
+        std::string file_name_;
+        std::string tab_name_;
 };
 
 class plannerInfo{

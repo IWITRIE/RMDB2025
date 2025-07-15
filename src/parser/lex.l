@@ -41,6 +41,8 @@ value_float {sign}?{digit}+\.({digit}+)?
 value_string '[^']*'
 single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 
+file_name ({alpha}|\/|\.|\~)({alpha}|{digit}|_|\.|\/)*
+
 %x STATE_COMMENT
 
 %%
@@ -130,6 +132,11 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "/"     return '/';
 BETWEEN { return BETWEEN; }
 {single_op} { return yytext[0]; }
+    /* file name - 必须在 identifier 之前 */
+{file_name} {
+    yylval->sv_str = yytext;
+    return IDENTIFIER;
+}
     /* id */
 {identifier} {
     yylval->sv_str = yytext;

@@ -199,6 +199,10 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         // 处理 EXPLAIN 计划
         print_plan(x->subplan_, context);
     }
+    else if(auto x=std::dynamic_pointer_cast<LoadPlan>(plan))
+    {
+        sm_manager_->load_table(x->file_name_, x->tab_name_);
+    }
 }
 
 // 执行select语句，select语句的输出除了需要返回客户端外，还需要写入output.txt文件中
