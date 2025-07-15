@@ -351,6 +351,16 @@ namespace ast
             }
         }
     };
+
+    struct LoadStmt : public TreeNode {
+        std::string file_name;
+        std::string tab_name;
+
+        LoadStmt(std::string file_name_, std::string tab_name_) :
+                file_name(std::move(file_name_)), tab_name(std::move(tab_name_)) {}
+    };
+
+
     /**
      * HQZ: 这里对JoinExpr 进行修改，使其支持递归处理
      */

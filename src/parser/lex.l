@@ -95,6 +95,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "ASC" { return ASC; }
 "AS" {return AS; }
 "ON" { return ON; }
+"LOAD" {return LOAD;}
     /* 聚合函数 */
 "MAX" { return MAX; }
 "MIN" { return MIN; }
