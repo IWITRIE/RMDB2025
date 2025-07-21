@@ -22,7 +22,7 @@ target_link_libraries(rmdb parser execution readline pthread planner analyze com
 
 # unit_test
 add_executable(unit_test unit_test.cpp)
-target_link_libraries(unit_test storage lru_replacer record gtest_main)  # add gtest
+target_link_libraries(unit_test storage lru_replacer record common gtest_main)  # add gtest
 
 # index_test
 # 添加索引测试
