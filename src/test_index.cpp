@@ -210,7 +210,7 @@ TEST_F(BPlusTreeTest, DuplicateKeys) {
 
 // B+树大量数据测试（触发分裂）
 TEST_F(BPlusTreeTest, LargeDataSplit) {
-    const int num_keys = 1000000; 
+    const int num_keys = 10000000; 
     
     // 插入大量数据触发分裂
     for (int i = 1; i <= num_keys; ++i) {
