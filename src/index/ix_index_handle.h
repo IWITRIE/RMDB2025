@@ -171,14 +171,20 @@ public:
     int find_child(IxNodeHandle *child)
     {
         int rid_idx;
-        for (rid_idx = 0; rid_idx < page_hdr->num_key; rid_idx++)
+        for (rid_idx = 0; rid_idx <= page_hdr->num_key; rid_idx++)
         {
             if (get_rid(rid_idx)->page_no == child->get_page_no())
             {
                 break;
             }
         }
-        assert(rid_idx < page_hdr->num_key);
+        if (rid_idx > page_hdr->num_key) {
+            std::cerr << "find_child failed: child page_no=" << child->get_page_no() << " not found in parent page_no=" << get_page_no() << std::endl;
+            for (int i = 0; i <= page_hdr->num_key; ++i) {
+                std::cerr << "parent rid[" << i << "]: " << get_rid(i)->page_no << std::endl;
+            }
+        }
+        assert(rid_idx <= page_hdr->num_key);
         return rid_idx;
     }
 };
@@ -202,6 +208,15 @@ public:
     // for search
     bool get_value(const char *key, std::vector<Rid> *result, Transaction *transaction);
 
+    // 添加获取根页面的公共方法
+    page_id_t get_root_page() const { return file_hdr_->root_page_; }
+    
+    // 添加获取文件头信息的公共方法
+    const IxFileHdr* get_file_hdr() const { return file_hdr_; }
+    
+    // 添加获取文件描述符的公共方法
+    int get_fd() const { return fd_; }
+
     std::pair<IxNodeHandle *, bool> find_leaf_page(const char *key, Operation operation, Transaction *transaction,
                                                    bool find_first = false);
 
@@ -220,9 +235,14 @@ public:
     bool adjust_root(IxNodeHandle *old_root_node);
 
     void redistribute(IxNodeHandle *neighbor_node, IxNodeHandle *node, IxNodeHandle *parent, int index);
+    
+    void redistribute_internal(IxNodeHandle *neighbor_node, IxNodeHandle *node, IxNodeHandle *parent, int index);
 
     bool coalesce(IxNodeHandle **neighbor_node, IxNodeHandle **node, IxNodeHandle **parent, int index,
                   Transaction *transaction, bool *root_is_latched);
+                  
+    bool coalesce_internal(IxNodeHandle **neighbor_node, IxNodeHandle **node, IxNodeHandle **parent, int index,
+                          Transaction *transaction, bool *root_is_latched);
 
     Iid lower_bound(const char *key);
 
@@ -231,6 +251,9 @@ public:
     Iid leaf_end() const;
 
     Iid leaf_begin() const;
+
+    // for index test
+    Rid get_rid(const Iid &iid) const;
 
 private:
     // 辅助函数
@@ -252,6 +275,5 @@ private:
 
     void maintain_child(IxNodeHandle *node, int child_idx);
 
-    // for index test
-    Rid get_rid(const Iid &iid) const;
+    IxNodeHandle *split_internal(IxNodeHandle *node, char *promote_key);
 };

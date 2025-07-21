@@ -26,10 +26,10 @@ bool BufferPoolManager::find_victim_page(frame_id_t* frame_id) {
         return true;
     }
     if(this->replacer_->victim(frame_id)){
-        // if(this->pages_[*frame_id].is_dirty()){
-        //     this->disk_manager_->write_page(pages_[*frame_id].get_page_id().fd, pages_[*frame_id].id_.page_no, pages_[*frame_id].get_data(), PAGE_SIZE);
-        //     pages_[*frame_id].is_dirty_ = false;
-        // }
+        if(this->pages_[*frame_id].is_dirty()){
+            this->disk_manager_->write_page(pages_[*frame_id].get_page_id().fd, pages_[*frame_id].id_.page_no, pages_[*frame_id].get_data(), PAGE_SIZE);
+            pages_[*frame_id].is_dirty_ = false;
+        }
         page_table_.erase(pages_[*frame_id].get_page_id());
         return true;
     }
