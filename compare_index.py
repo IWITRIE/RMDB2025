@@ -18,6 +18,14 @@ RECORD_NUM = 3000
 QUERY_SAMPLE_SIZE = 200
 
 
+def measure_query_list(sql_list):
+    outputs = []
+    for sql in sql_list:
+        elapsed, out = measure_query(sql)
+        outputs.append(out.strip())
+    return outputs
+
+
 def run_client(sql: str) -> subprocess.CompletedProcess:
     sql = sql.strip()
     if not sql.endswith(";"):
@@ -30,7 +38,7 @@ def run_client(sql: str) -> subprocess.CompletedProcess:
         input=sql,
         capture_output=True,
         text=True,
-        cwd=os.path.dirname(CLIENT_BIN)
+        cwd=os.path.dirname(CLIENT_BIN),
     )
 
 
@@ -38,10 +46,10 @@ def generate_insert_sql(record_num: int):
     id2attrs = {}
     sqls = [
         "drop table warehouse;",
-        "create table warehouse (w_id int, name char(8), flo float, capacity int, location char(16));"
+        "create table warehouse (w_id int, name char(8), flo float, capacity int, location char(16));",
     ]
     for i in range(1, record_num + 1):
-        name = ''.join(random.choices("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", k=8))
+        name = "".join(random.choices("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", k=8))
         flo = float(i)
         capacity = random.randint(1, 1000)
         location = random.choice(["North", "South", "East", "West", "Central"])
@@ -108,8 +116,11 @@ def main():
         print(">> Generating queries with basic comparisons...")
         query_sql = generate_query_sql(id2attrs, QUERY_SAMPLE_SIZE)
 
+        sql_list = query_sql.splitlines()
+
         print(">> Executing queries without index...")
         t1, out1 = measure_query(query_sql)
+        out1_list = measure_query_list(sql_list)
         print(f"   ⏱️ No-index query time: {t1:.4f}s")
 
         print(">> Creating complex indexes...")
@@ -117,7 +128,7 @@ def main():
             "create index warehouse(w_id, flo);",
             "create index warehouse(capacity, flo);",
             "create index warehouse(location, capacity, flo);",
-            "create index warehouse(flo, capacity, w_id);"
+            "create index warehouse(flo, capacity, w_id);",
         ]
         for stmt in index_statements:
             res = run_client(stmt)
@@ -128,18 +139,24 @@ def main():
 
         print(">> Executing queries with indexes...")
         t2, out2 = measure_query(query_sql)
+        out2_list = measure_query_list(sql_list)
         print(f"   ⏱️ Indexed query time: {t2:.4f}s")
 
         print(">> Comparing results...")
-        if out1 == out2:
-            print("   ✅ Results match")
-        else:
-            print("   ❗ Results differ, diff:")
-            for line in difflib.unified_diff(
-                out1.splitlines(), out2.splitlines(),
-                fromfile="before_index", tofile="after_index", lineterm=""
-            ):
-                print(line)
+        for idx, (out1, out2) in enumerate(zip(out1_list, out2_list)):
+            if out1 != out2:
+                print("   --- Current indexes: ---")
+                for stmt in index_statements:
+                    print(f"      {stmt}")
+                print(f"   ❗ Results differ for SQL:\n{sql_list[idx]}")
+                for line in difflib.unified_diff(
+                    out1.splitlines(),
+                    out2.splitlines(),
+                    fromfile="before_index",
+                    tofile="after_index",
+                    lineterm="",
+                ):
+                    print(line)
 
         print(">> Cleaning up...")
         run_client("drop table warehouse;")

@@ -141,7 +141,7 @@ public:
         char *upper_key = new char[index_meta_.col_tot_len];
         build_lower_key(lower_key);
         build_upper_key(upper_key);
-        if (memcmp(upper_key, lower_key, index_meta_.col_tot_len) < 0)
+        if (compare_index_key(upper_key, lower_key, index_meta_) < 0)
         {
             is_end_ = true;
             delete[] lower_key;
@@ -640,5 +640,49 @@ private:
         default:
             return 0;
         }
+    }
+
+    // WYM：
+    // 比较 lhsKey 与 rhsKey：< 返 -1，== 返 0，> 返 1
+    int compare_index_key(const char *lhs, const char *rhs,
+                          const IndexMeta &meta)
+    {
+        int offset = 0;
+        for (int i = 0; i < meta.col_num; ++i)
+        {
+            const auto &col = meta.cols[i];
+
+            int cmp = 0;
+            switch (col.type)
+            {
+            case TYPE_INT:
+            {
+                int32_t a, b;
+                memcpy(&a, lhs + offset, 4);
+                memcpy(&b, rhs + offset, 4);
+                cmp = (a < b) ? -1 : (a > b);
+                break;
+            }
+            case TYPE_FLOAT:
+            {
+                float a, b;
+                memcpy(&a, lhs + offset, 4);
+                memcpy(&b, rhs + offset, 4);
+                cmp = (a < b) ? -1 : (a > b);
+                break;
+            }
+            case TYPE_STRING:
+            { // 定长 CHAR(n)
+                cmp = strncmp(lhs + offset, rhs + offset, col.len);
+                break;
+            }
+                /* 其他类型 … */
+            }
+
+            if (cmp != 0)
+                return cmp;    // 有差异，立即返回
+            offset += col.len; // 相等，继续比下一列
+        }
+        return 0; // 全部相等
     }
 };
