@@ -59,11 +59,7 @@ class Optimizer {
         } else if (auto x = std::dynamic_pointer_cast<ast::SetStmt>(query->parse)) {
             // Set Knob Plan
             return std::make_shared<SetKnobPlan>(x->set_knob_type_, x->bool_val_);
-        } else if(auto x = std::dynamic_pointer_cast<ast::LoadStmt>(query->parse)){
-            // Load 
-            return std::make_shared<LoadPlan>(x->file_name, x->tab_name);   
-        }
-        else {
+        } else {
             return planner_->do_planner(query, context);
         }
     }
