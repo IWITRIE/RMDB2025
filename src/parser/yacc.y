@@ -62,10 +62,10 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING LIMIT STATIC_CHECKPOINT LOAD
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING LIMIT STATIC_CHECKPOINT
 WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG BETWEEN
 // non-keywords
-%token LEQ NEQ GEQ T_EOF
+%token LEQ NEQ GEQ T_EOF 
 
 // type-specific tokens
 %token <sv_str> IDENTIFIER VALUE_STRING
@@ -76,7 +76,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 
 // specify types for non-terminal symbol
 // 一些变量的类型，对应ast.h里面
-%type <sv_node> stmt dbStmt ddl dml txnStmt setStmt //loadStmt
+%type <sv_node> stmt dbStmt ddl dml txnStmt setStmt
 %type <sv_field> field
 %type <sv_fields> fieldList
 %type <sv_type_len> type
@@ -84,7 +84,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 %type <sv_expr> expr
 %type <sv_val> value
 %type <sv_vals> valueList
-%type <sv_str> tbName colName fileName
+%type <sv_str> tbName colName
 %type <sv_strs>  colNameList
 //别名
 %type <sv_table_ref> tbName_alias
@@ -95,7 +95,7 @@ WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX A
 %type <sv_set_clause> setClause
 %type <sv_set_clauses> setClauses
 %type <sv_cond> condition
-%type <sv_conds> whereClause optWhereClause //optJoinonClause
+%type <sv_conds> whereClause optWhereClause optJoinonClause
 %type <sv_orderby_list>  order_clause opt_order_clause
 %type <sv_int> opt_limit
 %type <sv_orderby_dir> opt_asc_desc
@@ -145,10 +145,6 @@ stmt:
     |   EXPLAIN dml
     {
         $$ = std::make_shared<ExplainStmt>($2);
-    }
-    |   LOAD fileName INTO tbName
-    {
-        $$ = std::make_shared<LoadStmt>($2, $4);
     }
     ;
 
@@ -754,5 +750,4 @@ tbName_alias:
     
 tbName: IDENTIFIER;
 colName: IDENTIFIER;
-fileName: IDENTIFIER;
 %%
