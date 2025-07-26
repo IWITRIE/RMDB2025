@@ -113,6 +113,8 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "ENABLE_NESTLOOP" { return ENABLE_NESTLOOP; }
 "ENABLE_SORTMERGE" { return ENABLE_SORTMERGE; }
 "STATIC_CHECKPOINT" { return STATIC_CHECKPOINT; }
+"OUTPUT_FILE" { return OUTPUT_FILE; }
+"OFF" { return OFF; }
 "TRUE" { 
     yylval->sv_bool = true;
     return VALUE_BOOL; 

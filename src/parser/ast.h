@@ -98,6 +98,10 @@ namespace ast
     {
     };
 
+    struct SetOutputFile : public TreeNode
+    {
+    };
+
     struct ShowTables : public TreeNode
     {
     };

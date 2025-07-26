@@ -100,6 +100,11 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
             sm_manager_->show_tables(context);
             break;
         }
+        case T_SetOutputFile:
+        {
+            planner_->set_write_output_file(false);
+            break;
+        }
         case T_ShowIndex:
         {
             sm_manager_->show_index(x->tab_name_, context);
@@ -281,13 +286,18 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
     rec_printer.print_separator(context);
     // print header into file
     std::fstream outfile;
-    outfile.open("output.txt", std::ios::out | std::ios::app);
-    outfile << "|";
-    for (int i = 0; i < sel_name_for_print.size(); ++i)
+    bool enable_output = planner_->is_write_output_file();
+    if(enable_output)
     {
-        outfile << " " << sel_name_for_print[i] << " |";
+        outfile.open("output.txt", std::ios::out | std::ios::app);
+        outfile << "|";
+        for (int i = 0; i < sel_name_for_print.size(); ++i)
+        {
+            outfile << " " << sel_name_for_print[i] << " |";
+        }
+        outfile << "\n";
     }
-    outfile << "\n";
+    
 
     // Print records
     size_t num_rec = 0;
@@ -368,15 +378,28 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
         // print record into buffer
         rec_printer.print_record(columns, context);
         // print record into file
-        outfile << "|";
-        for (int i = 0; i < columns.size(); ++i)
+        if(enable_output)
         {
-            outfile << " " << columns[i] << " |";
+            outfile << "|";
+            for (int i = 0; i < columns.size(); ++i)
+            {
+                outfile << " " << columns[i] << " |";
+            }
+            outfile << "\n";
         }
-        outfile << "\n";
+        // outfile << "|";
+        // for (int i = 0; i < columns.size(); ++i)
+        // {
+        //     outfile << " " << columns[i] << " |";
+        // }
+        // outfile << "\n";
+        
         num_rec++;
     }
-    outfile.close();
+    
+    if (enable_output)
+        outfile.close();
+
     // Print footer into buffer
     rec_printer.print_separator(context);
     // Print record count into buffer
