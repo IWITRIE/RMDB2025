@@ -585,3 +585,61 @@ void SmManager::flush_database()
         entry.second = ix_manager_->open_index(table_name, cols);
     }
 }
+
+void SmManager::load_table(const std::string &file_name, const std::string &tab_name)
+{
+    std::ifstream csv_data(file_name, std::ios::in);
+    auto fh = fhs_[tab_name].get();
+    TabMeta &tab = db_.get_table(tab_name);
+    if (!csv_data.is_open())
+    {
+        throw InternalError("fail to open file");
+    }
+    std::string line;
+    std::string word;
+    getline(csv_data, line);
+    std::istringstream sin;
+    RmRecord rec(fh->get_file_hdr().record_size);
+    // char *key = new char[tab.get_col_total_len()];
+    std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+    auto &indexes = tab.indexes;
+    std::vector<IxIndexHandle *> ihs;
+    for (auto &index : indexes)
+    {
+        ihs.push_back(ihs_.at(ix_manager_->get_index_name(tab_name, index.cols)).get());
+    }
+    // 读取每一行数据
+    while (getline(csv_data, line))
+    {
+        sin.clear();
+        sin.str(line);
+        int curr = 0;
+        while (getline(sin, word, ','))
+        {
+            Value curr_value;
+            curr_value.set_str(word);
+            curr_value.tocast(tab.cols[curr].type);
+            auto &col = tab.cols[curr];
+            curr_value.init_raw(col.len);
+            memcpy(rec.data + col.offset, curr_value.raw->data, col.len);
+            curr++;
+        }
+        Rid rid = fh->insert_record(rec.data, nullptr);
+        // 插入索引
+        for (size_t i = 0; i < indexes.size(); ++i)
+        {
+            auto &index = indexes[i];
+            auto &ih = ihs[i];
+            int offset = 0;
+            for (size_t j = 0; j < (size_t)index.col_num; ++j)
+            {
+                memcpy(key + offset, rec.data + index.cols[j].offset, index.cols[j].len);
+                offset += index.cols[j].len;
+            }
+            bool success;
+            ih->insert_entry(key, rid, nullptr);
+        }
+    }
+    csv_data.close();
+    // delete key;
+}

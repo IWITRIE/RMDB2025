@@ -38,6 +38,7 @@ typedef enum PlanTag{
     T_Transaction_commit,
     T_Transaction_abort,
     T_Checkpoint,
+    T_LoadFile,
     T_Transaction_rollback,
     T_SeqScan,
     T_IndexScan,
@@ -281,6 +282,20 @@ class ExplainPlan : public Plan
         std::shared_ptr<Plan> subplan_;
 };
 
+class LoadPlan : public Plan
+{
+    public:
+        LoadPlan(PlanTag tag, std::string file_name, std::string tab_name)
+        {
+            Plan::tag = tag;
+            file_name_ = std::move(file_name);
+            tab_name_ = std::move(tab_name);
+        }
+        ~LoadPlan(){}
+        std::string file_name_;
+        std::string tab_name_;
+};
+
 class plannerInfo{
     //记录plan的信息
     public:
@@ -294,3 +309,5 @@ class plannerInfo{
     plannerInfo(std::shared_ptr<ast::SelectStmt> parse_):parse(std::move(parse_)){}
 
 };
+
+

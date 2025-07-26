@@ -173,6 +173,9 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
             break;
         }
     }
+    else if (auto x = std::dynamic_pointer_cast<LoadPlan>(plan)) {
+        sm_manager_->load_table(x->file_name_, x->tab_name_);
+    }
     else if (auto x = std::dynamic_pointer_cast<SetKnobPlan>(plan))
     {
         switch (x->set_knob_type_)

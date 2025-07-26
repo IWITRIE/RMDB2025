@@ -39,6 +39,7 @@ identifier {alpha}(_|{alpha}|{digit})*
 value_int {sign}?{digit}+
 value_float {sign}?{digit}+\.({digit}+)?
 value_string '[^']*'
+path [^ ]*\.csv
 single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 
 %x STATE_COMMENT
@@ -79,6 +80,9 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "FLOAT" { return FLOAT; }
     /* 时间类型 */
 "TIMESTAMP" { return TIMESTAMP; }
+
+"LOAD" { return LOAD; }
+
 "DATE" { return DATE; }
 "TIME" { return TIME; }
 "YEAR" { return YEAR; }
@@ -128,6 +132,10 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "*"     return '*';
 "/"     return '/';
 BETWEEN { return BETWEEN; }
+{path} {
+    yylval->sv_str = std::string(yytext);
+    return PATH;
+}
 {single_op} { return yytext[0]; }
     /* id */
 {identifier} {
