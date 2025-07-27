@@ -186,7 +186,8 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
  * @param {Rid&} rid 要插入记录的位置
  * @param {char*} buf 要插入记录的数据
  */
-void RmFileHandle::insert_record(const Rid& rid, char* buf) {
+void RmFileHandle::insert_record(const Rid& rid, char* buf, Context* context) {
+    // 1. 基础插入操作
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
     char *slot = page_handle.get_slot(rid.slot_no);
     memcpy(slot, buf, file_hdr_.record_size);
@@ -196,12 +197,40 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf) {
         Bitmap::set(page_handle.bitmap, rid.slot_no);
     }
 
-    // 注意考虑插入一条记录后页面已满的情况，需要更新file_hdr_.first_free_page_no
-    if (page_handle.page_hdr->num_records == file_hdr_.num_records_per_page)
-    {
-        file_hdr_.first_free_page_no = page_handle.page_hdr->next_free_page_no; // 更新文件头中的第一个空闲页号
-        // 这里要改吗？？？
+    // 2. 页面满时的处理
+    if (page_handle.page_hdr->num_records == file_hdr_.num_records_per_page) {
+        file_hdr_.first_free_page_no = page_handle.page_hdr->next_free_page_no;
         page_handle.page_hdr->next_free_page_no = RM_NO_PAGE;
+    }
+
+    // 3. MVCC版本链维护
+    if(context && context->txn_ && context->txn_mgr_ && 
+       context->txn_mgr_->get_concurrency_mode() == ConcurrencyMode::MVCC) {
+        
+        auto txn = context->txn_;
+        auto txn_mgr = context->txn_mgr_;
+
+        // 创建撤销日志
+        UndoLog undo_log;
+        undo_log.is_deleted_ = false;  
+        undo_log.is_inserted_ = true;  // 标记为插入操作
+        undo_log.tuple_test_ = new RmRecord(file_hdr_.record_size, buf);
+        undo_log.rid_ = rid;
+        undo_log.ts_ = INVALID_TS;  // 时间戳在commit时设置
+        undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+
+        // 获取当前版本链并设置前一个版本
+        auto version_link_opt = txn_mgr->GetVersionLink(rid);
+        if(version_link_opt.has_value()) {
+            undo_log.prev_version_ = version_link_opt->prev_;
+        }
+
+        // 添加撤销日志到事务
+        UndoLink undo_link = txn->AppendUndoLog(undo_log);
+
+        // 更新版本链
+        VersionUndoLink new_version_link{undo_link, true};  // in_progress_=true表示事务未提交
+        txn_mgr->UpdateVersionLink(rid, new_version_link);
     }
 
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);

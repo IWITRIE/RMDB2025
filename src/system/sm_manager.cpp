@@ -474,7 +474,7 @@ void SmManager::rollback_insert(const std::string &table_name, Rid &rid, Context
 void SmManager::rollback_delete(const std::string &table_name, Rid &rid, RmRecord &record, Context *context)
 {
     auto file_handle = fhs_.at(table_name).get();
-    file_handle->insert_record(rid, record.data);
+    file_handle->insert_record(rid, record.data,context);
 
     auto page_handle = file_handle->fetch_page_handle(rid.page_no);
     page_handle.page->set_page_lsn(context->txn_->get_prev_lsn());
