@@ -600,8 +600,8 @@ void SmManager::load_table(const std::string &file_name, const std::string &tab_
     getline(csv_data, line);
     std::istringstream sin;
     RmRecord rec(fh->get_file_hdr().record_size);
-    // char *key = new char[tab.get_col_total_len()];
-    std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+    char *key = new char[tab.get_col_total_len()];
+    // std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
     auto &indexes = tab.indexes;
     std::vector<IxIndexHandle *> ihs;
     for (auto &index : indexes)
@@ -641,5 +641,5 @@ void SmManager::load_table(const std::string &file_name, const std::string &tab_
         }
     }
     csv_data.close();
-    // delete key;
+    delete key;
 }
