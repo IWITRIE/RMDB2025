@@ -16,78 +16,102 @@ See the Mulan PSL v2 for more details. */
  * @param {Context*} context
  * @return {unique_ptr<RmRecord>} rid对应的记录对象指针
  */
-std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context,bool is_parent) const {
-    if(is_parent||!context||!context->txn_||!context->txn_mgr_||context->txn_mgr_->get_concurrency_mode()!=ConcurrencyMode::MVCC){
-        // 1. 获取指定记录所在的page handle
+std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* context, bool is_parent) const {
+    // 非MVCC模式直接返回记录
+    if(is_parent || !context || !context->txn_ || !context->txn_mgr_ || 
+       context->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
         RmPageHandle page_handle = fetch_page_handle(rid.page_no);
-        // 2. 初始化一个指向RmRecord的指针（赋值其内部的data和size）
         char *slot = page_handle.get_slot(rid.slot_no);
-        int record_size = file_hdr_.record_size;
-        std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
+        std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(file_hdr_.record_size, slot);
         buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
         return record;
     }
-    //1. 获取当前的记录
-    auto txn=context->txn_;
-    auto txn_mgr=context->txn_mgr_;
-    auto page_handle=fetch_page_handle(rid.page_no);
-    auto slot =page_handle.get_slot(rid.slot_no);
-    int record_size = file_hdr_.record_size;
-    std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
-    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
-    // 2. 获取版本链
-    auto version_link_opt=txn_mgr->GetVersionLink(rid);
-    if(!version_link_opt.has_value()){
-        // 如果没有版本链
+
+    auto txn = context->txn_;
+    auto txn_mgr = context->txn_mgr_;
+
+    // 获取版本链
+    auto version_link_opt = txn_mgr->GetVersionLink(rid);
+    if(!version_link_opt.has_value()) {
+        // 无版本链,直接返回当前记录
+        RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+        char *slot = page_handle.get_slot(rid.slot_no);
+        std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(file_hdr_.record_size, slot);
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
         return record;
     }
-    // 3. 遍历版本链，查找可见版本
-    auto version_link = version_link_opt.value();
-    UndoLink current_link = version_link.prev_;
-    RmRecord* lastest_record=nullptr;
 
-    while(true) {
-        // 获取当前版本的UndoLog
-        auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
-        if(!undo_log_opt.has_value()) {
-            // UndoLog不存在，返回当前记录
-            return record;
-        }
-        auto undo_log = undo_log_opt.value();
+    // 获取最新版本记录
+    RmPageHandle page_handle = fetch_page_handle(rid.page_no);
+    char *slot = page_handle.get_slot(rid.slot_no);
+    std::unique_ptr<RmRecord> latest_record = std::make_unique<RmRecord>(file_hdr_.record_size, slot);
+    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
 
-        // 检查版本可见性
-        bool is_visible = false;
-        if(current_link.prev_txn_ == txn->get_transaction_id()) {
-            // 如果是当前事务创建的版本，对当前事务可见
-            is_visible = true;
-        } else if(undo_log.ts_ != INVALID_TS && undo_log.ts_ <= txn->get_read_ts()) {
-            // 如果是其他事务已提交的版本，且提交时间戳小于等于当前事务的读时间戳，则可见
-            is_visible = true;
+    // 检查最新版本的可见性
+    if(version_link_opt->in_progress_) {
+        // 最新版本是未提交事务的修改
+        if(version_link_opt->prev_.prev_txn_ != txn->get_transaction_id()) {
+            // 不是当前事务的修改,需要查找历史版本
+            latest_record = nullptr;
         }
-        if(is_visible) {
-            // 找到可见版本
-            if(undo_log.is_deleted_) {
-                // 如果是删除标记，对当前事务该记录不可见
-                return nullptr;//要在调用getrecord上添加nullptr的处理！！！
-            }
-            if(lastest_record)return std::make_unique<RmRecord>(*lastest_record);
-            else return record;
+    } else {
+        // 最新版本是已提交事务的修改
+        auto latest_undo_log_opt = txn_mgr->GetUndoLogOptional(version_link_opt->prev_);
+        if(latest_undo_log_opt.has_value() && latest_undo_log_opt->ts_ > txn->get_read_ts()) {
+            // 提交时间戳大于读时间戳,需要查找历史版本
+            latest_record = nullptr;
         }
-        lastest_record=undo_log.tuple_test_;
-        // 继续查找更早的版本
-        if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
-            // 没有更早的版本了
-            if(undo_log.is_inserted_)return nullptr;
-            break;
-        }
-        current_link = undo_log.prev_version_;
     }
 
-    //找不到也要返回nullptr
-    return std::make_unique<RmRecord>(*lastest_record);
-    return nullptr;
-}
+    // 如果最新版本不可见,遍历版本链查找可见版本
+    if(!latest_record) {
+        auto current_link = version_link_opt->prev_;
+        while(true) {
+            auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
+            if(!undo_log_opt.has_value()) {
+                break;
+            }
+            
+            auto& undo_log = undo_log_opt.value();
+            bool is_visible = false;
 
+            if(current_link.prev_txn_ == txn->get_transaction_id()) {
+                // 当前事务的修改可见
+                is_visible = true;
+            } else {
+                // 检查已提交版本的时间戳
+                auto version_opt = txn_mgr->GetVersionLink(rid);
+                if(version_opt.has_value() && !version_opt->in_progress_ && 
+                   undo_log.ts_ <= txn->get_read_ts()) {
+                    is_visible = true;
+                }
+            }
+
+            if(is_visible) {
+                if(undo_log.is_deleted_) {
+                    return nullptr; // 记录已删除
+                }
+                if(undo_log.is_inserted_) {
+                    // 插入操作需要检查时间戳
+                    if(undo_log.ts_ > txn->get_read_ts()) {
+                        return nullptr;
+                    }
+                    return std::make_unique<RmRecord>(*undo_log.tuple_test_);
+                }
+                // 更新操作,返回该版本
+                return std::make_unique<RmRecord>(*undo_log.tuple_test_);
+            }
+
+            if(undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID) {
+                break;
+            }
+            current_link = undo_log.prev_version_;
+        }
+    }
+
+    // 返回最新版本或nullptr
+    return latest_record;
+}
 /**
  * @description: 在当前表中插入一条记录，不指定插入位置
  * @param {char*} buf 要插入的记录的数据
