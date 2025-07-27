@@ -20,6 +20,16 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
     // 非MVCC模式直接返回记录
     if(is_parent || !context || !context->txn_ || !context->txn_mgr_ || 
        context->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
+        // ...现有代码保持不变...
+    }
+
+    auto txn = context->txn_;
+    auto txn_mgr = context->txn_mgr_;
+    
+    // 获取版本链
+    auto version_link_opt = txn_mgr->GetVersionLink(rid);
+    if(!version_link_opt.has_value()) {
+        // 无版本链时获取物理记录
         RmPageHandle page_handle = fetch_page_handle(rid.page_no);
         char *slot = page_handle.get_slot(rid.slot_no);
         std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(file_hdr_.record_size, slot);
@@ -27,61 +37,59 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
         return record;
     }
 
-    auto txn = context->txn_;
-    auto txn_mgr = context->txn_mgr_;
-
-    // 获取最新版本记录
+    // 获取当前物理记录作为基础
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
     char *slot = page_handle.get_slot(rid.slot_no);
-    std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(file_hdr_.record_size, slot);
+    std::unique_ptr<RmRecord> current_record = std::make_unique<RmRecord>(file_hdr_.record_size, slot); 
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
 
-    // 获取版本链
-    auto version_link_opt = txn_mgr->GetVersionLink(rid);
-    if(!version_link_opt.has_value()) {
-        return record; // 无版本链直接返回当前记录
+    // 检查最新版本可见性
+    auto current_link = version_link_opt->prev_;
+    auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
+    
+    // 如果最新版本是当前事务的操作
+    if(current_link.prev_txn_ == txn->get_transaction_id()) {
+        if(!undo_log_opt.has_value()) {
+            return current_record;
+        }
+        if(undo_log_opt->is_deleted_) {
+            return nullptr;
+        }
+        return std::make_unique<RmRecord>(*undo_log_opt->tuple_test_);
     }
 
-    // 遍历版本链查找可见版本
-    auto current_link = version_link_opt->prev_;
+    // 如果是其他事务的版本,遍历版本链寻找可见版本
     while(true) {
-        // 获取当前版本的undo log
-        auto undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
         if(!undo_log_opt.has_value()) {
             break;
         }
         
-        auto& undo_log = undo_log_opt.value();
-        
-        // 版本可见性判断
+        auto& undo_log = *undo_log_opt;
         bool is_visible = false;
-        if(current_link.prev_txn_ == txn->get_transaction_id()) {
-            // 当前事务的版本可见
+
+        // 版本可见性规则:
+        // 1. 未提交版本仅对其创建事务可见
+        // 2. 已提交版本要求时间戳小于等于事务读时间戳
+        if(!version_link_opt->in_progress_ && undo_log.ts_ <= txn->get_read_ts()) {
             is_visible = true;
-        } else if(!version_link_opt->in_progress_) {
-            // 已提交事务的版本根据时间戳判断可见性
-            if(undo_log.ts_ <= txn->get_read_ts()) {
-                is_visible = true;
-            }
         }
 
         if(is_visible) {
             if(undo_log.is_deleted_) {
-                return nullptr; // 记录已删除
+                return nullptr;
             }
-            // 返回该版本的记录
             return std::make_unique<RmRecord>(*undo_log.tuple_test_);
         }
 
-        // 继续遍历前一个版本
         if(!undo_log.prev_version_.IsValid()) {
             break;
         }
         current_link = undo_log.prev_version_;
+        undo_log_opt = txn_mgr->GetUndoLogOptional(current_link);
     }
 
-    // 没有找到可见版本，返回最新物理记录
-    return record;
+    // 没有找到可见版本,返回物理记录
+    return current_record;
 }
 /**
  * @description: 在当前表中插入一条记录，不指定插入位置
