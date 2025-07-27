@@ -641,5 +641,5 @@ void SmManager::load_table(const std::string &file_name, const std::string &tab_
         }
     }
     csv_data.close();
-    delete key;
+    delete[] key;
 }
