@@ -373,12 +373,16 @@ std::shared_ptr<Plan> Planner::generate_select_plan(std::shared_ptr<Query> query
      * HQZ: 在这里实现投影下推，刚刚发现已经实现 了下推
      */
     if (auto projection_plan = std::dynamic_pointer_cast<ProjectionPlan>(plannerRoot)) {
-        if(!query->has_aggr && query->group_cols.empty()){
-            // 收集顶层投影所需的列
-            std::set<std::string> required_columns = get_columns_from_tabcols(projection_plan->sel_cols_);
-            // 应用投影下推
-            if(!projection_plan->is_select_all_)projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
+        // 收集顶层投影所需的列
+        std::set<std::string> required_columns = get_columns_from_tabcols(projection_plan->sel_cols_);
+        std::set<std::string> group_columns = get_columns_from_tabcols(projection_plan->group_cols_);
+        required_columns.insert(group_columns.begin(), group_columns.end());
+        for(auto&having_conds:projection_plan->having_conds_){
+            std::string col=having_conds.lhs_col.tab_name+"."+having_conds.lhs_col.col_name;
+            required_columns.insert(col);
         }
+        // 应用投影下推
+        if(!projection_plan->is_select_all_)projection_plan->subplan_ = apply_projection_pushdown(projection_plan->subplan_, required_columns);
     }
     /**
      * HQZ: 在这里添加调用添加FILTER 的问题
@@ -1025,13 +1029,18 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         
         // 3. 合并所有需要的列
         std::set<std::string> all_needed_columns = required_columns;
-
+        bool is_count_all = false;
+        for (auto it:all_needed_columns) {
+            if(it.find("*")!=std::string::npos){
+                is_count_all = true;
+            }
+        }
         
         // 3. 根据需要的列创建投影列表
         for (const auto& col_meta : scan_plan->cols_) {
             std::string full_col_name = scan_plan->tab_name_ + "." + col_meta.name;
             
-            if (all_needed_columns.count(full_col_name) > 0) {
+            if (all_needed_columns.count(full_col_name) > 0||is_count_all) {
                 TabCol tab_col;
                 tab_col.tab_name = scan_plan->tab_name_;
                 tab_col.col_name = col_meta.name;
@@ -1086,13 +1095,13 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         return plan;
     } 
     //当实现聚合函数下推之后
-    // else if (auto sort_plan = std::dynamic_pointer_cast<SortPlan>(plan)) {
-    //     // 对于排序节点，向下传递排序列
-    //     auto sort_columns = get_columns_from_tabcols(sort_plan->sort_cols_);
+    else if (auto sort_plan = std::dynamic_pointer_cast<SortPlan>(plan)) {
+        // 对于排序节点，向下传递排序列
+        auto sort_columns = get_columns_from_tabcols(sort_plan->sort_cols_);
         
-    //     sort_plan->subplan_ = apply_projection_pushdown(sort_plan->subplan_, sort_columns);
-    //     return plan;
-    // }
+        sort_plan->subplan_ = apply_projection_pushdown(sort_plan->subplan_, sort_columns);
+        return plan;
+    }
     
     return plan;
 }
@@ -1172,10 +1181,8 @@ std::set<std::string> Planner::get_columns_from_tabcols(const std::vector<TabCol
     std::set<std::string> columns;
     
     for (const auto& col : cols) {
-        if (col.col_name != "*") {  // 排除select *的情况
-            std::string full_col_name = col.tab_name + "." + col.col_name;
-            columns.insert(full_col_name);
-        }
+        std::string full_col_name = col.tab_name + "." + col.col_name;
+        columns.insert(full_col_name);
     }
     
     return columns;
