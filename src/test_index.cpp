@@ -210,7 +210,7 @@ TEST_F(BPlusTreeTest, DuplicateKeys) {
 
 // B+树大量数据测试（触发分裂）
 TEST_F(BPlusTreeTest, LargeDataSplit) {
-    const int num_keys = 10000000; 
+    const int num_keys = 100000000; 
     
     // 插入大量数据触发分裂
     for (int i = 1; i <= num_keys; ++i) {
@@ -277,7 +277,7 @@ TEST_F(BPlusTreeTest, BoundaryValues) {
 
 // B+树混合操作测试
 TEST_F(BPlusTreeTest, MixedOperations) {
-    const int N = 1000000;
+    const int N = 10000000;
     std::vector<int> keys;
     for (int i = 1; i <= N; ++i) {
         keys.push_back(i);

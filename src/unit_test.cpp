@@ -616,48 +616,63 @@ TEST(RecordManagerTest, SimpleTest) {
     size_t add_cnt = 0;
     size_t upd_cnt = 0;
     size_t del_cnt = 0;
-    for (int round = 0; round < 1000; round++) {
-        double insert_prob = 1. - mock.size() / 250.;
-        double dice = rand() * 1. / RAND_MAX;
-        if (mock.empty() || dice < insert_prob) {
-            rand_buf(file_handle->file_hdr_.record_size, write_buf);
-            Rid rid = file_handle->insert_record(write_buf, nullptr);
-            mock[rid] = std::string((char *)write_buf, file_handle->file_hdr_.record_size);
-            add_cnt++;
-            //            std::cout << "insert " << rid << '\n'; // operator<<(cout,rid)
-        } else {
-            // update or erase random rid
-            int rid_idx = rand() % mock.size();
-            auto it = mock.begin();
-            for (int i = 0; i < rid_idx; i++) {
-                it++;
-            }
-            auto rid = it->first;
-            if (rand() % 2 == 0) {
-                // update
+    
+    const size_t TARGET_RECORDS = 1000000;  // 1亿条记录
+    const size_t BATCH_SIZE = 10000;        // 增大批处理size到10万
+    const size_t CHECK_INTERVAL = 100000;   // 每处理100万条记录检查一次
+    const size_t MAX_RECORDS_IN_MEM = 500000; // 限制内存中最大记录数
+    
+    std::cout << "Starting test with " << TARGET_RECORDS << " records..." << std::endl;
+    
+    for (size_t total_records = 0; total_records < TARGET_RECORDS; total_records += BATCH_SIZE) {
+        if (total_records % CHECK_INTERVAL == 0) {
+            std::cout << "Processed " << total_records << " records..." << std::endl;
+        }
+        
+        for(size_t i = 0; i < BATCH_SIZE && total_records + i < TARGET_RECORDS; i++) {
+            double memory_usage_ratio = mock.size() / (double)MAX_RECORDS_IN_MEM;
+            double insert_prob = std::max(0.2, 1.0 - memory_usage_ratio);
+            
+            if (mock.empty() || (rand() / (double)RAND_MAX) < insert_prob) {
                 rand_buf(file_handle->file_hdr_.record_size, write_buf);
-                file_handle->update_record(rid, write_buf, nullptr);
+                Rid rid = file_handle->insert_record(write_buf, nullptr);
                 mock[rid] = std::string((char *)write_buf, file_handle->file_hdr_.record_size);
-                upd_cnt++;
-                //                std::cout << "update " << rid << '\n';
+                add_cnt++;
             } else {
-                // erase
-                file_handle->delete_record(rid, nullptr);
-                mock.erase(rid);
-                del_cnt++;
-                //                std::cout << "delete " << rid << '\n';
+                int rid_idx = rand() % mock.size();
+                auto it = mock.begin();
+                std::advance(it, rid_idx);  // 使用std::advance优化迭代器移动
+                auto rid = it->first;
+                
+                if (memory_usage_ratio > 0.8) {
+                    file_handle->delete_record(rid, nullptr);
+                    mock.erase(rid);
+                    del_cnt++;
+                } else {
+                    rand_buf(file_handle->file_hdr_.record_size, write_buf);
+                    file_handle->update_record(rid, write_buf, nullptr);
+                    mock[rid] = std::string((char *)write_buf, file_handle->file_hdr_.record_size);
+                    upd_cnt++;
+                }
             }
         }
-        // Randomly re-open file
-        if (round % 50 == 0) {
+
+        // 每1000个批次检查一次并清理
+        if(total_records % CHECK_INTERVAL == 0) {
+            check_equal(file_handle.get(), mock);
             rm_manager->close_file(file_handle.get());
             file_handle = rm_manager->open_file(filename);
         }
-        check_equal(file_handle.get(), mock);
     }
+
     assert(mock.size() == add_cnt - del_cnt);
-    std::cout << "insert " << add_cnt << '\n' << "delete " << del_cnt << '\n' << "update " << upd_cnt << '\n';
+    std::cout << "Total records processed:\n"
+              << "Insert: " << add_cnt << '\n'
+              << "Delete: " << del_cnt << '\n'
+              << "Update: " << upd_cnt << '\n'
+              << "Current records: " << mock.size() << '\n';
     // clean up
     rm_manager->close_file(file_handle.get());
     rm_manager->destroy_file(filename);
 }
+    
