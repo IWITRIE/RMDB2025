@@ -80,10 +80,10 @@ int yylex(YYSTYPE *yylval, YYLTYPE *yylloc);
 
 void yyerror(YYLTYPE *locp, const char* s) {
     std::cerr << "Parser Error at line " << locp->first_line << " column " << locp->first_column << ": " << s << std::endl;
-    // std::fstream outfile;
-    // outfile.open("output.txt", std::ios::out | std::ios::app);
-    // outfile << "failure\n";
-    // outfile.close();
+    std::fstream outfile;
+    outfile.open("output.txt", std::ios::out | std::ios::app);
+    outfile << "failure\n";
+    outfile.close();
 }
 
 using namespace ast;
