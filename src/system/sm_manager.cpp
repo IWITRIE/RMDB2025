@@ -8,6 +8,17 @@ EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
 MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 See the Mulan PSL v2 for more details. */
 
+/*--------- 可放在 sm_manager.cpp 顶部，一劳永逸 ---------*/
+#if __has_include(<charconv>)          &&  \
+    defined(__cpp_lib_to_chars)        &&  \
+    (__cpp_lib_to_chars >= 201611L)
+#include <charconv>
+#define HAS_STD_FROM_CHARS 1
+#else
+#include <cstdlib> // strtol / strtoll
+#define HAS_STD_FROM_CHARS 0
+#endif
+
 #include "sm_manager.h"
 
 #include <sys/stat.h>
@@ -19,8 +30,7 @@ See the Mulan PSL v2 for more details. */
 #include "record/rm.h"
 #include "record_printer.h"
 
-#include "csv.h"    // fast-cpp-csv-parser
-#include <charconv> // std::from_chars
+#include "csv.h" // fast-cpp-csv-parser
 #include <cstdlib>
 #include <memory>
 #include <vector>
@@ -701,23 +711,30 @@ void SmManager::load_table(const std::string &file_name,
 
                 switch (col.type)
                 {
-                /* === (1) 整型列 === */
+                /* ---------- INT ---------- */
                 case TYPE_INT:
                 {
                     int v = 0;
-                    std::from_chars(start, p, v); // C++17 integers
+#if HAS_STD_FROM_CHARS
+                    std::from_chars(start, p, v);
+#else
+                    char saved = *p;
+                    *p = '\0';
+                    v = static_cast<int>(std::strtol(start, nullptr, 10));
+                    *p = saved;
+#endif
                     std::memcpy(rec.data + col.offset, &v, sizeof(int));
                     break;
                 }
 
-                /* === (2) 浮点列 === */
+                /* ---------- FLOAT ---------- */
                 case TYPE_FLOAT:
                 {
                     float v = 0.f;
-                    char saved = *p; // 保存 ',' 或 '\0'
-                    *p = '\0';       // 暂设 C-string 终结
+                    char saved = *p;
+                    *p = '\0';
                     v = std::strtof(start, nullptr);
-                    *p = saved; // 恢复原字符
+                    *p = saved;
                     std::memcpy(rec.data + col.offset, &v, sizeof(float));
                     break;
                 }
