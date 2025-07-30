@@ -19,6 +19,12 @@ See the Mulan PSL v2 for more details. */
 #include "record/rm.h"
 #include "record_printer.h"
 
+#include "csv.h"    // fast-cpp-csv-parser
+#include <charconv> // std::from_chars
+#include <cstdlib>
+#include <memory>
+#include <vector>
+
 /**
  * @description: 判断是否为一个文件夹
  * @return {bool} 返回是否为一个文件夹
@@ -474,7 +480,7 @@ void SmManager::rollback_insert(const std::string &table_name, Rid &rid, Context
 void SmManager::rollback_delete(const std::string &table_name, Rid &rid, RmRecord &record, Context *context)
 {
     auto file_handle = fhs_.at(table_name).get();
-    file_handle->insert_record(rid, record.data,context);
+    file_handle->insert_record(rid, record.data, context);
 
     auto page_handle = file_handle->fetch_page_handle(rid.page_no);
     page_handle.page->set_page_lsn(context->txn_->get_prev_lsn());
@@ -586,64 +592,176 @@ void SmManager::flush_database()
     }
 }
 
-void SmManager::load_table(const std::string &file_name, const std::string &tab_name)
+// void SmManager::load_table(const std::string &file_name, const std::string &tab_name)
+// {
+//     if (!db_.is_table(tab_name))
+//     {
+//         throw TableNotFoundError(tab_name);
+//     }
+//     std::ifstream csv_data(file_name, std::ios::in);
+//     auto fh = fhs_[tab_name].get();
+//     TabMeta &tab = db_.get_table(tab_name);
+//     if (!csv_data.is_open())
+//     {
+//         throw InternalError("fail to open file");
+//     }
+//     std::string line;
+//     std::string word;
+//     getline(csv_data, line);
+//     std::istringstream sin;
+//     RmRecord rec(fh->get_file_hdr().record_size);
+//     char *key = new char[tab.get_col_total_len()];
+//     // std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+//     auto &indexes = tab.indexes;
+//     std::vector<IxIndexHandle *> ihs;
+//     for (auto &index : indexes)
+//     {
+//         ihs.push_back(ihs_.at(ix_manager_->get_index_name(tab_name, index.cols)).get());
+//     }
+//     // 读取每一行数据
+//     while (getline(csv_data, line))
+//     {
+//         sin.clear();
+//         sin.str(line);
+//         int curr = 0;
+//         while (getline(sin, word, ','))
+//         {
+//             Value curr_value;
+//             curr_value.set_str(word);
+//             curr_value.tocast(tab.cols[curr].type);
+//             auto &col = tab.cols[curr];
+//             curr_value.init_raw(col.len);
+//             memcpy(rec.data + col.offset, curr_value.raw->data, col.len);
+//             curr++;
+//         }
+//         Rid rid = fh->insert_record(rec.data, nullptr);
+//         // 插入索引
+//         for (size_t i = 0; i < indexes.size(); ++i)
+//         {
+//             auto &index = indexes[i];
+//             auto &ih = ihs[i];
+//             int offset = 0;
+//             for (size_t j = 0; j < (size_t)index.col_num; ++j)
+//             {
+//                 memcpy(key + offset, rec.data + index.cols[j].offset, index.cols[j].len);
+//                 offset += index.cols[j].len;
+//             }
+//             bool success;
+//             ih->insert_entry(key, rid, nullptr);
+//         }
+//     }
+//     csv_data.close();
+//     delete[] key;
+// }
+
+void SmManager::load_table(const std::string &file_name,
+                           const std::string &tab_name)
 {
+    /**************** 0. 基本校验 ****************/
     if (!db_.is_table(tab_name))
-    {
         throw TableNotFoundError(tab_name);
-    }
-    std::ifstream csv_data(file_name, std::ios::in);
+
     auto fh = fhs_[tab_name].get();
     TabMeta &tab = db_.get_table(tab_name);
-    if (!csv_data.is_open())
-    {
-        throw InternalError("fail to open file");
-    }
-    std::string line;
-    std::string word;
-    getline(csv_data, line);
-    std::istringstream sin;
+
+    /**************** 1. LineReader 构造 ****************/
+    io::LineReader lr(file_name.c_str()); // 文件打不开将抛 io::error::can_not_open_file
+    char *header = lr.next_line();        // 跳过首行 (列名)
+    if (!header)
+        return; // 空文件直接返回
+
+    /**************** 2. 预创建缓冲 ****************/
     RmRecord rec(fh->get_file_hdr().record_size);
-    char *key = new char[tab.get_col_total_len()];
-    // std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+
+    // 按表最大索引键长度申请一次性缓冲
+    std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+
+    // 索引句柄缓存
     auto &indexes = tab.indexes;
     std::vector<IxIndexHandle *> ihs;
-    for (auto &index : indexes)
+    ihs.reserve(indexes.size());
+    for (auto &idx : indexes)
+        ihs.push_back(
+            ihs_.at(ix_manager_->get_index_name(tab_name, idx.cols)).get());
+
+    /**************** 3. 主循环：逐行读取 ****************/
+    while (char *line = lr.next_line())
     {
-        ihs.push_back(ihs_.at(ix_manager_->get_index_name(tab_name, index.cols)).get());
-    }
-    // 读取每一行数据
-    while (getline(csv_data, line))
-    {
-        sin.clear();
-        sin.str(line);
-        int curr = 0;
-        while (getline(sin, word, ','))
+        char *p = line;
+        char *start = line;
+        int col_id = 0;
+
+        /* -------- 3.1 逐字段解析 -------- */
+        while (true)
         {
-            Value curr_value;
-            curr_value.set_str(word);
-            curr_value.tocast(tab.cols[curr].type);
-            auto &col = tab.cols[curr];
-            curr_value.init_raw(col.len);
-            memcpy(rec.data + col.offset, curr_value.raw->data, col.len);
-            curr++;
+            if (*p == ',' || *p == '\0')
+            {
+                size_t len = static_cast<size_t>(p - start);
+                const ColMeta &col = tab.cols[col_id];
+
+                switch (col.type)
+                {
+                /* === (1) 整型列 === */
+                case TYPE_INT:
+                {
+                    int v = 0;
+                    std::from_chars(start, p, v); // C++17 integers
+                    std::memcpy(rec.data + col.offset, &v, sizeof(int));
+                    break;
+                }
+
+                /* === (2) 浮点列 === */
+                case TYPE_FLOAT:
+                {
+                    float v = 0.f;
+                    char saved = *p; // 保存 ',' 或 '\0'
+                    *p = '\0';       // 暂设 C-string 终结
+                    v = std::strtof(start, nullptr);
+                    *p = saved; // 恢复原字符
+                    std::memcpy(rec.data + col.offset, &v, sizeof(float));
+                    break;
+                }
+
+                /* (如有 double)
+                 * case TYPE_DOUBLE: { 类似写法, 使用 std::strtod … }
+                 */
+
+                /* === (3) CHAR / VARCHAR === */
+                default:
+                    std::memcpy(rec.data + col.offset,
+                                start,
+                                std::min(len, static_cast<size_t>(col.len)));
+                    if (len < static_cast<size_t>(col.len))
+                        std::memset(rec.data + col.offset + len,
+                                    0,
+                                    col.len - len);
+                }
+
+                ++col_id;
+                if (*p == '\0')
+                    break;     // 整行结束
+                start = p + 1; // 下一个字段
+            }
+            ++p;
         }
+
+        /* -------- 3.2 写入表文件 -------- */
         Rid rid = fh->insert_record(rec.data, nullptr);
-        // 插入索引
+
+        /* -------- 3.3 在线更新索引 -------- */
         for (size_t i = 0; i < indexes.size(); ++i)
         {
-            auto &index = indexes[i];
-            auto &ih = ihs[i];
-            int offset = 0;
-            for (size_t j = 0; j < (size_t)index.col_num; ++j)
+            const auto &idx = indexes[i];
+            size_t off = 0;
+            for (size_t j = 0; j < idx.col_num; ++j)
             {
-                memcpy(key + offset, rec.data + index.cols[j].offset, index.cols[j].len);
-                offset += index.cols[j].len;
+                const auto &c = idx.cols[j];
+                std::memcpy(key.get() + off,
+                            rec.data + c.offset,
+                            c.len);
+                off += c.len;
             }
-            bool success;
-            ih->insert_entry(key, rid, nullptr);
+            ihs[i]->insert_entry(key.get(), rid, nullptr);
         }
     }
-    csv_data.close();
-    delete[] key;
 }
