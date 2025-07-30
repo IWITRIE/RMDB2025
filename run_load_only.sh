@@ -1,13 +1,16 @@
 #!/bin/bash
 
-# 项目配置
-PROJECT_ROOT="/Users/wangyumeng/db"
-SQL_FILES_DIR="$PROJECT_ROOT/sql_tests"
+# 获取脚本所在目录的绝对路径
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
+PROJECT_ROOT="$SCRIPT_DIR"
+
+# 项目配置使用相对路径
+SQL_FILES_DIR="sql_tests"
 SERVER_PID=""
-GENERATE_SRC="$PROJECT_ROOT/generate_data/generate_data_file.cpp"
-GENERATE_BINARY="$PROJECT_ROOT/build/bin/generate_data"
-RMDB_BINARY="$PROJECT_ROOT/build/bin/rmdb"
-CLIENT_BINARY="$PROJECT_ROOT/rmdb_client/build/rmdb_client"
+GENERATE_SRC="generate_data/generate_data_file.cpp"
+GENERATE_BINARY="build/bin/generate_data"
+RMDB_BINARY="build/bin/rmdb"
+CLIENT_BINARY="rmdb_client/build/rmdb_client"
 LOAD_SQL="$SQL_FILES_DIR/load.sql"
 
 # 颜色
@@ -27,7 +30,7 @@ log_error() {
 # 编译主项目
 compile_project() {
     log_info "编译主项目中..."
-    cd "$PROJECT_ROOT"
+    cd "$SCRIPT_DIR"
     if bash run.sh >run_compile.log 2>&1; then
         log_info "主项目编译完成"
         return 0
@@ -38,18 +41,18 @@ compile_project() {
     fi
 }
 
-# 编译 generate_data_file.cpp 单独生成
+# 编译 generate_data_file.cpp
 compile_generate_data() {
     log_info "编译 generate_data_file.cpp ..."
-    mkdir -p "$PROJECT_ROOT/build/bin"
+    mkdir -p "build/bin"
 
     g++ \
-        "$PROJECT_ROOT/generate_data/generate_data_file.cpp" \
-        "$PROJECT_ROOT/generate_data/random.cpp" \
-        "$PROJECT_ROOT/generate_data/clock.cpp" \
-        -o "$PROJECT_ROOT/build/bin/generate_data" \
+        "generate_data/generate_data_file.cpp" \
+        "generate_data/random.cpp" \
+        "generate_data/clock.cpp" \
+        -o "build/bin/generate_data" \
         -std=c++17 \
-        -I"$PROJECT_ROOT/generate_data" \
+        -I"generate_data" \
         > generate_compile.log 2>&1
 
     if [ $? -eq 0 ]; then
@@ -65,12 +68,12 @@ compile_generate_data() {
 # 生成 CSV 数据
 generate_data() {
     log_info "运行 generate_data..."
-    cd "$PROJECT_ROOT/build"
-    if [ ! -f "$GENERATE_BINARY" ]; then
-        log_error "未找到生成器: $GENERATE_BINARY"
+    cd "$SCRIPT_DIR/build"
+    if [ ! -f "bin/generate_data" ]; then
+        log_error "未找到生成器: bin/generate_data"
         return 1
     fi
-    if "$GENERATE_BINARY" > generate_data.log 2>&1; then
+    if "./bin/generate_data" > generate_data.log 2>&1; then
         log_info "数据生成成功"
         return 0
     else
@@ -83,11 +86,11 @@ generate_data() {
 # 启动服务端
 start_server() {
     log_info "启动 rmdb 服务端..."
-    cd "$PROJECT_ROOT/build"
-    if [ ! -x "$RMDB_BINARY" ]; then
-        chmod +x "$RMDB_BINARY"
+    cd "$SCRIPT_DIR/build"
+    if [ ! -x "bin/rmdb" ]; then
+        chmod +x "bin/rmdb"
     fi
-    "$RMDB_BINARY" test > /dev/null 2>rmdb_error.log &
+    "./bin/rmdb" test > /dev/null 2>rmdb_error.log &
     SERVER_PID=$!
     sleep 2
     if kill -0 $SERVER_PID 2>/dev/null; then
@@ -102,13 +105,13 @@ start_server() {
 
 # 执行 load.sql
 run_load_sql() {
-    if [ ! -f "$LOAD_SQL" ]; then
-        log_error "load.sql 不存在: $LOAD_SQL"
+    if [ ! -f "$SCRIPT_DIR/$SQL_FILES_DIR/load.sql" ]; then
+        log_error "load.sql 不存在: $SQL_FILES_DIR/load.sql"
         return 1
     fi
 
     log_info "执行 load.sql ..."
-    cd "$PROJECT_ROOT/rmdb_client/build"
+    cd "$SCRIPT_DIR/rmdb_client/build"
 
     local start_time=$(gdate +%s%3N)
 
@@ -116,9 +119,9 @@ run_load_sql() {
     local output
     output=$( 
         {
-            cat "$LOAD_SQL"
+            cat "$SCRIPT_DIR/$SQL_FILES_DIR/load.sql"
             echo "exit;"
-        } | "$CLIENT_BINARY" 2>&1
+        } | "./rmdb_client" 2>&1
     )
 
     local end_time=$(gdate +%s%3N)
@@ -128,7 +131,7 @@ run_load_sql() {
     echo "$output"
 
     # 保存日志
-    echo "$output" > "$PROJECT_ROOT/load_sql_output.log"
+    echo "$output" > "$SCRIPT_DIR/load_sql_output.log"
 
     # 可选：自动检测是否含有 [ERROR] 或其他错误标志
     if echo "$output" | grep -q "\[ERROR\]"; then

@@ -588,6 +588,10 @@ void SmManager::flush_database()
 
 void SmManager::load_table(const std::string &file_name, const std::string &tab_name)
 {
+    if (!db_.is_table(tab_name))
+    {
+        throw TableNotFoundError(tab_name);
+    }
     std::ifstream csv_data(file_name, std::ios::in);
     auto fh = fhs_[tab_name].get();
     TabMeta &tab = db_.get_table(tab_name);
