@@ -29,16 +29,16 @@ CMake Deprecation Warning at deps/googletest/googletest/CMakeLists.txt:49 (cmake
 -- Configuring done (0.2s)
 -- Generating done (0.1s)
 -- Build files have been written to: /Users/wangyumeng/db/build
-[ 11%] Built target analyze
-[ 11%] Built target planner
-[ 19%] Built target common
-[ 30%] Built target storage
-[ 38%] Built target index
-[ 47%] Built target recovery
-[ 58%] Built target transaction
-[ 63%] Built target system
-[ 72%] Built target record
-[ 77%] Built target execution
+[ 10%] Built target planner
+[ 10%] Built target analyze
+[ 18%] Built target common
+[ 29%] Built target storage
+[ 37%] Built target index
+[ 45%] Built target recovery
+[ 56%] Built target transaction
+[ 62%] Built target system
+[ 70%] Built target record
+[ 78%] Built target execution
 [ 94%] Built target parser
 [100%] Built target rmdb
 mkdir: build: File exists

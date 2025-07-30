@@ -1,0 +1,34 @@
+/Users/wangyumeng/db/generate_data/random.cpp:27:30: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+    static char *alphabets = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+                             ^
+/Users/wangyumeng/db/generate_data/random.cpp:78:6: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+    {"BARR", "OUGH", "ABLE", "PRII", "PRES", 
+     ^
+/Users/wangyumeng/db/generate_data/random.cpp:78:14: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+    {"BARR", "OUGH", "ABLE", "PRII", "PRES", 
+             ^
+/Users/wangyumeng/db/generate_data/random.cpp:78:22: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+    {"BARR", "OUGH", "ABLE", "PRII", "PRES", 
+                     ^
+/Users/wangyumeng/db/generate_data/random.cpp:78:30: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+    {"BARR", "OUGH", "ABLE", "PRII", "PRES", 
+                             ^
+/Users/wangyumeng/db/generate_data/random.cpp:78:38: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+    {"BARR", "OUGH", "ABLE", "PRII", "PRES", 
+                                     ^
+/Users/wangyumeng/db/generate_data/random.cpp:79:6: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+     "ESEE", "ANTI", "CALL", "ATIO", "EING"};
+     ^
+/Users/wangyumeng/db/generate_data/random.cpp:79:14: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+     "ESEE", "ANTI", "CALL", "ATIO", "EING"};
+             ^
+/Users/wangyumeng/db/generate_data/random.cpp:79:22: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+     "ESEE", "ANTI", "CALL", "ATIO", "EING"};
+                     ^
+/Users/wangyumeng/db/generate_data/random.cpp:79:30: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+     "ESEE", "ANTI", "CALL", "ATIO", "EING"};
+                             ^
+/Users/wangyumeng/db/generate_data/random.cpp:79:38: warning: ISO C++11 does not allow conversion from string literal to 'char *' [-Wwritable-strings]
+     "ESEE", "ANTI", "CALL", "ATIO", "EING"};
+                                     ^
+11 warnings generated.
