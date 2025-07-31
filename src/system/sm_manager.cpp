@@ -34,6 +34,7 @@ See the Mulan PSL v2 for more details. */
 #include <cstdlib>
 #include <memory>
 #include <vector>
+#include <thread>
 
 /**
  * @description: 判断是否为一个文件夹
@@ -602,71 +603,7 @@ void SmManager::flush_database()
     }
 }
 
-// void SmManager::load_table(const std::string &file_name, const std::string &tab_name)
-// {
-//     if (!db_.is_table(tab_name))
-//     {
-//         throw TableNotFoundError(tab_name);
-//     }
-//     std::ifstream csv_data(file_name, std::ios::in);
-//     auto fh = fhs_[tab_name].get();
-//     TabMeta &tab = db_.get_table(tab_name);
-//     if (!csv_data.is_open())
-//     {
-//         throw InternalError("fail to open file");
-//     }
-//     std::string line;
-//     std::string word;
-//     getline(csv_data, line);
-//     std::istringstream sin;
-//     RmRecord rec(fh->get_file_hdr().record_size);
-//     char *key = new char[tab.get_col_total_len()];
-//     // std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
-//     auto &indexes = tab.indexes;
-//     std::vector<IxIndexHandle *> ihs;
-//     for (auto &index : indexes)
-//     {
-//         ihs.push_back(ihs_.at(ix_manager_->get_index_name(tab_name, index.cols)).get());
-//     }
-//     // 读取每一行数据
-//     while (getline(csv_data, line))
-//     {
-//         sin.clear();
-//         sin.str(line);
-//         int curr = 0;
-//         while (getline(sin, word, ','))
-//         {
-//             Value curr_value;
-//             curr_value.set_str(word);
-//             curr_value.tocast(tab.cols[curr].type);
-//             auto &col = tab.cols[curr];
-//             curr_value.init_raw(col.len);
-//             memcpy(rec.data + col.offset, curr_value.raw->data, col.len);
-//             curr++;
-//         }
-//         Rid rid = fh->insert_record(rec.data, nullptr);
-//         // 插入索引
-//         for (size_t i = 0; i < indexes.size(); ++i)
-//         {
-//             auto &index = indexes[i];
-//             auto &ih = ihs[i];
-//             int offset = 0;
-//             for (size_t j = 0; j < (size_t)index.col_num; ++j)
-//             {
-//                 memcpy(key + offset, rec.data + index.cols[j].offset, index.cols[j].len);
-//                 offset += index.cols[j].len;
-//             }
-//             bool success;
-//             ih->insert_entry(key, rid, nullptr);
-//         }
-//     }
-//     csv_data.close();
-//     delete[] key;
-// }
-
-void SmManager::load_table(const std::string &file_name,
-                           const std::string &tab_name)
-{
+void SmManager::load_table(const std::string &file_name, const std::string &tab_name) {
     /**************** 0. 基本校验 ****************/
     if (!db_.is_table(tab_name))
         throw TableNotFoundError(tab_name);
@@ -674,111 +611,121 @@ void SmManager::load_table(const std::string &file_name,
     auto fh = fhs_[tab_name].get();
     TabMeta &tab = db_.get_table(tab_name);
 
-    /**************** 1. LineReader 构造 ****************/
-    io::LineReader lr(file_name.c_str()); // 文件打不开将抛 io::error::can_not_open_file
-    char *header = lr.next_line();        // 跳过首行 (列名)
-    if (!header)
-        return; // 空文件直接返回
+    /**************** 1. 读取文件内容到内存 ****************/
+    std::vector<std::string> lines;
+    io::LineReader lr(file_name.c_str());
+    char *header = lr.next_line(); // 跳过首行
+    if (!header) return;
+    
+    // 读取所有行到内存
+    while (char *line = lr.next_line()) {
+        lines.emplace_back(line);
+    }
 
-    /**************** 2. 预创建缓冲 ****************/
-    RmRecord rec(fh->get_file_hdr().record_size);
+    /**************** 2. 并发插入设置 ****************/
+    const size_t thread_num = std::thread::hardware_concurrency(); // 获取CPU核心数
+    const size_t batch_size = (lines.size() + thread_num - 1) / thread_num; // 每个线程处理的行数
+    std::vector<std::thread> workers;
+    std::mutex mtx; // 用于保护共享资源
 
-    // 按表最大索引键长度申请一次性缓冲
-    std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
-
-    // 索引句柄缓存
-    auto &indexes = tab.indexes;
-    std::vector<IxIndexHandle *> ihs;
-    ihs.reserve(indexes.size());
-    for (auto &idx : indexes)
-        ihs.push_back(
-            ihs_.at(ix_manager_->get_index_name(tab_name, idx.cols)).get());
-
-    /**************** 3. 主循环：逐行读取 ****************/
-    while (char *line = lr.next_line())
-    {
-        char *p = line;
-        char *start = line;
-        int col_id = 0;
-
-        /* -------- 3.1 逐字段解析 -------- */
-        while (true)
+    // 工作线程函数
+    auto worker_func = [&](size_t start, size_t end) {
+        RmRecord rec(fh->get_file_hdr().record_size);
+        std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+        
+        // 预获取索引句柄
+        std::vector<IxIndexHandle *> ihs;
         {
-            if (*p == ',' || *p == '\0')
-            {
-                size_t len = static_cast<size_t>(p - start);
-                const ColMeta &col = tab.cols[col_id];
-
-                switch (col.type)
-                {
-                /* ---------- INT ---------- */
-                case TYPE_INT:
-                {
-                    int v = 0;
-#if HAS_STD_FROM_CHARS
-                    std::from_chars(start, p, v);
-#else
-                    char saved = *p;
-                    *p = '\0';
-                    v = static_cast<int>(std::strtol(start, nullptr, 10));
-                    *p = saved;
-#endif
-                    std::memcpy(rec.data + col.offset, &v, sizeof(int));
-                    break;
-                }
-
-                /* ---------- FLOAT ---------- */
-                case TYPE_FLOAT:
-                {
-                    float v = 0.f;
-                    char saved = *p;
-                    *p = '\0';
-                    v = std::strtof(start, nullptr);
-                    *p = saved;
-                    std::memcpy(rec.data + col.offset, &v, sizeof(float));
-                    break;
-                }
-
-                /* (如有 double)
-                 * case TYPE_DOUBLE: { 类似写法, 使用 std::strtod … }
-                 */
-
-                /* === (3) CHAR / VARCHAR === */
-                default:
-                    std::memcpy(rec.data + col.offset,
-                                start,
-                                std::min(len, static_cast<size_t>(col.len)));
-                    if (len < static_cast<size_t>(col.len))
-                        std::memset(rec.data + col.offset + len,
-                                    0,
-                                    col.len - len);
-                }
-
-                ++col_id;
-                if (*p == '\0')
-                    break;     // 整行结束
-                start = p + 1; // 下一个字段
+            std::lock_guard<std::mutex> lock(mtx);
+            for (auto &idx : tab.indexes) {
+                ihs.push_back(ihs_.at(ix_manager_->get_index_name(tab_name, idx.cols)).get());
             }
-            ++p;
         }
 
-        /* -------- 3.2 写入表文件 -------- */
-        Rid rid = fh->insert_record(rec.data, nullptr);
+        // 处理该线程负责的行
+        for (size_t i = start; i < end && i < lines.size(); i++) {
+            char *line = const_cast<char*>(lines[i].c_str());
+            char *p = line;
+            char *start_pos = line;
+            int col_id = 0;
 
-        /* -------- 3.3 在线更新索引 -------- */
-        for (size_t i = 0; i < indexes.size(); ++i)
-        {
-            const auto &idx = indexes[i];
-            size_t off = 0;
-            for (size_t j = 0; j < idx.col_num; ++j)
-            {
-                const auto &c = idx.cols[j];
-                std::memcpy(key.get() + off,
-                            rec.data + c.offset,
-                            c.len);
-                off += c.len;
+            // 解析一行数据
+            while (true) {
+                if (*p == ',' || *p == '\0') {
+                    size_t len = static_cast<size_t>(p - start_pos);
+                    const ColMeta &col = tab.cols[col_id];
+
+                    // 根据类型解析数据
+                    switch (col.type) {
+                        case TYPE_INT: {
+                            int v = 0;
+                            char saved = *p;
+                            *p = '\0';
+                            v = static_cast<int>(std::strtol(start_pos, nullptr, 10));
+                            *p = saved;
+                            std::memcpy(rec.data + col.offset, &v, sizeof(int));
+                            break;
+                        }
+                        case TYPE_FLOAT: {
+                            float v = 0.f;
+                            char saved = *p;
+                            *p = '\0';
+                            v = std::strtof(start_pos, nullptr);
+                            *p = saved;
+                            std::memcpy(rec.data + col.offset, &v, sizeof(float));
+                            break;
+                        }
+                        default:
+                            std::memcpy(rec.data + col.offset,
+                                      start_pos,
+                                      std::min(len, static_cast<size_t>(col.len)));
+                            if (len < static_cast<size_t>(col.len))
+                                std::memset(rec.data + col.offset + len,
+                                          0,
+                                          col.len - len);
+                    }
+
+                    col_id++;
+                    if (*p == '\0') break;
+                    start_pos = p + 1;
+                }
+                p++;
             }
-            ihs[i]->insert_entry(key.get(), rid, nullptr);
+
+            // 插入记录和索引
+            Rid rid;
+            {
+                std::lock_guard<std::mutex> lock(mtx);
+                rid = fh->insert_record(rec.data, nullptr);
+            }
+
+            // 更新索引
+            for (size_t idx = 0; idx < tab.indexes.size(); idx++) {
+                const auto &index = tab.indexes[idx];
+                size_t off = 0;
+                for (size_t j = 0; j < index.col_num; j++) {
+                    const auto &c = index.cols[j];
+                    std::memcpy(key.get() + off,
+                              rec.data + c.offset,
+                              c.len);
+                    off += c.len;
+                }
+                
+                std::lock_guard<std::mutex> lock(mtx);
+                ihs[idx]->insert_entry(key.get(), rid, nullptr);
+            }
         }
+    };
+
+    /**************** 3. 启动工作线程 ****************/
+    for (size_t t = 0; t < thread_num; t++) {
+        size_t start = t * batch_size;
+        size_t end = std::min(start + batch_size, lines.size());
+        workers.emplace_back(worker_func, start, end);
+    }
+
+    // 等待所有线程完成
+    for (auto &worker : workers) {
+        worker.join();
     }
 }
