@@ -1052,7 +1052,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         }
         
         // 4. 如果投影列数少于原始列数，创建投影节点
-        //if (projected_cols.size() < scan_plan->cols_.size()) {
+        if (projected_cols.size() < scan_plan->cols_.size()) {
             std::vector<std::string> table_names = {scan_plan->tab_name_};
             std::vector<std::string> aliases = {scan_plan->alias_};
             
@@ -1062,7 +1062,7 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
             );
             //HP：个人感觉如果实现聚合函数下推，直接在这里if分支生成ProjectionPlan或者AggrPlan就可以了
             return projection_plan;
-        //}
+        }
         
         return plan;
         
