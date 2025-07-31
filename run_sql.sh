@@ -4,7 +4,7 @@
 # brew install coreutils
 
 # 配置
-PROJECT_ROOT="/Users/linshangjin/db"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SQL_FILES_DIR="$PROJECT_ROOT/sql_tests"
 SERVER_PID=""
 
@@ -113,12 +113,12 @@ run_sql_file() {
     # 执行SQL并计时
     echo -e "${YELLOW}执行结果:${NC}"
     cd "$PROJECT_ROOT/rmdb_client/build"
-    local start_time=$(gdate +%s%3N)
+    local start_time=$(date +%s%3N)
     {
         cat "$sql_file"
         echo "exit;"
     } | ./rmdb_client 2>&1
-    local end_time=$(gdate +%s%3N)
+    local end_time=$(date +%s%3N)
     local duration=$((end_time - start_time))
     echo -e "${BLUE}本文件执行耗时: ${duration} ms${NC}"
     echo
@@ -177,7 +177,7 @@ run_all_sql_files() {
     log_info "找到 $file_count 个SQL文件"
     
     local count=1
-    local total_start_time=$(gdate +%s%3N)
+    local total_start_time=$(date +%s%3N)
     for sql_file in $sql_files; do
         echo -e "\n${GREEN}[${count}/${file_count}]${NC}"
         run_sql_file "$sql_file"
@@ -188,7 +188,7 @@ run_all_sql_files() {
             sleep 1
         fi
     done
-    local total_end_time=$(gdate +%s%3N)
+    local total_end_time=$(date +%s%3N)
     local total_duration=$((total_end_time - total_start_time))
     echo "============================================================"
     echo -e "${GREEN}所有SQL文件执行完成!${NC}"
