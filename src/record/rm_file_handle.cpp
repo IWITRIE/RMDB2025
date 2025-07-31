@@ -10,6 +10,9 @@ See the Mulan PSL v2 for more details. */
 
 #include "rm_file_handle.h"
 #include "transaction/transaction_manager.h"
+#include <thread>
+#include <vector>
+#include <future>
 /**
  * @description: 获取当前表中记录号为rid的记录
  * @param {Rid&} rid 记录号，指定记录的位置
@@ -465,22 +468,44 @@ void RmFileHandle::release_page_handle(RmPageHandle&page_handle) {
 }
 
 int64_t RmFileHandle::fast_count(Context* context) {
-    int64_t total_records = 0;
     timestamp_t read_ts = context->txn_->get_read_ts();
+    int64_t total_count = 0;
     
-    for(int page_no = 1; page_no < file_hdr_.num_pages; page_no++) {
-        RmPageHandle page_handle = fetch_page_handle(page_no);
-        
-        if(page_handle.is_visible_for_count(read_ts)) {
-            total_records += page_handle.page_hdr->num_records;
-        } else {
-            // 否则需要逐条检查记录的可见性
-            for(int slot_no = 0; slot_no < page_handle.page_hdr->num_records; slot_no++) {
-                auto tmp_record = get_record({page_no, slot_no},context,false);
-                if(tmp_record)++total_records;
-            }
+    // 1. 批量预读页面到缓存
+    const int BATCH_SIZE = 256;  // 批量读取大小
+    std::vector<RmPageHandle> page_handles;
+    page_handles.reserve(BATCH_SIZE);
+    
+    // 2. 顺序扫描所有页面
+    for(int page_no = 1; page_no < file_hdr_.num_pages; page_no += BATCH_SIZE) {
+        // 预读下一批页面
+        int end_page = std::min(page_no + BATCH_SIZE, file_hdr_.num_pages);
+        for(int i = page_no; i < end_page; i++) {
+            page_handles.push_back(fetch_page_handle(i));
         }
-        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        
+        // 处理当前批次的页面
+        for(auto& page_handle : page_handles) {
+            if(page_handle.is_visible_for_count(read_ts)) {
+                // 可见性检查通过,直接加上页面记录数
+                total_count += page_handle.page_hdr->num_records;
+            } else {
+                // 需要逐条检查记录
+                for(int slot_no = 0; slot_no < page_handle.page_hdr->num_records; slot_no++) {
+                    auto tmp_record = get_record(
+                        {page_handle.page->get_page_id().page_no, slot_no}, 
+                        context, 
+                        false
+                    );
+                    if(tmp_record) total_count++;
+                }
+            }
+            
+            buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        }
+        
+        page_handles.clear();
     }
-    return total_records;
+    
+    return total_count;
 }
