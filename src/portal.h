@@ -19,7 +19,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_projection.h"
 #include "execution/executor_seq_scan.h"
 #include "execution/executor_index_scan.h"
-// #include "execution/executor_seq_scan1.h"
+#include "execution/executor_fast_count.h"
 #include "execution/executor_update.h"
 #include "execution/executor_insert.h"
 #include "execution/executor_delete.h"
@@ -186,6 +186,14 @@ public:
         if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan))
         {
             if(x->has_agg_ || x->group_cols_.size() > 0) {
+                // 如果是简单count(*)
+                if(x->group_cols_.size() == 0&&x->sel_cols_.size() == 1&&x->sel_cols_[0].aggr==ast::AGGR_TYPE_COUNT) {
+                    if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)) {
+                        if(tmp->conds_.size() == 0)
+                            return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmp->tab_name_, context),
+                                                        x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_,x->group_cols_, x->having_conds_,x->limit_);
+                    }
+                }
                 // 如果有聚合函数或者分组列
                 return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
                                                              x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);

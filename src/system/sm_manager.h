@@ -85,7 +85,7 @@ class SmManager {
 
     void show_index(const std::string& tab_name, Context* context);
 
-    void load_table(const std::string &file_name, const std::string &tab_name);
+    void load_table(const std::string &file_name, const std::string &tab_name, Context* context=nullptr);
 
     /**
      * HQZ: 添加获得表的行数的方法

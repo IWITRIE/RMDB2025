@@ -665,7 +665,7 @@ void SmManager::flush_database()
 // }
 
 void SmManager::load_table(const std::string &file_name,
-                           const std::string &tab_name)
+                           const std::string &tab_name, Context* context)
 {
     /**************** 0. 基本校验 ****************/
     if (!db_.is_table(tab_name))

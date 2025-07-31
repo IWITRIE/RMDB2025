@@ -136,7 +136,10 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
     
     // 4. 更新page_handle.page_hdr中的数据结构
     page_handle.page_hdr->num_records++; // 更新当前页面的记录数
-    
+    if(context)
+        page_handle.update_timestamp(INVALID_TIMESTAMP);
+    else
+        page_handle.update_timestamp(0);
     // 注意考虑插入一条记录后页面已满的情况，需要更新file_hdr_.first_free_page_no
     if (page_handle.page_hdr->num_records == file_hdr_.num_records_per_page)
     {
@@ -194,6 +197,7 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf, Context* context) {
     
     if(! Bitmap::is_set(page_handle.bitmap, rid.slot_no)){
         page_handle.page_hdr->num_records++;
+        page_handle.update_timestamp(INVALID_TIMESTAMP);
         Bitmap::set(page_handle.bitmap, rid.slot_no);
     }
 
@@ -458,4 +462,25 @@ void RmFileHandle::release_page_handle(RmPageHandle&page_handle) {
         file_hdr_.first_free_page_no = page_handle.page->get_page_id().page_no; // 更新文件头中的第一个空闲页号
     }
 
+}
+
+int64_t RmFileHandle::fast_count(Context* context) {
+    int64_t total_records = 0;
+    timestamp_t read_ts = context->txn_->get_read_ts();
+    
+    for(int page_no = 1; page_no < file_hdr_.num_pages; page_no++) {
+        RmPageHandle page_handle = fetch_page_handle(page_no);
+        
+        if(page_handle.is_visible_for_count(read_ts)) {
+            total_records += page_handle.page_hdr->num_records;
+        } else {
+            // 否则需要逐条检查记录的可见性
+            for(int slot_no = 0; slot_no < page_handle.page_hdr->num_records; slot_no++) {
+                auto tmp_record = get_record({page_no, slot_no},context,false);
+                if(tmp_record)++total_records;
+            }
+        }
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+    }
+    return total_records;
 }

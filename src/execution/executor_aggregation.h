@@ -10,7 +10,7 @@
 #include "common/condition.h"
 #include <climits>
 #include <map>
-
+#include "executor_fast_count.h"  
 namespace std
 {
     template <>
@@ -285,6 +285,17 @@ private:
 
     void performGlobalAggregation()
     {
+        if(auto fast_count = dynamic_cast<FastCountExecutor*>(prev_.get())) {
+            // 直接使用FastCountExecutor的结果
+            prev_->beginTuple();
+            auto count_result_ = fast_count->get_count_result();
+            
+            // 创建结果记录
+            RmRecord result(len_);
+            memcpy(result.data, &count_result_, sizeof(int32_t));
+            aggregation_results_.push_back(result);
+            return;
+        }
         // 所有聚合函数的结果都是整数或者浮点数，先用浮点数记录，最后输出的时候转换整数即可
         std::vector<float> agg_results;
         int avg_count = 0; // 用于计算AVG的计数器

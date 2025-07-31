@@ -38,6 +38,16 @@ struct RmPageHandle {
     char* get_slot(int slot_no) const {
         return slots + slot_no * file_hdr->record_size;  // slots的首地址 + slot个数 * 每个slot的大小(每个record的大小)
     }
+    void update_timestamp(timestamp_t ts) {
+        page_hdr->last_modify_time_ = ts;
+    }
+    bool is_visible_for_count(timestamp_t read_ts) const {
+        // 如果最后修改时间小于读取时间戳，可以直接使用num_records
+        return page_hdr->last_modify_time_ < read_ts &&page_hdr->last_modify_time_!=INVALID_TIMESTAMP;
+    }
+    int get_num_records() const {
+        return page_hdr->num_records;
+    }
 };
 
 /* 每个RmFileHandle对应一个表的数据文件，里面有多个page，每个page的数据封装在RmPageHandle中 */
@@ -86,6 +96,11 @@ class RmFileHandle {
     RmPageHandle fetch_page_handle(int page_no) const;
 
     bool delete_all_pages(){ return buffer_pool_manager_->delete_all_pages(fd_); }
+
+    void unpin_page_handle(PageId page_id){ buffer_pool_manager_->unpin_page(page_id,true); }
+    
+    int64_t fast_count(Context *context);
+
    private:
     RmPageHandle create_page_handle();
 

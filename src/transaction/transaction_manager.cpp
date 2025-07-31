@@ -154,6 +154,16 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                 }
             }
         }
+        for(auto& write_record : *txn->get_write_set()) {
+            if(write_record->GetWriteType() == WType::INSERT_TUPLE) {
+                auto table_name = write_record->GetTableName();
+                auto fh = sm_manager_->fhs_.at(table_name).get();
+                auto page_handle = fh->fetch_page_handle(write_record->GetRid().page_no);
+                // 更新提交时间戳和未提交记录计数
+                page_handle.update_timestamp(commit_ts);    
+                fh->unpin_page_handle(page_handle.page->get_page_id());
+            }
+        }
     }
     else
     {

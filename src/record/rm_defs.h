@@ -42,6 +42,7 @@ struct RmFileHdr {
 struct RmPageHdr {
     int next_free_page_no;  // 当前页面满了之后，下一个包含空闲空间的页面号（初始化为-1）
     int num_records;        // 当前页面中当前已经存储的记录个数（初始化为0）
+    timestamp_t last_modify_time_; //HQZ: 这里是添加一下上一次修改这个页面的时间戳
 };
 
 /* 表中的记录 */
