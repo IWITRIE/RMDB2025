@@ -15,6 +15,7 @@ See the Mulan PSL v2 for more details. */
 #include "log_manager.h"
 #include "storage/disk_manager.h"
 #include "system/sm_manager.h"
+#include "transaction/transaction_manager.h"
 
 class RedoLogsInPage {
 public:
@@ -25,11 +26,15 @@ public:
 
 class RecoveryManager {
 public:
-    RecoveryManager(DiskManager* disk_manager, BufferPoolManager* buffer_pool_manager, SmManager* sm_manager) {
+    RecoveryManager(DiskManager *disk_manager, BufferPoolManager *buffer_pool_manager, SmManager *sm_manager)
+    {
         disk_manager_ = disk_manager;
         buffer_pool_manager_ = buffer_pool_manager;
         sm_manager_ = sm_manager;
-        
+
+        txn_manager_ = nullptr;
+        log_manager_ = nullptr;
+
         rid_lsn_chain_.clear();
         redo_txn_.clear();
         undo_txn_.clear();
@@ -40,14 +45,56 @@ public:
         dpt_.clear();
         redo_logs_map_.clear();
         log_records_.clear();
+
+        att_.clear();
+        dpt_.clear();
+        last_txn_id_ = INVALID_TXN_ID;
+        last_lsn_ = INVALID_LSN;
+    }
+    RecoveryManager(DiskManager* disk_manager, BufferPoolManager* buffer_pool_manager, SmManager* sm_manager, TransactionManager* txn_manager, LogManager* log_manager) {
+        disk_manager_ = disk_manager;
+        buffer_pool_manager_ = buffer_pool_manager;
+        sm_manager_ = sm_manager;
+
+        txn_manager_ = txn_manager;
+        log_manager_ = log_manager;
+
+        rid_lsn_chain_.clear();
+        redo_txn_.clear();
+        undo_txn_.clear();
+        txn_list_.clear();
+        last_checkpoint_ = INVALID_LSN;
+        buffer_.offset_ = 0;
+        buffer_.buffer_[0] = '\0';
+        dpt_.clear();
+        redo_logs_map_.clear();
+        log_records_.clear();
+        
+        att_.clear();
+        dpt_.clear();
+        last_txn_id_ = INVALID_TXN_ID;
+        last_lsn_ = INVALID_LSN;
     }
 
     void analyze();
     void redo();
+    bool redo_skip(LogRecord *log_record, PageId &page_id, Page *page);
+    void redo_insert(InsertLogRecord *insert_log);
+    void redo_delete(DeleteLogRecord *delete_log);
+    void redo_update(UpdateLogRecord *update_log);
+    void redo_index();
     void undo();
-    int find_latest_checkpoint_offset(lsn_t &latest_ckpt);
+    void undo_insert(InsertLogRecord *insert_log);
+    void undo_delete(DeleteLogRecord *delete_log);
+    void undo_update(UpdateLogRecord *update_log);
+    // 恢复之前最后的txnid和lsn编号
+    void analyze_finish();
+    // 返回检查点的偏移量
+    int analyze_checkpoint();
+    int analyze_last_checkpoint(lsn_t &latest_ckpt);
     void analyze4static_checkpoint(StaticCKPTLogRecord * ckpt_log);
     void cleanup();
+    void update_DPT(LogRecord *log_record, PageId &page_id);
 
 private:
     LogBuffer buffer_;                                              // 读入日志，用来存储日志记录的缓存
@@ -62,6 +109,20 @@ private:
     int last_checkpoint_;                                      // 最后一个checkpoint的lsn
     std::vector<txn_id_t> txn_list_;                           // 事务列表
 
-    std::unordered_map<PageId, lsn_t> dpt_;                    // DPT: 每个page的LSN，记录最后一次修改该page的LSN
+    TransactionManager *txn_manager_; // 事务管理器(置next_txn_id_/next_timestamp_)
+    LogManager *log_manager_;         // 日志管理器(置global_lsn_/persist_lsn_)
+    txn_id_t last_txn_id_;            // 上一次最后的txn
+    lsn_t last_lsn_;                  // 上一次最后的lsn
+
+    // Active Transaction Table正在进行的事务表,<事务ID，每个事务最后一次写入的 LSN>
+    std::unordered_map<txn_id_t, lsn_t> att_;
+    // Dirty Page Table脏页表 <页号ID, 第一次写入的LSN>
+    std::unordered_map<PageId, lsn_t> dpt_;
+    // 记录每一个LSN对应的log的偏移量和大小，用于恢复日志,我这里是记录了所有的，可能有点大？
+    std::unordered_map<lsn_t, std::pair<int, int>> lsn_mapping_;
+
+    int redo_offset = 0;
+    std::unordered_set<std::string> redo_index_;
     std::unordered_map<Rid, std::vector<lsn_t>> rid_lsn_chain_; // 每个记录的LSN链，用于undo恢复
+
 };

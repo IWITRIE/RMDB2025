@@ -595,13 +595,14 @@ void SmManager::load_table(const std::string &file_name, const std::string &tab_
     {
         throw InternalError("fail to open file");
     }
+    
     std::string line;
     std::string word;
     getline(csv_data, line);
     std::istringstream sin;
     RmRecord rec(fh->get_file_hdr().record_size);
     char *key = new char[tab.get_col_total_len()];
-    // std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
+    // 获取索引
     auto &indexes = tab.indexes;
     std::vector<IxIndexHandle *> ihs;
     for (auto &index : indexes)

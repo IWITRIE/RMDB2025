@@ -73,6 +73,10 @@ class DiskManager {
     void SetLogFd(int log_fd) { log_fd_ = log_fd; }
 
     int GetLogFd() { return log_fd_; }
+    
+    //从特殊文件里面读取上一个检查点LSN
+    lsn_t read_checkpoint();
+    void write_checkpoint(lsn_t checkpoint_lsn);
 
     /**
      * @description: 设置文件已经分配的页面个数

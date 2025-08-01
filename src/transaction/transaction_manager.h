@@ -57,6 +57,8 @@ struct VersionUndoLink
 
 class TransactionManager
 {
+    friend class RecoveryManager;
+
 public:
     explicit TransactionManager(LockManager *lock_manager, SmManager *sm_manager,
                                 ConcurrencyMode concurrency_mode = ConcurrencyMode::MVCC)

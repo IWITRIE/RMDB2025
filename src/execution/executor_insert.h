@@ -99,7 +99,7 @@ public:
         lsn_t lsn = context_->log_mgr_->add_log_to_buffer(&insert_log_rec);
         context_->txn_->set_prev_lsn(lsn);
         // 现在不支持页头LSN
-        // fh_->set_page_lsn(rid_.page_no, lsn);
+        fh_->set_page_lsn(rid_.page_no, lsn);
 
         // Insert into index
         // 插入新索引

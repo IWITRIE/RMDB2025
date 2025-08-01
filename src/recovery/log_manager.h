@@ -188,8 +188,11 @@ public:
 class StaticCKPTLogRecord : public LogRecord
 {
 public:
-    // 记录每个未完成事务的最早LSN
-    std::unordered_map<txn_id_t, lsn_t> undo_txn_map_;
+    // 记录每个未完成事务的最早LSN ATT
+    std::unordered_map<txn_id_t, lsn_t> att_;
+    // DPT
+    std::unordered_map<PageId, lsn_t> dpt_;
+
     // 记录最早LSN的物理偏移量
     lsn_t min_undo_lsn_;
     int min_undo_offset_;
@@ -201,19 +204,25 @@ public:
         log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t);
         log_tid_ = INVALID_TXN_ID;
         prev_lsn_ = INVALID_LSN; // 没有前一条日志记录
-        undo_txn_map_.clear();
+        att_.clear();
         min_undo_lsn_ = INVALID_LSN;
         min_undo_offset_ = 0;
     }
     StaticCKPTLogRecord(txn_id_t txn_id, lsn_t prev_lsn) : StaticCKPTLogRecord()
     {
+        log_type_ = LogType::STATIC_CHECKPOINT;
+        lsn_ = INVALID_LSN;
+        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t);
         log_tid_ = txn_id;
         prev_lsn_ = prev_lsn;
+        att_.clear();
+        min_undo_lsn_ = INVALID_LSN;
+        min_undo_offset_ = 0;
     }
 
     void update_log_tot_len()
     {
-        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t) + undo_txn_map_.size() * (sizeof(txn_id_t) + sizeof(lsn_t));
+        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t) + att_.size() * (sizeof(txn_id_t) + sizeof(lsn_t));
     }
     void serialize(char *dest) const override
     {
@@ -225,11 +234,11 @@ public:
         memcpy(dest + offset, &min_undo_offset_, sizeof(int));
         offset += sizeof(int);
         // 写入map大小
-        size_t map_size = undo_txn_map_.size();
+        size_t map_size = att_.size();
         memcpy(dest + offset, &map_size, sizeof(size_t));
         offset += sizeof(size_t);
         // 写入每个txn_id和lsn
-        for (const auto &kv : undo_txn_map_)
+        for (const auto &kv : att_)
         {
             memcpy(dest + offset, &kv.first, sizeof(txn_id_t));
             offset += sizeof(txn_id_t);
@@ -248,7 +257,7 @@ public:
         size_t map_size = 0;
         memcpy(&map_size, src + offset, sizeof(size_t));
         offset += sizeof(size_t);
-        undo_txn_map_.clear();
+        att_.clear();
         for (size_t i = 0; i < map_size; ++i)
         {
             txn_id_t txn_id;
@@ -257,7 +266,7 @@ public:
             offset += sizeof(txn_id_t);
             memcpy(&lsn, src + offset, sizeof(lsn_t));
             offset += sizeof(lsn_t);
-            undo_txn_map_[txn_id] = lsn;
+            att_[txn_id] = lsn;
         }
     }
     void format_print() override
@@ -266,7 +275,7 @@ public:
         LogRecord::format_print();
         std::cout << "min_undo_lsn_: " << min_undo_lsn_ << ", min_undo_offset_: " << min_undo_offset_ << std::endl;
         std::cout << "undo_txn_map_: ";
-        for (const auto &kv : undo_txn_map_)
+        for (const auto &kv : att_)
         {
             std::cout << "(" << kv.first << "," << kv.second << ") ";
         }
@@ -538,6 +547,7 @@ public:
 /* 日志管理器，负责把日志写入日志缓冲区，以及把日志缓冲区中的内容写入磁盘中 */
 class LogManager
 {
+    friend class RecoveryManager;
 public:
     LogManager(DiskManager *disk_manager) { disk_manager_ = disk_manager; }
 

@@ -88,6 +88,20 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
     return nullptr;
 }
 
+void RmFileHandle::set_page_lsn(int page_no, lsn_t lsn)
+{
+    // Fetch the page from the buffer pool
+    PageId page_id{fd_, page_no};
+    Page *page = buffer_pool_manager_->fetch_page(page_id);
+
+    if (page == nullptr)
+    {
+        throw InternalError("RmFileHandle::set_page_lsn: Failed to fetch page");
+    }
+    page->set_page_lsn(lsn);
+    buffer_pool_manager_->unpin_page(page_id, true);
+}
+
 /**
  * @description: 在当前表中插入一条记录，不指定插入位置
  * @param {char*} buf 要插入的记录的数据
