@@ -10,366 +10,652 @@ See the Mulan PSL v2 for more details. */
 
 #include "log_recovery.h"
 
+#include <queue>
+#include <string>
+
+#include "common/config.h"
+#include "errors.h"
+#include "recovery/log_manager.h"
+#include "storage/page.h"
+
 /**
  * @description: analyze阶段，需要获得脏页表（DPT）和未完成的事务列表（ATT）
  */
 void RecoveryManager::analyze()
 {
-    // 找到上一个检查点
-    int checkpoint_offset = find_latest_checkpoint_offset(last_checkpoint_);
-    // 1.先统计undo-redo事务
+    // Read log records from the checkpoint
+    int file_offset = analyze_checkpoint();
+    int read_size = 0;
 
-    // 读取上一个检查点的undo_txn_map_，恢复未完成事务
-    StaticCKPTLogRecord ckpt_log;
-    int min_undo_offset = checkpoint_offset;
-    std::unordered_map<txn_id_t, lsn_t> undo_txn_from_ckpt;
-    undo_txn_from_ckpt.clear();
-    if (last_checkpoint_ != INVALID_LSN)
-    {
-        int offset = checkpoint_offset;
-        LogRecord base_record;
-        int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-        buffer_.offset_ = 0;
-        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-        if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
-        {
-            ckpt_log.deserialize(buffer_.buffer_ + buffer_.offset_);
-            undo_txn_from_ckpt = ckpt_log.undo_txn_map_;
-            min_undo_offset = ckpt_log.min_undo_offset_;
-        }
-    }
-
-    // 第一次扫描：从min_undo_offset到checkpoint_offset，只恢复undo_txn_map_中的事务日志
-    {
-        int offset = min_undo_offset;
-        LogRecord base_record;
-        int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-        buffer_.offset_ = 0;
-        while (offset < checkpoint_offset)
-        {
-            if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)
-            {
-                buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-                if (buffer_size < OFFSET_LOG_DATA)
-                    break;
-                buffer_.offset_ = 0;
-            }
-            base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-            // 只处理undo_txn_map_中的事务
-            if (undo_txn_from_ckpt.count(base_record.log_tid_))
-            {
-                if (base_record.log_type_ == LogType::UPDATE)
-                {
-                    std::shared_ptr<UpdateLogRecord> log_record = std::make_shared<UpdateLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-
-                    rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
-                }
-                else if (base_record.log_type_ == LogType::INSERT)
-                {
-                    std::shared_ptr<InsertLogRecord> log_record = std::make_shared<InsertLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-
-                    rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
-                }
-                else if (base_record.log_type_ == LogType::DELETE)
-                {
-                    std::shared_ptr<DeleteLogRecord> log_record = std::make_shared<DeleteLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-
-                    rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
-                }
-                else if (base_record.log_type_ == LogType::BEGIN)
-                {
-                    std::shared_ptr<BeginLogRecord> log_record = std::make_shared<BeginLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::COMMIT)
-                {
-                    std::shared_ptr<CommitLogRecord> log_record = std::make_shared<CommitLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::ABORT)
-                {
-                    std::shared_ptr<AbortLogRecord> log_record = std::make_shared<AbortLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-            }
-            offset += base_record.log_tot_len_;
-            buffer_.offset_ += base_record.log_tot_len_;
-            if (offset >= checkpoint_offset)
-                break;
-        }
-    }
-
-    // 第二次扫描：从checkpoint_offset到结尾，正常分析
-    int offset = checkpoint_offset;
-    LogRecord base_record;
-    int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-    buffer_.offset_ = 0; // 重置缓冲区偏移量
-
-    // 新增：记录每个rid的lsn倒序链
-    rid_lsn_chain_.clear();
+    LogRecord *log_record = new LogRecord();
+    InsertLogRecord *insert_log = new InsertLogRecord();
+    DeleteLogRecord *delete_log = new DeleteLogRecord();
+    UpdateLogRecord *update_log = new UpdateLogRecord();
 
     while (true)
     {
-        if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size) // 不够生成完整一条日志记录
+        // 1. Read logs
+        read_size =
+            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
+        // no more logs to read
+        if (read_size <= 0)
         {
-            buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-            if (buffer_size < OFFSET_LOG_DATA)
+            break;
+        }
+        int start_offset = file_offset - buffer_.offset_;
+        int processed_offset = 0;
+        file_offset += read_size;
+        buffer_.offset_ += read_size;
+
+        // 2. Process complete log records
+        while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
+        {
+            log_record->deserialize(buffer_.buffer_ + processed_offset);
+
+            // Check if the buffer contains the entire log record
+            if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
             {
+                // Incomplete log record, wait for more data
                 break;
             }
-            buffer_.offset_ = 0;
+
+            // Record the log's offset and size in lsn_mapping_
+            lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
+            last_lsn_ = std::max(last_lsn_, log_record->lsn_);
+
+            // 3. Parse log records
+            switch (log_record->log_type_)
+            {
+            case LogType::BEGIN:
+                att_[log_record->log_tid_] = log_record->lsn_;
+                last_txn_id_ = std::max(last_txn_id_, log_record->log_tid_);
+                break;
+            case LogType::COMMIT:
+                att_.erase(log_record->log_tid_);
+                break;
+            case LogType::ABORT:
+                // undo the aborted txn because we don't write CLR
+                att_[log_record->log_tid_] = log_record->lsn_;
+                // aborted_txns_[log_record->log_tid_] = log_record->prev_lsn_;
+                aborted_txns_.insert(log_record->log_tid_);
+                break;
+            case LogType::INSERT:
+            {
+                insert_log->deserialize(buffer_.buffer_ + processed_offset);
+                std::string table_name(insert_log->table_name_, insert_log->table_name_size_);
+                int fd = disk_manager_->get_file_fd(table_name);
+                PageId page_id{fd, insert_log->rid_.page_no};
+                analyze_process(log_record, page_id);
+                break;
+            }
+            case LogType::DELETE:
+            {
+                delete_log->deserialize(buffer_.buffer_ + processed_offset);
+                std::string table_name(delete_log->table_name_, delete_log->table_name_size_);
+                int fd = disk_manager_->get_file_fd(table_name);
+                PageId page_id{fd, delete_log->rid_.page_no};
+                analyze_process(log_record, page_id);
+                break;
+            }
+            case LogType::UPDATE:
+            {
+                update_log->deserialize(buffer_.buffer_ + processed_offset);
+                std::string table_name(update_log->table_name_, update_log->table_name_size_);
+                int fd = disk_manager_->get_file_fd(table_name);
+                PageId page_id{fd, update_log->rid_.page_no};
+                analyze_process(log_record, page_id);
+                break;
+            }
+            case LogType::STATIC_CHECKPOINT:
+            {
+                // ignore the untracked checkpoints
+                std::cout << "[warning] LogRecovery: untracked checkpoint found, ignored" << std::endl;
+                break;
+            }
+            default:
+                throw InternalError("RecoveryManager::analyze: Invalid log type");
+            }
+
+            // 4. Update processed_offset to move to the next log record
+            processed_offset += log_record->log_tot_len_;
         }
 
-        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-
-        if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
+        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
-            std::shared_ptr<StaticCKPTLogRecord> log_record = std::make_shared<StaticCKPTLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
+            memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
         }
-        else if (base_record.log_type_ == LogType::BEGIN)
+        buffer_.offset_ -= processed_offset;
+    }
+    delete log_record;
+    delete insert_log;
+    delete delete_log;
+    delete update_log;
+
+    analyze_finish();
+}
+
+/**
+ * @description: Analyze the checkpoint and process the log records.
+ *
+ * This function reads the checkpoint from the disk and processes the log records
+ * to recover the system state. It starts from the beginning and reads the
+ * log records from the log file. If the checkpoint LSN is found,
+ * it recovers the att dpt(etc) from the checkpoint log record.
+ * Finally, it updates the file offset and returns it.
+ *
+ * @return The file offset after the checkpoint.
+ */
+int RecoveryManager::analyze_checkpoint()
+{
+    int file_offset = 0;
+    int read_size = 0;
+
+    // Read from checkpoint
+    lsn_t checkpoint_lsn = INVALID_LSN;
+    read_size = disk_manager_->read_checkpoint(checkpoint_lsn);
+    if (checkpoint_lsn == INVALID_LSN)
+    {
+        // No checkpoint found, start from the beginning of the log file
+        return 0;
+    }
+    bool found = false;
+
+    LogRecord *log_record = new LogRecord();
+    StaticCKPTLogRecord *checkpoint_log = new StaticCKPTLogRecord();
+
+    while (true)
+    {
+        // 1. Read logs
+        read_size =
+            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
+        // no more logs to read
+        if (read_size <= 0)
         {
-            std::shared_ptr<BeginLogRecord> log_record = std::make_shared<BeginLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            undo_txn_.emplace(log_record->log_tid_, base_record.lsn_);
-            txn_list_.push_back(log_record->log_tid_);
+            break;
         }
-        else if (base_record.log_type_ == LogType::COMMIT)
+        int start_offset = file_offset - buffer_.offset_;
+        int processed_offset = 0;
+        file_offset += read_size;
+        buffer_.offset_ += read_size;
+
+        // 2. Process complete log records
+        while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
         {
-            std::shared_ptr<CommitLogRecord> log_record = std::make_shared<CommitLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            redo_txn_.emplace(log_record->log_tid_, base_record.lsn_);
-            undo_txn_.erase(log_record->log_tid_);
+            log_record->deserialize(buffer_.buffer_ + processed_offset);
+
+            // Check if the buffer contains the entire log record
+            if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
+            {
+                // Incomplete log record, wait for more data
+                break;
+            }
+
+            // Record the log's offset and size in lsn_mapping_
+            lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
+            // last_lsn_ = std::max(last_lsn_, log_record->lsn_);
+
+            // 3. Parse log records
+            if (log_record->lsn_ == checkpoint_lsn)
+            {
+                // assert(log_record->log_type_ == LogType::StaticCKPTLogRecord);
+                checkpoint_log->deserialize(buffer_.buffer_ + processed_offset);
+                // recover att and dpt
+                for (size_t i = 0; i < checkpoint_log->att_size_; i++)
+                {
+                    att_[checkpoint_log->att_vec_[i].first] = checkpoint_log->att_vec_[i].second;
+                }
+                for (size_t i = 0; i < checkpoint_log->aborted_txns_size_; i++)
+                {
+                    aborted_txns_.insert(checkpoint_log->aborted_txns_vec_[i]);
+                }
+                for (size_t i = 0; i < checkpoint_log->dpt_size_; i++)
+                {
+                    std::string table_name = checkpoint_log->tab_name_str_.substr(
+                        checkpoint_log->tab_name_offset_vec_[i],
+                        checkpoint_log->tab_name_offset_vec_[i + 1] - checkpoint_log->tab_name_offset_vec_[i]);
+                    int fd = disk_manager_->get_file_fd(table_name);
+                    PageId page_id{fd, checkpoint_log->dpt_vec_[i].first};
+                    dpt_[page_id] = checkpoint_log->dpt_vec_[i].second;
+                }
+                min_rec_lsn_ = checkpoint_log->min_rec_lsn_;
+
+                last_lsn_ = checkpoint_log->lsn_;
+                last_txn_id_ = checkpoint_log->log_tid_;
+                file_offset = start_offset + processed_offset + log_record->log_tot_len_;
+                found = true;
+                // // debug
+                // checkpoint_log->format_print();
+            }
+
+            // 4. Update processed_offset to move to the next log record
+            processed_offset += log_record->log_tot_len_;
+
+            if (found)
+                break;
         }
-        else if (base_record.log_type_ == LogType::ABORT)
+
+        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
-            std::shared_ptr<AbortLogRecord> log_record = std::make_shared<AbortLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            undo_txn_[log_record->log_tid_] = base_record.lsn_;
+            memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
         }
-        else if (base_record.log_type_ == LogType::UPDATE)
-        {
-            std::shared_ptr<UpdateLogRecord> log_record = std::make_shared<UpdateLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            undo_txn_[log_record->log_tid_] = base_record.lsn_;
-            std::string table_name = log_record->table_name_;
+        buffer_.offset_ -= processed_offset;
 
-            rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
-
-            auto it = sm_manager_->fhs_.find(table_name);
-            RmFileHandle *fh;
-            if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
-            {
-                std::cout << "Table file not found for table: " << table_name << std::endl;
-                offset += base_record.log_tot_len_;
-                buffer_.offset_ += base_record.log_tot_len_;
-                continue;
-            }
-            else
-            {
-                fh = (*it).second.get();
-            }
-
-            PageId pid = {fh->GetFd(), log_record->rid_.page_no};
-            if (dpt_.find(pid) == dpt_.end())
-            {
-                dpt_[pid] = base_record.lsn_; // 会记录第一次出现的
-            }
-        }
-        else if (base_record.log_type_ == LogType::INSERT)
-        {
-            std::shared_ptr<InsertLogRecord> log_record = std::make_shared<InsertLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            undo_txn_[log_record->log_tid_] = base_record.lsn_;
-            std::string table_name = log_record->table_name_;
-
-            rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
-
-            RmFileHandle *fh;
-            auto it = sm_manager_->fhs_.find(table_name);
-            if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
-            {
-                std::cout << "Table file not found for table: " << table_name << std::endl;
-                offset += base_record.log_tot_len_;
-                buffer_.offset_ += base_record.log_tot_len_;
-                continue;
-            }
-            else
-            {
-                fh = (*it).second.get();
-                // 安全使用 fh
-            }
-
-            PageId pid = {fh->GetFd(), log_record->rid_.page_no};
-            if (dpt_.find(pid) == dpt_.end())
-            {
-                dpt_[pid] = base_record.lsn_;
-            }
-        }
-        else if (base_record.log_type_ == LogType::DELETE)
-        {
-            std::shared_ptr<DeleteLogRecord> log_record = std::make_shared<DeleteLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            undo_txn_[log_record->log_tid_] = base_record.lsn_;
-            std::string table_name = log_record->table_name_;
-
-            rid_lsn_chain_[log_record->rid_].insert(rid_lsn_chain_[log_record->rid_].begin(), base_record.lsn_);
-
-            RmFileHandle *fh;
-            auto it = sm_manager_->fhs_.find(table_name);
-            if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
-            {
-                std::cout << "Table file not found for table: " << table_name << std::endl;
-                offset += base_record.log_tot_len_;
-                buffer_.offset_ += base_record.log_tot_len_;
-                continue;
-            }
-            else
-            {
-                fh = (*it).second.get();
-            }
-
-            PageId pid = {fh->GetFd(), log_record->rid_.page_no};
-            if (dpt_.find(pid) == dpt_.end())
-            {
-                dpt_[pid] = base_record.lsn_;
-            }
-        }
-        else
-        {
-            throw InternalError("Invalid log type");
-        }
-        // 更新偏移量
-        offset += base_record.log_tot_len_;
-        buffer_.offset_ += base_record.log_tot_len_;
+        if (found)
+            break;
     }
 
-    for (auto &lsn_log_record : log_records_)
+    delete log_record;
+    delete checkpoint_log;
+
+    return file_offset;
+}
+
+/**
+ * Process the log record for INSERT, DELETE, UPDATE and updates the recovery manager's data structures.
+ *
+ * @param log_record The log record to be analyzed.
+ * @param page_id The ID of the page associated with the log record.
+ */
+void RecoveryManager::analyze_process(LogRecord *log_record, PageId &page_id)
+{
+    att_[log_record->log_tid_] = log_record->lsn_;
+    if (dpt_.find(page_id) == dpt_.end())
     {
-        auto &log_record = lsn_log_record.second;
-        if (log_record->log_type_ == LogType::BEGIN || log_record->log_type_ == LogType::COMMIT || log_record->log_type_ == LogType::ABORT || log_record->log_type_ == LogType::STATIC_CHECKPOINT)
+        dpt_[page_id] = log_record->lsn_;
+        if (min_rec_lsn_ == INVALID_LSN)
         {
-            // 这些日志不需要记录到redo_logs_map_中
-            continue;
+            min_rec_lsn_ = log_record->lsn_;
         }
-
-        // 记录脏夜id和表名
-        page_id_t page_id;
-        std::string table_name;
-        if (log_record->log_type_ == LogType::UPDATE)
-        {
-            std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-            page_id = update_log_record->rid_.page_no;
-            table_name = update_log_record->table_name_;
-        }
-        else if (log_record->log_type_ == LogType::INSERT)
-        {
-            std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-            page_id = insert_log_record->rid_.page_no;
-            table_name = insert_log_record->table_name_;
-        }
-        else if (log_record->log_type_ == LogType::DELETE)
-        {
-            std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-            page_id = delete_log_record->rid_.page_no;
-            table_name = delete_log_record->table_name_;
-        }
-
-        RmFileHandle *fh;
-        auto it = sm_manager_->fhs_.find(table_name);
-        if (it == sm_manager_->fhs_.end() || (*it).second == nullptr)
-        {
-            std::cout << "Table file not found for table: " << table_name << std::endl;
-            continue;
-        }
-        else
-        {
-            fh = (*it).second.get();
-            // 安全使用 fh
-        }
-
-        PageId pid = {fh->GetFd(), page_id};
-        if (redo_logs_map_.find(pid) == redo_logs_map_.end())
-        {
-            redo_logs_map_.emplace(pid, RedoLogsInPage());
-            redo_logs_map_[pid].table_file_ = fh;
-        }
-        // 这里redo_logs_map_先存所有涉及写操作的日志记录，在后面在redo-undo区分
-        redo_logs_map_[pid].redo_logs_.push_back(lsn_log_record.first);
     }
 }
 
 /**
+ * @brief Performs the final steps of the analyze process.
+ *
+ * This function is responsible for recovering the system by updating various
+ * variables and persisting the last transaction ID and log sequence number (LSN).
+ *
+ * @note This function assumes that the last transaction ID and LSN have been correctly set.
+ */
+void RecoveryManager::analyze_finish()
+{
+    // recover
+    if (last_txn_id_ != INVALID_TXN_ID && last_lsn_ != INVALID_LSN)
+    {
+        // std::cout << "[last]txn_id: " << last_txn_id_ << ", lsn: " << last_lsn_ << std::endl;
+        // std::cout << "[next]txn_id: " << last_txn_id_ + 1 << ", lsn: " << last_lsn_ + 1 << std::endl;
+        txn_manager_->next_txn_id_.store(last_txn_id_ + 1);
+        txn_manager_->next_timestamp_.store(last_txn_id_ + 1);
+        log_manager_->global_lsn_.store(last_lsn_ + 1);
+        log_manager_->persist_lsn_ = last_lsn_;
+    }
+    // debug
+    format_print();
+}
+
+/**
+ * @description: Analyze the log records and set checkpoint.
+ *
+ * @param checkpoint A pointer to the CheckpointLogRecord object.
+ */
+void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
+{
+    // temp result for checkpoint
+    std::unordered_map<PageId, std::string> page2tab_name;
+
+    // Read log records from the checkpoint
+    int file_offset = analyze_checkpoint();
+    int read_size = 0;
+
+    LogRecord *log_record = new LogRecord();
+    InsertLogRecord *insert_log = new InsertLogRecord();
+    DeleteLogRecord *delete_log = new DeleteLogRecord();
+    UpdateLogRecord *update_log = new UpdateLogRecord();
+
+    lsn_t checkpoint_lsn = last_lsn_;
+    // Note: Reset min_rec_lsn_
+    // if there are logs after the checkpoint, checkpoint is flushed suceesfully.
+    // so we need to reset min_rec_lsn_ to get the correct min_rec_lsn_ after the checkpoint.
+    min_rec_lsn_ = INVALID_LSN;
+    while (true)
+    {
+        // 1. Read logs
+        read_size =
+            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
+        // no more logs to read
+        if (read_size <= 0)
+        {
+            break;
+        }
+        int start_offset = file_offset - buffer_.offset_;
+        int processed_offset = 0;
+        file_offset += read_size;
+        buffer_.offset_ += read_size;
+
+        // 2. Process complete log records
+        while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
+        {
+            log_record->deserialize(buffer_.buffer_ + processed_offset);
+
+            // Check if the buffer contains the entire log record
+            if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
+            {
+                // Incomplete log record, wait for more data
+                break;
+            }
+
+            // Record the log's offset and size in lsn_mapping_
+            lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
+            last_lsn_ = std::max(last_lsn_, log_record->lsn_);
+
+            // 3. Parse log records
+            switch (log_record->log_type_)
+            {
+            case LogType::BEGIN:
+                att_[log_record->log_tid_] = log_record->lsn_;
+                last_txn_id_ = std::max(last_txn_id_, log_record->log_tid_);
+                break;
+            case LogType::COMMIT:
+                att_.erase(log_record->log_tid_);
+                break;
+            case LogType::ABORT:
+                // undo the aborted txn because we don't write CLR
+                att_[log_record->log_tid_] = log_record->lsn_;
+                aborted_txns_.insert(log_record->log_tid_);
+                break;
+            case LogType::INSERT:
+            {
+                insert_log->deserialize(buffer_.buffer_ + processed_offset);
+                std::string table_name(insert_log->table_name_, insert_log->table_name_size_);
+                int fd = disk_manager_->get_file_fd(table_name);
+                PageId page_id{fd, insert_log->rid_.page_no};
+                analyze_process(log_record, page_id);
+                page2tab_name.emplace(page_id, table_name);
+                break;
+            }
+            case LogType::DELETE:
+            {
+                delete_log->deserialize(buffer_.buffer_ + processed_offset);
+                std::string table_name(delete_log->table_name_, delete_log->table_name_size_);
+                int fd = disk_manager_->get_file_fd(table_name);
+                PageId page_id{fd, delete_log->rid_.page_no};
+                analyze_process(log_record, page_id);
+                page2tab_name.emplace(page_id, table_name);
+                break;
+            }
+            case LogType::UPDATE:
+            {
+                update_log->deserialize(buffer_.buffer_ + processed_offset);
+                std::string table_name(update_log->table_name_, update_log->table_name_size_);
+                int fd = disk_manager_->get_file_fd(table_name);
+                PageId page_id{fd, update_log->rid_.page_no};
+                analyze_process(log_record, page_id);
+                page2tab_name.emplace(page_id, table_name);
+                break;
+            }
+            default:
+                throw InternalError("RecoveryManager::analyze: Invalid log type");
+            }
+
+            // 4. Update processed_offset to move to the next log record
+            processed_offset += log_record->log_tot_len_;
+        }
+
+        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        if (processed_offset > 0 && processed_offset < buffer_.offset_)
+        {
+            memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
+        }
+        buffer_.offset_ -= processed_offset;
+    }
+    delete log_record;
+    delete insert_log;
+    delete delete_log;
+    delete update_log;
+
+    // analyze_finish();
+
+    // Note: get the correct min_rec_lsn_ after the checkpoint.
+    min_rec_lsn_ = std::max(min_rec_lsn_, checkpoint_lsn);
+
+    // set log
+    checkpoint->set_att(att_);
+    checkpoint->set_aborted_txns(aborted_txns_);
+    checkpoint->set_dpt_with_tab_name(dpt_, page2tab_name);
+    checkpoint->set_min_rec_lsn(min_rec_lsn_);
+
+    clean_up();
+}
+
+/**
  * @description: 重做所有未落盘的操作
- * 这里无论是undo还是redo都需要先重做，因为防止部分undo已经刷入磁盘
- * 全部重做有利于undo撤销的时候保持一致性
  */
 void RecoveryManager::redo()
 {
-    // 遍历DPT，只对pageLSN < logLSN的日志重做
-    for (auto &entry : dpt_)
+    // 1. Start scanning from the smallest recLSN in the DPT
+    if (min_rec_lsn_ == INVALID_LSN)
     {
-        PageId pid = entry.first;
-        lsn_t recLSN = entry.second;
-        // 检查表是否存在
-        // auto &redo_logs_in_page = redo_logs_map_[pid];
-        auto it = redo_logs_map_.find(pid);
-        if (it == redo_logs_map_.end())
+        return;
+    }
+    int file_offset = lsn_mapping_[min_rec_lsn_].first;
+    // int log_size = lsn_mapping_[min_rec_lsn_].second;
+    int read_size = 0;
+
+    LogRecord *log_record = new LogRecord();
+    InsertLogRecord *insert_log = new InsertLogRecord();
+    DeleteLogRecord *delete_log = new DeleteLogRecord();
+    UpdateLogRecord *update_log = new UpdateLogRecord();
+
+    while (true)
+    {
+        // Read log records from the file
+        read_size =
+            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
+        // no more logs to read
+        if (read_size <= 0)
         {
-            std::cout << "Warning: No redo logs found for page: " << pid.page_no << " in file descriptor: " << pid.fd << std::endl;
-            continue;
+            break;
+        }
+        int processed_offset = 0;
+        file_offset += read_size;
+        buffer_.offset_ += read_size;
+
+        while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
+        {
+            log_record->deserialize(buffer_.buffer_ + processed_offset);
+
+            // Check if the buffer contains the entire log record
+            if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
+            {
+                // Incomplete log record, wait for more data
+                break;
+            }
+
+            // 2. Redo log records
+            switch (log_record->log_type_)
+            {
+            case LogType::INSERT:
+                insert_log->deserialize(buffer_.buffer_ + processed_offset);
+                redo_insert(insert_log);
+                break;
+            case LogType::DELETE:
+                delete_log->deserialize(buffer_.buffer_ + processed_offset);
+                redo_delete(delete_log);
+                break;
+            case LogType::UPDATE:
+                update_log->deserialize(buffer_.buffer_ + processed_offset);
+                redo_update(update_log);
+                break;
+            default:
+                break;
+            }
+
+            // Update processed_offset to move to the next log record
+            processed_offset += log_record->log_tot_len_;
         }
 
-        auto &redo_logs_in_page = it->second;
-        auto *table_file = redo_logs_in_page.table_file_;
-        if (table_file == nullptr)
+        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
-            std::cout << "Warning: Table file not found for fd: " << pid.fd << std::endl;
-            continue;
+            memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
         }
+        buffer_.offset_ -= processed_offset;
+    }
+    delete log_record;
+    delete insert_log;
+    delete delete_log;
+    delete update_log;
 
-        auto &redo_logs = redo_logs_in_page.redo_logs_;
-        for (auto &lsn : redo_logs)
+    redo_index();
+}
+
+bool RecoveryManager::redo_skip(LogRecord *log_record, PageId &page_id, Page *page)
+{
+    // Skip if not in DPT or LSN < recLSN
+    auto dpt_entry = dpt_.find(page_id);
+    if (dpt_entry == dpt_.end() || dpt_entry->second > log_record->lsn_)
+    {
+        return true;
+    }
+
+    // Skip if pageLSN >= LSN
+    if (page->get_page_lsn() >= log_record->lsn_)
+    {
+        buffer_pool_manager_->unpin_page(page_id, false);
+        return true;
+    }
+
+    return false;
+}
+
+void RecoveryManager::redo_insert(InsertLogRecord *insert_log)
+{
+    std::string tab_name(insert_log->table_name_, insert_log->table_name_size_);
+    int fd = disk_manager_->get_file_fd(tab_name);
+    PageId page_id{fd, insert_log->rid_.page_no};
+
+    auto fh = sm_manager_->fhs_.at(tab_name).get();
+    Page *page = buffer_pool_manager_->fetch_page(page_id);
+    if(page == nullptr)
+    {
+        throw InternalError("RecoveryManager::redo_insert: Failed to fetch page from buffer pool");
+    }
+
+    // 1. Skip or not
+    if (redo_skip(insert_log, page_id, page))
+    {
+        return;
+    }
+
+    // 2. Redo the operation
+    auto &tab = sm_manager_->db_.get_table(tab_name);
+    int index_len = tab.indexes.size();
+    auto &rec = insert_log->insert_value_;
+    Rid rid = insert_log->rid_;
+    // Insert into table
+    fh->insert_record(rid, rec.data);
+    // Insert into index
+    if (index_len > 0)
+    {
+        tab_name_with_index_.emplace(tab_name);
+    }
+
+    // 3. Update the pageLSN
+    page->set_page_lsn(insert_log->lsn_);
+    buffer_pool_manager_->unpin_page(page_id, true);
+}
+
+void RecoveryManager::redo_delete(DeleteLogRecord *delete_log)
+{
+    std::string tab_name(delete_log->table_name_, delete_log->table_name_size_);
+    int fd = disk_manager_->get_file_fd(tab_name);
+    PageId page_id{fd, delete_log->rid_.page_no};
+
+    auto fh = sm_manager_->fhs_.at(tab_name).get();
+    Page *page = buffer_pool_manager_->fetch_page(page_id);
+    if (page == nullptr)
+    {
+        throw InternalError("RecoveryManager::redo_insert: Failed to fetch page from buffer pool");
+    }
+
+    // 1. Skip or not
+    if (redo_skip(delete_log, page_id, page))
+    {
+        return;
+    }
+
+    // 2. Redo the operation
+    auto &tab = sm_manager_->db_.get_table(tab_name);
+    int index_len = tab.indexes.size();
+    // auto& rec = delete_log->delete_value_;
+    Rid rid = delete_log->rid_;
+    // Delete from index
+    if (index_len > 0)
+    {
+        tab_name_with_index_.emplace(tab_name);
+    }
+    // Delete from table
+    fh->delete_record(rid, nullptr);
+
+    // 3. Update the pageLSN
+    page->set_page_lsn(delete_log->lsn_);
+    buffer_pool_manager_->unpin_page(page_id, true);
+}
+
+void RecoveryManager::redo_update(UpdateLogRecord *update_log)
+{
+    std::string tab_name(update_log->table_name_, update_log->table_name_size_);
+    int fd = disk_manager_->get_file_fd(tab_name);
+    PageId page_id{fd, update_log->rid_.page_no};
+
+    auto fh = sm_manager_->fhs_.at(tab_name).get();
+    Page *page = buffer_pool_manager_->fetch_page(page_id);
+    if (page == nullptr)
+    {
+        throw InternalError("RecoveryManager::redo_insert: Failed to fetch page from buffer pool");
+    }
+
+    // 1. Skip or not
+    if (redo_skip(update_log, page_id, page))
+    {
+        return;
+    }
+
+    // 2. Redo the operation
+    auto &tab = sm_manager_->db_.get_table(tab_name);
+    int index_len = tab.indexes.size();
+    // auto& old_rec = update_log->old_value_;
+    auto &new_rec = update_log->new_value_;
+    Rid rid = update_log->rid_;
+    // Update table
+    fh->update_record(rid, new_rec.data, nullptr);
+    // Update index
+    if (index_len > 0)
+    {
+        tab_name_with_index_.emplace(tab_name);
+    }
+
+    // 3. Update the pageLSN
+    page->set_page_lsn(update_log->lsn_);
+    buffer_pool_manager_->unpin_page(page_id, true);
+}
+
+void RecoveryManager::redo_index()
+{
+    for (auto &tab_name : tab_name_with_index_)
+    {
+        auto &tab = sm_manager_->db_.get_table(tab_name);
+        for (auto &index : tab.indexes)
         {
-            auto &log_record = log_records_[lsn];
-            // 获取当前页面的pageLSN
-            RmPageHandle rph = table_file->fetch_page_handle(pid.page_no); // 你需要保证有这个接口
-            lsn_t page_lsn = rph.page->get_page_lsn();                     // 获取当前页面的LSN
-            if (page_lsn >= lsn)
+            std::vector<std::string> col_names;
+            for (auto col : index.cols)
             {
-                continue; // 只重做pageLSN < logLSN的日志
+                col_names.emplace_back(col.name);
             }
-            if (log_record->log_type_ == LogType::UPDATE)
-            {
-                std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-                table_file->update_record(update_log_record->rid_, update_log_record->new_value_.data, nullptr);
-            }
-            else if (log_record->log_type_ == LogType::INSERT)
-            {
-                std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-                table_file->insert_record(insert_log_record->rid_, insert_log_record->insert_value_.data);
-            }
-            else if (log_record->log_type_ == LogType::DELETE)
-            {
-                std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-                table_file->delete_record(delete_log_record->rid_, nullptr);
-            }
+            sm_manager_->drop_index(tab_name, col_names, nullptr);
+            sm_manager_->create_index(tab_name, col_names, nullptr);
         }
     }
 }
@@ -379,445 +665,227 @@ void RecoveryManager::redo()
  */
 void RecoveryManager::undo()
 {
+    LogRecord *log_record = new LogRecord();
+    InsertLogRecord *insert_log = new InsertLogRecord();
+    DeleteLogRecord *delete_log = new DeleteLogRecord();
+    UpdateLogRecord *update_log = new UpdateLogRecord();
 
-    // 取出所有undo的事务
-    std::vector<txn_id_t> undo_txn_list;
-    for (auto &txn_id : txn_list_)
+    AbortLogRecord *undo_log = new AbortLogRecord();
+
+    // 1. Identify all transactions active at the time of crash (ATT)
+    // use a priority queue to sort the transactions by lastLSN
+    std::priority_queue<std::pair<lsn_t, txn_id_t>> lsn_pq;
+    for (const auto &[txn_id, last_lsn] : att_)
     {
-        if (undo_txn_.find(txn_id) != undo_txn_.end())
-        {
-            undo_txn_list.push_back(txn_id);
-        }
+        lsn_pq.emplace(std::make_pair(last_lsn, txn_id));
     }
 
-    // 记录所有要做的lsn和log
-    std::map<lsn_t, std::shared_ptr<LogRecord>> undo_logs_map_;
-
-    for (txn_id_t txn_id : undo_txn_list)
+    while (!lsn_pq.empty())
     {
-        lsn_t curr_lsn = undo_txn_[txn_id]; // 现在是这个事务最新的lsn
-        while (curr_lsn != INVALID_LSN)
-        {
-            auto &log_record = log_records_[curr_lsn];
-            if (!log_record)
-                break;
-            // 只对UPDATE/INSERT/DELETE做undo
-            if (log_record->log_type_ == LogType::UPDATE ||
-                log_record->log_type_ == LogType::INSERT ||
-                log_record->log_type_ == LogType::DELETE)
-            {
-                // 放进undo_logs_map_里面
-                undo_logs_map_[curr_lsn] = log_record;
-            }
+        // 2.1 Find the transaction with the largest lastLSN
+        auto [largest_lsn, txn_id] = lsn_pq.top();
+        lsn_pq.pop();
 
-            if (log_record->log_type_ == LogType::BEGIN)
-            {
-                // 到达事务起点，停止回溯
-                break;
-            }
-            curr_lsn = log_record->prev_lsn_;
-        }
-    }
+        // 2.2 Undo the operations in reverse LSN order
+        // Read the log record at the largest LSN
+        int log_offset = lsn_mapping_[largest_lsn].first;
+        int log_size = lsn_mapping_[largest_lsn].second;
+        disk_manager_->read_log(buffer_.buffer_, log_size, log_offset);
+        log_record->deserialize(buffer_.buffer_);
 
-    // 如果没有事务要干，就跳过下面的索引重构
-    if (redo_txn_.size() == 0 && undo_txn_.size() == 0)
-    {
-        cleanup();
-        return;
-    }
+        // Log the undo like abort
+        // check if it's an already aborted txn with a log
+        // if not, add a new log to undo the txn
+        if (aborted_txns_.find(txn_id) == aborted_txns_.end())
+        {
+            // aborted_txns_[txn_id] = att_[txn_id];
+            aborted_txns_.insert(txn_id);
+            // new aborted, add a new log
+            undo_log->log_tid_ = txn_id;
+            undo_log->prev_lsn_ = att_[txn_id];
+            lsn_t lsn = log_manager_->add_log_to_buffer(undo_log);
+            att_[txn_id] = lsn;
+        }
+        // // Actually, we don't need this log
+        // else {
+        //     // already aborted, use the same lsn(prev in aborted, last_lsn in att)
+        //     undo_log->prev_lsn_ = aborted_txns_[txn_id];
+        //     undo_log->lsn_ = att_[txn_id];
+        // }
 
-    // 现在undo_logs_map_里面是顺序的lsn和log，我们倒叙undo
-    for (auto it = undo_logs_map_.rbegin(); it != undo_logs_map_.rend(); ++it)
-    {
-        lsn_t lsn = it->first;
-        auto &log_record = it->second;
-        Rid rid;
-        // 先获取rid
-        if (log_record->log_type_ == LogType::UPDATE)
+        // Process the log record for undo
+        switch (log_record->log_type_)
         {
-            std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-            rid = update_log_record->rid_;
-        }
-        else if (log_record->log_type_ == LogType::INSERT)
-        {
-            std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-            rid = insert_log_record->rid_;
-        }
-        else if (log_record->log_type_ == LogType::DELETE)
-        {
-            std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-            rid = delete_log_record->rid_;
+        case LogType::INSERT:
+            insert_log->deserialize(buffer_.buffer_);
+            undo_insert(insert_log);
+            break;
+        case LogType::DELETE:
+            delete_log->deserialize(buffer_.buffer_);
+            undo_delete(delete_log);
+            break;
+        case LogType::UPDATE:
+            update_log->deserialize(buffer_.buffer_);
+            undo_update(update_log);
+            break;
+        default:
+            break;
         }
 
-        // 如果是lsn链最前面，则撤销
-        if (rid_lsn_chain_[rid].front() == lsn)
+        // If the transaction has been fully undone, remove it from the ATT
+        if (log_record->prev_lsn_ == INVALID_LSN)
         {
-            // 只需要删除最前面的lsn记录
-            if (log_record->log_type_ == LogType::UPDATE)
-            {
-                // 撤销UPDATE：恢复old_value
-                std::shared_ptr<UpdateLogRecord> update_log_record = std::dynamic_pointer_cast<UpdateLogRecord>(log_record);
-                std::string table_name = update_log_record->table_name_;
-                auto it = sm_manager_->fhs_.find(table_name);
-                if (it != sm_manager_->fhs_.end() && it->second != nullptr)
-                {
-                    RmFileHandle *fh = it->second.get();
-                    fh->update_record(update_log_record->rid_, update_log_record->old_value_.data, nullptr);
-                }
-            }
-            else if (log_record->log_type_ == LogType::INSERT)
-            {
-                // 撤销INSERT：删除插入的记录
-                std::shared_ptr<InsertLogRecord> insert_log_record = std::dynamic_pointer_cast<InsertLogRecord>(log_record);
-                std::string table_name = insert_log_record->table_name_;
-                auto it = sm_manager_->fhs_.find(table_name);
-                if (it != sm_manager_->fhs_.end() && it->second != nullptr)
-                {
-                    RmFileHandle *fh = it->second.get();
-                    fh->delete_record(insert_log_record->rid_, nullptr);
-                }
-            }
-            else if (log_record->log_type_ == LogType::DELETE)
-            {
-                // 撤销DELETE：恢复被删除的记录
-                std::shared_ptr<DeleteLogRecord> delete_log_record = std::dynamic_pointer_cast<DeleteLogRecord>(log_record);
-                std::string table_name = delete_log_record->table_name_;
-                auto it = sm_manager_->fhs_.find(table_name);
-                if (it != sm_manager_->fhs_.end() && it->second != nullptr)
-                {
-                    RmFileHandle *fh = it->second.get();
-                    fh->insert_record(delete_log_record->rid_, delete_log_record->delete_value_.data);
-                }
-            }
-            // 删除最前面的lsn记录
-            rid_lsn_chain_[rid].erase(rid_lsn_chain_[rid].begin()); // 删除最前面的lsn
+            log_manager_->flush_log_to_disk();
+            att_.erase(txn_id);
         }
-        // 不是最前面，则说明对这个rid位置，有一个lsn记录不需要undo，保留那个redo即可
         else
         {
-            // 这里不需要做任何操作，因为这个lsn已经被保留在redo_logs_map_中了
-            // 只需要在redo阶段处理即可
+            // Add the previous LSN to the priority queue for later processing
+            lsn_pq.emplace(std::make_pair(log_record->prev_lsn_, txn_id));
         }
     }
+    delete log_record;
+    delete insert_log;
+    delete delete_log;
+    delete update_log;
+    delete undo_log;
 
-    // TODO：待优化
-    //  删除索引，重新建立索引，这样能根本上防止索引树里面的数据不一致性
-    for (auto &table : sm_manager_->fhs_)
+    clean_up();
+}
+
+void RecoveryManager::undo_insert(InsertLogRecord *insert_log)
+{
+    // SmManager::rollback_insert
+    std::string table_name(insert_log->table_name_, insert_log->table_name_size_);
+    auto fh = sm_manager_->fhs_.at(table_name).get();
+    auto &record = insert_log->insert_value_;
+    Rid rid = insert_log->rid_;
+    // Delete from index
+    for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
-        TabMeta tab;
-        try
+        auto index_name = sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols);
+        auto Iih = sm_manager_->ihs_.at(index_name).get();
+        char *key = new char[index.col_tot_len];
+        int offset = 0;
+        for (int i = 0; i < index.col_num; ++i)
         {
-            tab = sm_manager_->db_.get_table(table.first);
+            memcpy(key + offset, record.data + index.cols[i].offset, index.cols[i].len);
+            offset += index.cols[i].len;
         }
-        catch (TableNotFoundError &e)
+        Iih->delete_entry(key, nullptr);
+        delete[] key;
+    }
+    // Delete from table
+    fh->delete_record(rid, nullptr);
+
+    // // TODO: DeleteLogRecord(CLR)
+    // DeleteLogRecord del_log_rec(insert_log->log_tid_, record, rid, table_name);
+    // del_log_rec.prev_lsn_ = att_[insert_log->log_tid_];  // lastLSN in recovery
+    // lsn_t lsn = log_manager_->add_log_to_buffer(&del_log_rec);
+    // att_[insert_log->log_tid_] = lsn;
+    // // set lsn in page header
+    // fh->set_page_lsn(rid.page_no, lsn);
+
+    // Set lsn(abort lsn) in page header(not CLR lsn)
+    fh->set_page_lsn(rid.page_no, att_[insert_log->log_tid_]);
+}
+
+void RecoveryManager::undo_delete(DeleteLogRecord *delete_log)
+{
+    // SmManager::rollback_delete
+    std::string table_name(delete_log->table_name_, delete_log->table_name_size_);
+    auto fh = sm_manager_->fhs_.at(table_name).get();
+    auto &record = delete_log->delete_value_;
+    Rid rid = delete_log->rid_;
+    // Insert into table
+    fh->insert_record(rid, record.data);
+    // Insert into index
+    for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
+    {
+        auto index_name = sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols);
+        auto Iih = sm_manager_->ihs_.at(index_name).get();
+        char *key = new char[index.col_tot_len];
+        int offset = 0;
+        for (int i = 0; i < index.col_num; ++i)
         {
-            std::cout << "1Table not found: " << table.first << std::endl;
-            // 如果表不存在，跳过
+            memcpy(key + offset, record.data + index.cols[i].offset, index.cols[i].len);
+            offset += index.cols[i].len;
+        }
+        auto is_insert = Iih->insert_entry(key, rid, nullptr);
+        if (is_insert == -1)
+        {
+            // should not happen because this is logged
+            throw InternalError("RecoveryManager::undo_delete: index entry not found");
+        }
+        delete[] key;
+    }
+
+    // // TODO: InsertLogRecord(CLR)
+    // InsertLogRecord insert_log_rec(delete_log->log_tid_, record, rid, table_name);
+    // insert_log_rec.prev_lsn_ = att_[delete_log->log_tid_];  // lastLSN in recovery
+    // lsn_t lsn = log_manager_->add_log_to_buffer(&insert_log_rec);
+    // att_[delete_log->log_tid_] = lsn;
+    // // set lsn in page header
+    // fh->set_page_lsn(rid.page_no, lsn);
+
+    // Set lsn(abort lsn) in page header(not CLR lsn)
+    fh->set_page_lsn(rid.page_no, att_[delete_log->log_tid_]);
+}
+
+void RecoveryManager::undo_update(UpdateLogRecord *update_log)
+{
+    // SmManager::rollback_update
+    std::string table_name(update_log->table_name_, update_log->table_name_size_);
+    auto fh = sm_manager_->fhs_.at(table_name).get();
+    auto &old_record = update_log->old_value_;
+    auto &new_record = update_log->new_value_;
+    Rid rid = update_log->rid_;
+
+    // Update table
+    fh->update_record(rid, old_record.data, nullptr);
+    // Update index
+    for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
+    {
+        auto index_name = sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols);
+        auto Iih = sm_manager_->ihs_.at(index_name).get();
+        char *old_key = new char[index.col_tot_len];
+        char *new_key = new char[index.col_tot_len];
+        int offset = 0;
+        for (int i = 0; i < index.col_num; ++i)
+        {
+            memcpy(old_key + offset, old_record.data + index.cols[i].offset, index.cols[i].len);
+            memcpy(new_key + offset, new_record.data + index.cols[i].offset, index.cols[i].len);
+            offset += index.cols[i].len;
+        }
+        // check if the key is the same as before
+        if (memcmp(old_key, new_key, index.col_tot_len) == 0)
+        {
+            delete[] old_key;
+            delete[] new_key;
             continue;
         }
-        std::vector<IndexMeta> indexes = tab.indexes;
-        for (auto &index : indexes)
+        // check if the new key duplicated
+        auto is_insert = Iih->insert_entry(old_key, rid, nullptr);
+        if (is_insert == -1)
         {
-            std::vector<std::string> index_cols;
-            for (auto &col : index.cols)
-            {
-                index_cols.push_back(col.name);
-            }
-            // 先检查index存不存在
-            if (!sm_manager_->get_ix_manager()->exists(table.first, index_cols))
-            {
-                std::cout << "Index not found: " << table.first << ".(";
-                for (size_t i = 0; i < index_cols.size(); ++i)
-                {
-                    if (i > 0)
-                        std::cout << ", ";
-                    std::cout << index_cols[i];
-                }
-                std::cout << ")" << std::endl;
-            }
-            else
-            {
-                sm_manager_->drop_index(table.first, index.cols, nullptr);
-            }
-            sm_manager_->create_index(table.first, index_cols, nullptr);
+            // should not happen because this is logged
+            throw InternalError("RecoveryManager::undo_update: index entry not found");
         }
+        Iih->delete_entry(new_key, nullptr);
+        delete[] old_key;
+        delete[] new_key;
     }
 
-    cleanup();
-}
+    // // TODO: UpdateLogRecord(CLR)
+    // // Note: log after the update, because old_record & new_record will not be changed
+    // // after the update, which is different from rollback_update
+    // UpdateLogRecord update_log_rec(update_log->log_tid_, new_record, old_record, rid, table_name);
+    // update_log_rec.prev_lsn_ = att_[update_log->log_tid_];  // lastLSN in recovery
+    // lsn_t lsn = log_manager_->add_log_to_buffer(&update_log_rec);
+    // att_[update_log->log_tid_] = lsn;
+    // // set lsn in page header
+    // fh->set_page_lsn(rid.page_no, lsn);
 
-/**
- * @description: 查找最近的检查点
- */
-int RecoveryManager::find_latest_checkpoint_offset(lsn_t &latest_ckpt)
-{
-    int latest_ckpt_offset = 0;
-    latest_ckpt = INVALID_LSN;
-    int offset = 0;
-    LogRecord base_record;
-    int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-    buffer_.offset_ = 0;
-    while (true)
-    {
-        if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)
-        {
-            buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-            if (buffer_size < OFFSET_LOG_DATA)
-            {
-                break;
-            }
-            buffer_.offset_ = 0;
-        }
-
-        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-        if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
-        {
-            latest_ckpt_offset = offset;
-            latest_ckpt = base_record.lsn_;
-        }
-        offset += base_record.log_tot_len_;
-        buffer_.offset_ += base_record.log_tot_len_;
-    }
-    return latest_ckpt_offset;
-}
-
-void RecoveryManager::analyze4static_checkpoint(StaticCKPTLogRecord *ckpt_log)
-{
-    // 1. 先找到上一个检查点
-    lsn_t latest_ckpt_lsn = INVALID_LSN;
-    int checkpoint_offset = find_latest_checkpoint_offset(latest_ckpt_lsn);
-
-    std::unordered_map<txn_id_t, lsn_t> temp_undo_txn;
-    temp_undo_txn.clear();
-    int min_undo_offset = checkpoint_offset;
-
-    if (latest_ckpt_lsn != INVALID_LSN)
-    {
-        int offset = checkpoint_offset;
-        LogRecord base_record;
-        int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-        buffer_.offset_ = 0;
-        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-        if (base_record.log_type_ == LogType::STATIC_CHECKPOINT)
-        {
-            StaticCKPTLogRecord ckpt_log_prev;
-            ckpt_log_prev.deserialize(buffer_.buffer_ + buffer_.offset_);
-            temp_undo_txn = ckpt_log_prev.undo_txn_map_;
-            min_undo_offset = ckpt_log_prev.min_undo_offset_;
-        }
-        else
-        {
-            throw InternalError("Invalid log type for static checkpoint");
-        }
-    }
-
-    // 2. 先扫描 min_undo_offset 到 checkpoint_offset 区间，收集未完成事务日志
-    if (min_undo_offset < checkpoint_offset)
-    {
-        int offset = min_undo_offset;
-        LogRecord base_record;
-        int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-        buffer_.offset_ = 0;
-        while (offset < checkpoint_offset)
-        {
-            if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)
-            {
-                buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-                if (buffer_size < OFFSET_LOG_DATA)
-                    break;
-                buffer_.offset_ = 0;
-            }
-            base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-            // 只处理temp_undo_txn中的事务
-            if (temp_undo_txn.count(base_record.log_tid_))
-            {
-                if (base_record.log_type_ == LogType::UPDATE)
-                {
-                    std::shared_ptr<UpdateLogRecord> log_record = std::make_shared<UpdateLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::INSERT)
-                {
-                    std::shared_ptr<InsertLogRecord> log_record = std::make_shared<InsertLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::DELETE)
-                {
-                    std::shared_ptr<DeleteLogRecord> log_record = std::make_shared<DeleteLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::BEGIN)
-                {
-                    std::shared_ptr<BeginLogRecord> log_record = std::make_shared<BeginLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::COMMIT)
-                {
-                    // 这里的都是undo，不太可能有commit
-                    std::shared_ptr<CommitLogRecord> log_record = std::make_shared<CommitLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-                else if (base_record.log_type_ == LogType::ABORT)
-                {
-                    // 这里的都是undo，不太可能有abort
-                    std::shared_ptr<AbortLogRecord> log_record = std::make_shared<AbortLogRecord>();
-                    log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-                    log_records_.emplace(base_record.lsn_, log_record);
-                }
-            }
-            offset += base_record.log_tot_len_;
-            buffer_.offset_ += base_record.log_tot_len_;
-            if (offset >= checkpoint_offset)
-                break;
-        }
-    }
-
-    // 3. 再扫描 checkpoint_offset 到结尾，正常分析并更新 temp_undo_txn
-    int offset = checkpoint_offset;
-    LogRecord base_record;
-    int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-    buffer_.offset_ = 0;
-
-    while (true)
-    {
-        if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)
-        {
-            buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-            if (buffer_size < OFFSET_LOG_DATA)
-            {
-                break;
-            }
-            buffer_.offset_ = 0;
-        }
-        base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-
-        if (base_record.log_type_ == LogType::BEGIN)
-        {
-            std::shared_ptr<BeginLogRecord> log_record = std::make_shared<BeginLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            temp_undo_txn[log_record->log_tid_] = base_record.lsn_;
-        }
-        else if (base_record.log_type_ == LogType::COMMIT)
-        {
-            std::shared_ptr<CommitLogRecord> log_record = std::make_shared<CommitLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            temp_undo_txn.erase(log_record->log_tid_);
-        }
-        else if (base_record.log_type_ == LogType::ABORT)
-        {
-            std::shared_ptr<AbortLogRecord> log_record = std::make_shared<AbortLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            temp_undo_txn.erase(log_record->log_tid_);
-        }
-        else if (base_record.log_type_ == LogType::UPDATE)
-        {
-            std::shared_ptr<UpdateLogRecord> log_record = std::make_shared<UpdateLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            temp_undo_txn[log_record->log_tid_] = base_record.lsn_;
-        }
-        else if (base_record.log_type_ == LogType::INSERT)
-        {
-            std::shared_ptr<InsertLogRecord> log_record = std::make_shared<InsertLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            temp_undo_txn[log_record->log_tid_] = base_record.lsn_;
-        }
-        else if (base_record.log_type_ == LogType::DELETE)
-        {
-            std::shared_ptr<DeleteLogRecord> log_record = std::make_shared<DeleteLogRecord>();
-            log_record->deserialize(buffer_.buffer_ + buffer_.offset_);
-            log_records_.emplace(base_record.lsn_, log_record);
-            temp_undo_txn[log_record->log_tid_] = base_record.lsn_;
-        }
-
-        offset += base_record.log_tot_len_;
-        buffer_.offset_ += base_record.log_tot_len_;
-    }
-
-    // 4. 回溯每个未完成事务，找到最早LSN，写入ckpt_log
-    std::unordered_map<txn_id_t, lsn_t> min_lsn_map;
-    min_lsn_map.clear();
-    min_lsn_map.reserve(temp_undo_txn.size());
-    lsn_t min_lsn = INVALID_LSN;
-    int min_offset_found = 0;
-
-    for (const auto &kv : temp_undo_txn)
-    {
-        txn_id_t txn_id = kv.first;
-        lsn_t lsn = kv.second;
-        lsn_t curr = lsn;
-        lsn_t txn_min_lsn = lsn;
-        while (curr != INVALID_LSN)
-        {
-            auto it = log_records_.find(curr);
-            if (it == log_records_.end()) // 没有这个，不在undo事务里的日志
-                break;
-            auto &log_record = it->second;
-            if (log_record->log_tid_ != txn_id) // 不是这个undo日志的
-                break;
-            txn_min_lsn = curr;
-            curr = log_record->prev_lsn_;
-            if (log_record->log_type_ == LogType::BEGIN) // 找到这个undo事务的begin
-                break;
-        }
-        min_lsn_map[txn_id] = txn_min_lsn;
-        if (min_lsn == INVALID_LSN || txn_min_lsn < min_lsn)
-        {
-            min_lsn = txn_min_lsn;
-        }
-    }
-
-    if (min_lsn != INVALID_LSN) // 找offset
-    {
-        int offset = 0;
-        LogRecord base_record;
-        int buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-        buffer_.offset_ = 0; // 这里可以优化成上一个检查点里面的offset
-        while (true)
-        {
-            if (buffer_.offset_ + OFFSET_LOG_DATA > buffer_size)
-            {
-                buffer_size = disk_manager_->read_log(buffer_.buffer_, LOG_BUFFER_SIZE, offset);
-                if (buffer_size < OFFSET_LOG_DATA)
-                    break;
-                buffer_.offset_ = 0;
-            }
-            base_record.deserialize(buffer_.buffer_ + buffer_.offset_);
-            if (base_record.lsn_ == min_lsn && base_record.log_type_ == LogType::BEGIN)
-            {
-                min_offset_found = offset;
-                break;
-            }
-            offset += base_record.log_tot_len_;
-            buffer_.offset_ += base_record.log_tot_len_;
-        }
-    }
-
-    ckpt_log->undo_txn_map_ = min_lsn_map;
-    ckpt_log->min_undo_lsn_ = min_lsn;
-    ckpt_log->min_undo_offset_ = min_offset_found;
-
-    cleanup();
-    return;
-}
-
-void RecoveryManager::cleanup()
-{
-    // 清理所有的事务状态和日志记录
-    undo_txn_.clear();
-    redo_txn_.clear();
-    txn_list_.clear();
-    log_records_.clear();
-    dpt_.clear();
-    rid_lsn_chain_.clear();
-    redo_logs_map_.clear();
+    // Set lsn(abort lsn) in page header(not CLR lsn)
+    fh->set_page_lsn(rid.page_no, att_[update_log->log_tid_]);
 }

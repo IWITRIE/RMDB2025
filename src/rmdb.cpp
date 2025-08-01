@@ -45,7 +45,7 @@ auto planner = std::make_unique<Planner>(sm_manager.get());
 auto optimizer = std::make_unique<Optimizer>(sm_manager.get(), planner.get());
 auto ql_manager = std::make_unique<QlManager>(sm_manager.get(), txn_manager.get(), planner.get());
 auto log_manager = std::make_unique<LogManager>(disk_manager.get());
-auto recovery = std::make_unique<RecoveryManager>(disk_manager.get(), buffer_pool_manager.get(), sm_manager.get());
+auto recovery = std::make_unique<RecoveryManager>(disk_manager.get(), buffer_pool_manager.get(), sm_manager.get(), txn_manager.get(), log_manager.get());
 auto portal = std::make_unique<Portal>(sm_manager.get());
 auto analyze = std::make_unique<Analyze>(sm_manager.get());
 pthread_mutex_t *buffer_mutex;
@@ -363,9 +363,9 @@ int main(int argc, char **argv)
         sm_manager->open_db(db_name);
 
         // recovery database
-        // recovery->analyze();
-        // recovery->redo();
-        // recovery->undo();
+        recovery->analyze();
+        recovery->redo();
+        recovery->undo();
         // HP:恢复完之后加一个静态检查点日志记录，只是记录，防止下次重复恢复
         //  txn_manager->add_static_checkpoint(log_manager.get());
 

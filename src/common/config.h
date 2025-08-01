@@ -13,6 +13,7 @@ See the Mulan PSL v2 for more details. */
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <string>
 
 #define BUFFER_LENGTH 8192
 
@@ -49,6 +50,8 @@ using timestamp_t = int64_t;  // timestamp type, used for transaction concurrenc
 
 // log file
 static const std::string LOG_FILE_NAME = "db.log";
+//记录检查点的文件名
+static const std::string RESTART_FILE_NAME = "db.restart";
 
 // replacer
 static const std::string REPLACER_TYPE = "LRU";

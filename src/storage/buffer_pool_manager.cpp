@@ -232,3 +232,26 @@ bool BufferPoolManager::delete_all_pages(int fd)
     free_list_.insert(free_list_.end(), frames_to_free.begin(), frames_to_free.end());
     return true;
 }
+
+void BufferPoolManager::flush_all_dirty_pages()
+{
+    std::scoped_lock lock{latch_};
+
+    // Iterate through the page_table_
+    for (auto &entry : page_table_)
+    {
+        PageId page_id = entry.first;
+        frame_id_t frame_id = entry.second;
+        Page *page = &pages_[frame_id];
+
+        // Check if the page is dirty
+        if (page->is_dirty_)
+        {
+            // Write the page's data to the disk
+            disk_manager_->write_page(page_id.fd, page_id.page_no, page->get_data(), PAGE_SIZE);
+        }
+
+        // Update the is_dirty_ flag of the page
+        page->is_dirty_ = false;
+    }
+}

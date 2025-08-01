@@ -30,6 +30,6 @@ static constexpr int OFFSET_LOG_TID = OFFSET_LOG_TOT_LEN + sizeof(uint32_t);
 static constexpr int OFFSET_PREV_LSN = OFFSET_LOG_TID + sizeof(txn_id_t);
 // offset of log data
 static constexpr int OFFSET_LOG_DATA = OFFSET_PREV_LSN + sizeof(lsn_t);
-// sizeof log_header
+// sizeof log_header,每个日志的最小头部大小
 static constexpr int LOG_HEADER_SIZE = OFFSET_LOG_DATA;
 

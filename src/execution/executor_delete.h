@@ -76,7 +76,7 @@ public:
             lsn_t lsn = context_->log_mgr_->add_log_to_buffer(&delete_log_rec);
             context_->txn_->set_prev_lsn(lsn);
             // 设置页头lsn？？？
-            // fh_->set_page_lsn(rid.page_no, lsn);
+            fh_->set_page_lsn(rid.page_no, lsn);
 
             // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 记录事务信息

@@ -12,56 +12,124 @@ See the Mulan PSL v2 for more details. */
 
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+#include "common/config.h"
 #include "log_manager.h"
 #include "storage/disk_manager.h"
+#include "storage/page.h"
 #include "system/sm_manager.h"
+#include "transaction/transaction_manager.h"
 
-class RedoLogsInPage {
+class RedoLogsInPage
+{
 public:
     RedoLogsInPage() { table_file_ = nullptr; }
-    RmFileHandle* table_file_;
-    std::vector<lsn_t> redo_logs_;   // 在该page上需要redo的操作的lsn
+    RmFileHandle *table_file_;
+    std::vector<lsn_t> redo_logs_; // 在该page上需要redo的操作的lsn
 };
 
-class RecoveryManager {
+class RecoveryManager
+{
 public:
-    RecoveryManager(DiskManager* disk_manager, BufferPoolManager* buffer_pool_manager, SmManager* sm_manager) {
+    RecoveryManager(SmManager *sm_manager, LogManager *log_manager)
+    {
+        disk_manager_ = sm_manager->get_disk_manager();
+        buffer_pool_manager_ = sm_manager->get_bpm();
+        sm_manager_ = sm_manager;
+        min_rec_lsn_ = INVALID_LSN;
+
+        txn_manager_ = nullptr;
+        log_manager_ = log_manager;
+        last_txn_id_ = INVALID_TXN_ID;
+        last_lsn_ = INVALID_LSN;
+    }
+    RecoveryManager(DiskManager *disk_manager, BufferPoolManager *buffer_pool_manager, SmManager *sm_manager,
+                    TransactionManager *txn_manager, LogManager *log_manager)
+    {
         disk_manager_ = disk_manager;
         buffer_pool_manager_ = buffer_pool_manager;
         sm_manager_ = sm_manager;
-        
-        rid_lsn_chain_.clear();
-        redo_txn_.clear();
-        undo_txn_.clear();
-        txn_list_.clear();
-        last_checkpoint_ = INVALID_LSN;
-        buffer_.offset_ = 0;
-        buffer_.buffer_[0] = '\0';
-        dpt_.clear();
-        redo_logs_map_.clear();
-        log_records_.clear();
+        min_rec_lsn_ = INVALID_LSN;
+
+        txn_manager_ = txn_manager;
+        log_manager_ = log_manager;
+        last_txn_id_ = INVALID_TXN_ID;
+        last_lsn_ = INVALID_LSN;
     }
 
     void analyze();
     void redo();
     void undo();
-    int find_latest_checkpoint_offset(lsn_t &latest_ckpt);
-    void analyze4static_checkpoint(StaticCKPTLogRecord * ckpt_log);
-    void cleanup();
+    void analyze4chkpt(StaticCKPTLogRecord *checkpoint);
 
 private:
-    LogBuffer buffer_;                                              // 读入日志，用来存储日志记录的缓存
-    DiskManager* disk_manager_;                                     // 用来读写文件
-    BufferPoolManager* buffer_pool_manager_;                        // 对页面进行读写
-    SmManager* sm_manager_;                                         // 访问数据库元数据
+    LogBuffer buffer_;                       // 读入日志
+    DiskManager *disk_manager_;              // 用来读写文件
+    BufferPoolManager *buffer_pool_manager_; // 对页面进行读写
+    SmManager *sm_manager_;                  // 访问数据库元数据
+    // store the running transactions, the mapping of running transactions to their lastest log records
+    std::unordered_map<txn_id_t, lsn_t> att_;   // Active Transaction Table (ATT): txn_id -> last_lsn
+    std::unordered_set<txn_id_t> aborted_txns_; // Aborted Txn (set of aborted txn in ATT)
+    std::unordered_map<PageId, lsn_t> dpt_;     // Dirty Page Table (DPT): page_id -> rec_lsn
+    lsn_t min_rec_lsn_;
+    std::unordered_map<lsn_t, std::pair<int, int>> lsn_mapping_;
+    // better instead of must
+    TransactionManager *txn_manager_; // 事务管理器(置next_txn_id_/next_timestamp_)
+    LogManager *log_manager_;         // 日志管理器(置global_lsn_/persist_lsn_)
+    txn_id_t last_txn_id_;
+    lsn_t last_lsn_;
+    // for index
+    std::unordered_set<std::string> tab_name_with_index_;
 
-    std::unordered_map<PageId, RedoLogsInPage> redo_logs_map_; // 记录每个page上需要redo的操作
-    std::map<lsn_t, std::shared_ptr<LogRecord>> log_records_;  // 记录每个lsn对应的日志记录
-    std::unordered_map<txn_id_t, lsn_t> redo_txn_;             // 需要redo的事务，最后一条redo的日志的lsn
-    std::unordered_map<txn_id_t, lsn_t> undo_txn_;             // 需要undo的事务
-    int last_checkpoint_;                                      // 最后一个checkpoint的lsn
-    std::vector<txn_id_t> txn_list_;                           // 事务列表
+    int analyze_checkpoint();
+    void analyze_process(LogRecord *log_record, PageId &page_id);
+    void analyze_finish();
 
-    std::unordered_map<PageId, lsn_t> dpt_;                    // DPT: 每个page的LSN，记录最后一次修改该page的LSN
-    std::unordered_map<Rid, std::vector<lsn_t>> rid_lsn_chain_; // 每个记录的LSN链，用于undo恢复
+    void redo_insert(InsertLogRecord *insert_log);
+    void redo_delete(DeleteLogRecord *delete_log);
+    void redo_update(UpdateLogRecord *update_log);
+    bool redo_skip(LogRecord *log_record, PageId &page_id, Page *page);
+    void redo_index();
+
+    void undo_insert(InsertLogRecord *insert_log);
+    void undo_delete(DeleteLogRecord *delete_log);
+    void undo_update(UpdateLogRecord *update_log);
+
+    void format_print()
+    {
+        printf("+-------- RecoveryManager --------+\n");
+        printf("| ATT: %lu\n", att_.size());
+        for (auto &[txn_id, lsn] : att_)
+        {
+            printf("|   %d -> %d\n", txn_id, lsn);
+        }
+        printf("| Aborted Txn (set of aborted txn in ATT): %lu\n", aborted_txns_.size());
+        for (auto &txn_id : aborted_txns_)
+        {
+            printf("|   txn_id: %d\n", txn_id);
+        }
+        printf("| DPT: %lu\n", dpt_.size());
+        for (auto &[page_id, rec_lsn] : dpt_)
+        {
+            printf("|   %d,%d -> %d\n", page_id.fd, page_id.page_no, rec_lsn);
+        }
+        printf("| Min rec lsn: %d\n", min_rec_lsn_);
+        printf("| Last txn id: %d\n", last_txn_id_);
+        printf("| Last lsn: %d\n", last_lsn_);
+        printf("+---------------------------------+\n");
+    }
+
+    void clean_up()
+    {
+        // clean up
+        buffer_.offset_ = 0;
+        buffer_.buffer_[0] = '\0';
+        att_.clear();
+        aborted_txns_.clear();
+        dpt_.clear();
+        lsn_mapping_.clear();
+        tab_name_with_index_.clear();
+    }
 };

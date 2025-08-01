@@ -14,6 +14,7 @@ See the Mulan PSL v2 for more details. */
 #include <vector>
 #include <iostream>
 #include <unordered_map>
+#include <unordered_set>
 #include "log_defs.h"
 #include "common/config.h"
 #include "record/rm_defs.h"
@@ -80,6 +81,8 @@ public:
     void update_log_tot_len(){
         //do nothing, base class
     }
+
+    virtual ~LogRecord() {} 
 };
 
 class BeginLogRecord : public LogRecord
@@ -188,90 +191,216 @@ public:
 class StaticCKPTLogRecord : public LogRecord
 {
 public:
-    // 记录每个未完成事务的最早LSN
-    std::unordered_map<txn_id_t, lsn_t> undo_txn_map_;
-    // 记录最早LSN的物理偏移量
-    lsn_t min_undo_lsn_;
-    int min_undo_offset_;
-
     StaticCKPTLogRecord()
     {
         log_type_ = LogType::STATIC_CHECKPOINT;
         lsn_ = INVALID_LSN;
-        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t);
+        log_tot_len_ = LOG_HEADER_SIZE;
         log_tid_ = INVALID_TXN_ID;
-        prev_lsn_ = INVALID_LSN; // 没有前一条日志记录
-        undo_txn_map_.clear();
-        min_undo_lsn_ = INVALID_LSN;
-        min_undo_offset_ = 0;
+        prev_lsn_ = INVALID_LSN;
     }
     StaticCKPTLogRecord(txn_id_t txn_id, lsn_t prev_lsn) : StaticCKPTLogRecord()
     {
         log_tid_ = txn_id;
         prev_lsn_ = prev_lsn;
+        // add checkpoint log fields here
+        att_size_ = 0;
+        att_vec_ = std::vector<std::pair<txn_id_t, lsn_t>>();
+        aborted_txns_size_ = 0;
+        aborted_txns_vec_ = std::vector<txn_id_t>();
+        dpt_size_ = 0;
+        dpt_vec_ = std::vector<std::pair<page_id_t, lsn_t>>();
+        min_rec_lsn_ = INVALID_LSN;
+        tab_name_offset_size_ = 1;
+        tab_name_offset_vec_ = std::vector<size_t>(1, 0);
+        tab_name_str_size_ = 0;
+        tab_name_str_ = "";
+        log_tot_len_ += sizeof(lsn_t) + sizeof(size_t) * 5 + tab_name_offset_size_ * sizeof(size_t);
     }
 
-    void update_log_tot_len()
-    {
-        log_tot_len_ = LOG_HEADER_SIZE + sizeof(lsn_t) + sizeof(int) + sizeof(size_t) + undo_txn_map_.size() * (sizeof(txn_id_t) + sizeof(lsn_t));
-    }
+    // Serialize checkpoint log fields to dest
     void serialize(char *dest) const override
     {
         LogRecord::serialize(dest);
         int offset = OFFSET_LOG_DATA;
-        // 写入最早LSN和偏移量
-        memcpy(dest + offset, &min_undo_lsn_, sizeof(lsn_t));
-        offset += sizeof(lsn_t);
-        memcpy(dest + offset, &min_undo_offset_, sizeof(int));
-        offset += sizeof(int);
-        // 写入map大小
-        size_t map_size = undo_txn_map_.size();
-        memcpy(dest + offset, &map_size, sizeof(size_t));
+        // att
+        // size_t att_size = att_vec_.size();
+        memcpy(dest + offset, &att_size_, sizeof(size_t));
         offset += sizeof(size_t);
-        // 写入每个txn_id和lsn
-        for (const auto &kv : undo_txn_map_)
-        {
-            memcpy(dest + offset, &kv.first, sizeof(txn_id_t));
-            offset += sizeof(txn_id_t);
-            memcpy(dest + offset, &kv.second, sizeof(lsn_t));
-            offset += sizeof(lsn_t);
-        }
+        memcpy(dest + offset, att_vec_.data(), att_size_ * sizeof(std::pair<txn_id_t, lsn_t>));
+        offset += att_size_ * sizeof(std::pair<txn_id_t, lsn_t>);
+        // size_t aborted_txns_size = aborted_txns_vec_.size();
+        memcpy(dest + offset, &aborted_txns_size_, sizeof(size_t));
+        offset += sizeof(size_t);
+        memcpy(dest + offset, aborted_txns_vec_.data(), aborted_txns_size_ * sizeof(txn_id_t));
+        offset += aborted_txns_size_ * sizeof(txn_id_t);
+        // dpt
+        // size_t dpt_size = dpt_vec_.size();
+        memcpy(dest + offset, &dpt_size_, sizeof(size_t));
+        offset += sizeof(size_t);
+        memcpy(dest + offset, dpt_vec_.data(), dpt_size_ * sizeof(std::pair<page_id_t, lsn_t>));
+        offset += dpt_size_ * sizeof(std::pair<page_id_t, lsn_t>);
+        memcpy(dest + offset, &min_rec_lsn_, sizeof(lsn_t));
+        offset += sizeof(lsn_t);
+        // dpt-tab_name
+        // size_t tab_name_offset_size = tab_name_offset_vec_.size();
+        // assert(tab_name_offset_size == dpt_size_ + 1);
+        memcpy(dest + offset, &tab_name_offset_size_, sizeof(size_t));
+        offset += sizeof(size_t);
+        memcpy(dest + offset, tab_name_offset_vec_.data(), tab_name_offset_size_ * sizeof(size_t));
+        offset += tab_name_offset_size_ * sizeof(size_t);
+        // size_t tab_name_str_size = tab_name_str_.length();
+        memcpy(dest + offset, &tab_name_str_size_, sizeof(size_t));
+        offset += sizeof(size_t);
+        memcpy(dest + offset, tab_name_str_.c_str(), tab_name_str_.length());
+        offset += tab_name_str_.length();
     }
+
+    // Deserialize checkpoint log fields from src
     void deserialize(const char *src) override
     {
         LogRecord::deserialize(src);
         int offset = OFFSET_LOG_DATA;
-        memcpy(&min_undo_lsn_, src + offset, sizeof(lsn_t));
-        offset += sizeof(lsn_t);
-        memcpy(&min_undo_offset_, src + offset, sizeof(int));
-        offset += sizeof(int);
-        size_t map_size = 0;
-        memcpy(&map_size, src + offset, sizeof(size_t));
+        // att
+        att_size_ = *reinterpret_cast<const size_t *>(src + offset);
         offset += sizeof(size_t);
-        undo_txn_map_.clear();
-        for (size_t i = 0; i < map_size; ++i)
-        {
-            txn_id_t txn_id;
-            lsn_t lsn;
-            memcpy(&txn_id, src + offset, sizeof(txn_id_t));
-            offset += sizeof(txn_id_t);
-            memcpy(&lsn, src + offset, sizeof(lsn_t));
-            offset += sizeof(lsn_t);
-            undo_txn_map_[txn_id] = lsn;
-        }
+        att_vec_.resize(att_size_);
+        memcpy(att_vec_.data(), src + offset, att_size_ * sizeof(std::pair<txn_id_t, lsn_t>));
+        offset += att_size_ * sizeof(std::pair<txn_id_t, lsn_t>);
+        // aborted_txns
+        aborted_txns_size_ = *reinterpret_cast<const size_t *>(src + offset);
+        offset += sizeof(size_t);
+        aborted_txns_vec_.resize(aborted_txns_size_);
+        memcpy(aborted_txns_vec_.data(), src + offset, aborted_txns_size_ * sizeof(txn_id_t));
+        offset += aborted_txns_size_ * sizeof(txn_id_t);
+        // dpt
+        dpt_size_ = *reinterpret_cast<const size_t *>(src + offset);
+        offset += sizeof(size_t);
+        dpt_vec_.resize(dpt_size_);
+        memcpy(dpt_vec_.data(), src + offset, dpt_size_ * sizeof(std::pair<page_id_t, lsn_t>));
+        offset += dpt_size_ * sizeof(std::pair<page_id_t, lsn_t>);
+        min_rec_lsn_ = *reinterpret_cast<const lsn_t *>(src + offset);
+        offset += sizeof(lsn_t);
+        // dpt-tab_name
+        tab_name_offset_size_ = *reinterpret_cast<const size_t *>(src + offset);
+        offset += sizeof(size_t);
+        tab_name_offset_vec_.resize(tab_name_offset_size_);
+        memcpy(tab_name_offset_vec_.data(), src + offset, tab_name_offset_size_ * sizeof(size_t));
+        offset += tab_name_offset_size_ * sizeof(size_t);
+        // tab_name_str
+        tab_name_str_size_ = *reinterpret_cast<const size_t *>(src + offset);
+        offset += sizeof(size_t);
+        tab_name_str_ = std::string(src + offset, tab_name_str_size_);
+        offset += tab_name_str_size_;
     }
+
     void format_print() override
     {
-        std::cout << "log type in son_function: " << LogTypeStr[log_type_] << "\n";
+        printf("\n+-------- Checkpoint Log Record --------+\n");
         LogRecord::format_print();
-        std::cout << "min_undo_lsn_: " << min_undo_lsn_ << ", min_undo_offset_: " << min_undo_offset_ << std::endl;
-        std::cout << "undo_txn_map_: ";
-        for (const auto &kv : undo_txn_map_)
+        printf("att_vec: %lu\n", att_vec_.size());
+        for (auto &att : att_vec_)
         {
-            std::cout << "(" << kv.first << "," << kv.second << ") ";
+            printf(" txn_id: %d, lsn: %d\n", att.first, att.second);
         }
-        std::cout << std::endl;
+        printf("aborted_txns_vec: %lu\n", aborted_txns_vec_.size());
+        for (auto &aborted_txn : aborted_txns_vec_)
+        {
+            printf(" txn_id: %d\n", aborted_txn);
+        }
+        printf("dpt_vec: %lu\n", dpt_vec_.size());
+        for (auto &dpt : dpt_vec_)
+        {
+            printf(" page_id: %d, lsn: %d\n", dpt.first, dpt.second);
+        }
+        printf("min_rec_lsn: %d\n", min_rec_lsn_);
+        printf("tab_name_offset_vec: %lu\n", tab_name_offset_vec_.size());
+        for (auto &tab_name_offset : tab_name_offset_vec_)
+        {
+            printf(" tab_name_offset: %lu\n", tab_name_offset);
+        }
+        printf("tab_name_str: %s\n", tab_name_str_.c_str());
+        printf("+---------------------------------+\n");
     }
+
+    void set_att(std::unordered_map<txn_id_t, lsn_t> &att)
+    {
+        for (auto &att_pair : att)
+        {
+            add_att(att_pair.first, att_pair.second);
+        }
+    }
+
+    void set_aborted_txns(std::unordered_set<txn_id_t> &aborted_txns)
+    {
+        for (auto &aborted_txn : aborted_txns)
+        {
+            add_aborted_txn(aborted_txn);
+        }
+    }
+
+    void set_dpt_with_tab_name(std::unordered_map<PageId, lsn_t> &dpt,
+                               std::unordered_map<PageId, std::string> &page2tab_name)
+    {
+        for (auto &dpt_pair : dpt)
+        {
+            add_dpt(dpt_pair.first.page_no, dpt_pair.second);
+            append_tab_name(page2tab_name[dpt_pair.first]);
+        }
+    }
+
+    void set_min_rec_lsn(lsn_t min_rec_lsn) { min_rec_lsn_ = min_rec_lsn; }
+
+    void add_att(txn_id_t txn_id, lsn_t lsn)
+    {
+        att_vec_.emplace_back(txn_id, lsn);
+        att_size_++;
+        log_tot_len_ += sizeof(txn_id_t) + sizeof(lsn_t);
+    }
+
+    void add_aborted_txn(txn_id_t txn_id)
+    {
+        aborted_txns_vec_.emplace_back(txn_id);
+        aborted_txns_size_++;
+        log_tot_len_ += sizeof(txn_id_t);
+    }
+
+    void add_dpt(page_id_t page_no, lsn_t rec_lsn)
+    {
+        dpt_vec_.emplace_back(page_no, rec_lsn);
+        dpt_size_++;
+        log_tot_len_ += sizeof(page_id_t) + sizeof(lsn_t);
+    }
+
+    void update_min_rec_lsn(lsn_t rec_lsn)
+    {
+        if (min_rec_lsn_ == INVALID_LSN)
+            min_rec_lsn_ = rec_lsn;
+    }
+
+    void append_tab_name(std::string tab_name)
+    {
+        tab_name_str_ += tab_name;
+        tab_name_offset_vec_.push_back(tab_name_str_.length());
+        tab_name_offset_size_++;
+        tab_name_str_size_ = tab_name_str_.length();
+
+        log_tot_len_ += sizeof(size_t) + tab_name.length();
+    }
+
+    // att: txn_id -> last_lsn
+    size_t att_size_;
+    std::vector<std::pair<txn_id_t, lsn_t>> att_vec_;
+    size_t aborted_txns_size_;
+    std::vector<txn_id_t> aborted_txns_vec_;
+    // dpt: (tab_name_idx from 0..dpt_size_-1, page_no) -> rec_lsn
+    size_t dpt_size_;
+    std::vector<std::pair<page_id_t, lsn_t>> dpt_vec_;
+    lsn_t min_rec_lsn_;
+    size_t tab_name_offset_size_;
+    std::vector<size_t> tab_name_offset_vec_; // Note: initialized to {0}
+    size_t tab_name_str_size_;
+    std::string tab_name_str_;
 };
 
 class InsertLogRecord : public LogRecord
@@ -538,6 +667,7 @@ public:
 /* 日志管理器，负责把日志写入日志缓冲区，以及把日志缓冲区中的内容写入磁盘中 */
 class LogManager
 {
+    friend class RecoveryManager;
 public:
     LogManager(DiskManager *disk_manager) { disk_manager_ = disk_manager; }
 

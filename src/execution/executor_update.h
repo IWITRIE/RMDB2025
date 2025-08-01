@@ -195,8 +195,8 @@ public:
             update_log_rec.prev_lsn_ = context_->txn_->get_prev_lsn();
             lsn_t lsn = context_->log_mgr_->add_log_to_buffer(&update_log_rec);
             context_->txn_->set_prev_lsn(lsn);
-            // 设置页头lsn，还未支持
-            // fh_->set_page_lsn(rid.page_no, lsn);
+            // 设置页头lsn
+            fh_->set_page_lsn(rid.page_no, lsn);
             fh_->update_record(rid, rec_new->data, context_);
             // TODO: 检查begin()中是否需要函数，考虑极端情况
             // 此时记录事务
