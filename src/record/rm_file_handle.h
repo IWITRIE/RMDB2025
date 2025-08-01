@@ -73,7 +73,7 @@ class RmFileHandle {
     }
     
     ~RmFileHandle(){
-        disk_manager_->write_page(fd_,RM_FILE_HDR_PAGE,(char*)&file_hdr_,sizeof(file_hdr_));
+        //disk_manager_->write_page(fd_,RM_FILE_HDR_PAGE,(char*)&file_hdr_,sizeof(file_hdr_));
     }
 
     RmFileHdr get_file_hdr() { return file_hdr_; }
