@@ -63,7 +63,9 @@ class BufferPoolManager {
      */
     static void mark_dirty(Page* page) { page->is_dirty_ = true; }
 
-   public: 
+    void flush_all_dirty_pages();
+
+public: 
     Page* fetch_page(PageId page_id);
 
     bool unpin_page(PageId page_id, bool is_dirty);
@@ -82,6 +84,6 @@ class BufferPoolManager {
     bool find_victim_page(frame_id_t* frame_id);
 
     void update_page(Page* page, PageId new_page_id, frame_id_t new_frame_id);
-    
+
     
 };

@@ -169,8 +169,9 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         }
         case T_Checkpoint:
         {
+            context->txn_ = txn_mgr_->get_transaction(*txn_id);
             //创造并运行一个静态检查点
-            txn_mgr_->static_checkpoint(context,sm_manager_);
+            txn_mgr_->static_checkpoint(context->txn_, context->log_mgr_);
             break;
         }
         default:

@@ -76,7 +76,7 @@ public:
 
     void abort(Transaction *txn, LogManager *log_manager);
 
-    void static_checkpoint(Context *context, SmManager *sm_manager);
+    void static_checkpoint(Transaction *txn, LogManager *log_manager);
 
     void add_static_checkpoint(LogManager *log_manager);
 

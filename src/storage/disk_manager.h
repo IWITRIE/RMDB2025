@@ -75,7 +75,7 @@ class DiskManager {
     int GetLogFd() { return log_fd_; }
     
     //从特殊文件里面读取上一个检查点LSN
-    lsn_t read_checkpoint();
+    lsn_t read_checkpoint(lsn_t &checkpoint_lsn);
     void write_checkpoint(lsn_t checkpoint_lsn);
 
     /**

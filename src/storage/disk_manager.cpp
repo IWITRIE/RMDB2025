@@ -337,14 +337,14 @@ void DiskManager::write_log(char *log_data, int size)
         throw UnixError();
     }
 }
-
-lsn_t DiskManager::read_checkpoint()
+int DiskManager::read_checkpoint(lsn_t &checkpoint_lsn)
 {
-    lsn_t checkpoint_lsn = INVALID_LSN; // 初始化检查点LSN为无效值
-    // 检查是否存在，如果不存在就是没有上一次检查点
+    // 1. Open the checkpoint file
+    // Check if the file exists
     if (!is_file(RESTART_FILE_NAME))
     {
-        return checkpoint_lsn; // 直接返回无效LSN
+        // If the file does not exist, return 0
+        return 0;
     }
     int fd = open_file(RESTART_FILE_NAME);
 
@@ -352,14 +352,14 @@ lsn_t DiskManager::read_checkpoint()
     int file_size = get_file_size(RESTART_FILE_NAME);
     if (file_size == -1)
     {
-        throw InternalError("get_file_size failed");
+        throw InternalError("DiskManager::read_checkpoint: get_file_size failed");
     }
     lseek(fd, 0, SEEK_SET);
     char *checkpoint_data = new char[file_size];
     ssize_t bytes_read = read(fd, checkpoint_data, file_size);
     if (bytes_read != file_size)
     {
-        throw InternalError("read failed");
+        throw InternalError("DiskManager::read_checkpoint: read failed");
     }
 
     // 3. Close the file
@@ -367,8 +367,9 @@ lsn_t DiskManager::read_checkpoint()
 
     checkpoint_lsn = *(lsn_t *)checkpoint_data;
     delete[] checkpoint_data;
-    return checkpoint_lsn;
+    return file_size;
 }
+
 
 // 用一个文件去储存上一次静态检查点的信息
 void DiskManager::write_checkpoint(lsn_t checkpoint_lsn)

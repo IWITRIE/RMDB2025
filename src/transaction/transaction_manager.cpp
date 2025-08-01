@@ -324,28 +324,31 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
  * 1.创造：收集正在活动的事务，并将其写入日志中
  * 2. 刷盘
  */
-void TransactionManager::static_checkpoint(Context *context,SmManager *sm_manager)
+void TransactionManager::static_checkpoint(Transaction *txn, LogManager *log_manager)
 {
     // 1. 上锁停止接受新的事务
     std::unique_lock<std::mutex> lock(latch_);
     
     // 2. 把日志和缓冲区全部刷盘
-    context->log_mgr_->flush_log_to_disk();
-    sm_manager->flush_database();
-    
-    StaticCKPTLogRecord ckpt_log;
-    // 3. 阅读日志，收集未完成的事务
-    // 3.1 找到上一个检查点，获取上一个检查点的活动事务
-    // 3.2 然后从上一个检查点开始检查日志，得到DPT和ATT
-    RecoveryManager *recovery = new RecoveryManager(sm_manager->get_disk_manager(), sm_manager->get_bpm(), sm_manager);
-    // recovery->analyze4static_checkpoint(&ckpt_log);
-    
+    log_manager->flush_log_to_disk();
+
+    StaticCKPTLogRecord ckpt_log(txn->get_transaction_id(), txn->get_prev_lsn());
+        // 3. 阅读日志，收集未完成的事务
+        // 3.1 找到上一个检查点，获取上一个检查点的活动事务
+        // 3.2 然后从上一个检查点开始检查日志，得到DPT和ATT
+    RecoveryManager *recovery = new RecoveryManager(sm_manager_, log_manager);
+    recovery->analyze4chkpt(&ckpt_log);
+
     delete recovery;
 
     // 4. 写入静态检查点日志，并刷入磁盘
-    lsn_t lsn = context->log_mgr_->add_log_to_buffer(&ckpt_log);
-    sm_manager->get_disk_manager()->write_checkpoint(lsn);
-    context->log_mgr_->flush_log_to_disk();
+    auto bpm = sm_manager_->get_bpm();
+    bpm->flush_all_dirty_pages();
+    
+    lsn_t lsn = log_manager->add_log_to_buffer(&ckpt_log);
+    txn->set_prev_lsn(lsn);
+    log_manager->flush_log_to_disk();
+    sm_manager_->get_disk_manager()->write_checkpoint(lsn);
 }
 
 //恢复之后 加一个静态检查点的标记，下次不会重复在undoredo前面的日志
