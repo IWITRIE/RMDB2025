@@ -39,6 +39,16 @@ struct RmPageHandle {
     char* get_slot(int slot_no) const {
         return slots + slot_no * file_hdr->record_size;  // slots的首地址 + slot个数 * 每个slot的大小(每个record的大小)
     }
+    void update_timestamp(timestamp_t ts) {
+        page_hdr->last_modify_time_ = ts;
+    }
+    bool is_visible_for_count(timestamp_t read_ts) const {
+        // 如果最后修改时间小于读取时间戳，可以直接使用num_records
+        return page_hdr->last_modify_time_ < read_ts &&page_hdr->last_modify_time_!=INVALID_TIMESTAMP;
+    }
+    int get_num_records() const {
+        return page_hdr->num_records;
+    }
 };
 
 /* 每个RmFileHandle对应一个表的数据文件，里面有多个page，每个page的数据封装在RmPageHandle中 */
@@ -62,6 +72,10 @@ class RmFileHandle {
         // disk_manager管理的fd对应的文件中，设置从file_hdr_.num_pages开始分配page_no
         disk_manager_->set_fd2pageno(fd, file_hdr_.num_pages);
     }
+    
+    ~RmFileHandle(){
+        //disk_manager_->write_page(fd_,RM_FILE_HDR_PAGE,(char*)&file_hdr_,sizeof(file_hdr_));
+    }
 
     RmFileHdr get_file_hdr() { return file_hdr_; }
     int GetFd() { return fd_; }
@@ -79,7 +93,7 @@ class RmFileHandle {
 
     Rid insert_record(char *buf, Context *context);
 
-    void insert_record(const Rid &rid, char *buf);
+    void insert_record(const Rid &rid, char *buf, Context *context = nullptr);
 
     void delete_record(const Rid &rid, Context *context,std::vector<Condition>* conds=nullptr);
 
@@ -90,6 +104,13 @@ class RmFileHandle {
     RmPageHandle fetch_page_handle(int page_no) const;
 
     bool delete_all_pages(){ return buffer_pool_manager_->delete_all_pages(fd_); }
+
+    void unpin_page_handle(PageId page_id){ buffer_pool_manager_->unpin_page(page_id,true); }
+
+    void update_file_cnt_ts(timestamp_t ts){file_hdr_.last_modify_ts=ts;}
+    
+    int64_t fast_count(Context *context);
+
    private:
     RmPageHandle create_page_handle();
 

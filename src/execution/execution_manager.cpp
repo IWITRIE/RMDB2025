@@ -16,7 +16,7 @@ See the Mulan PSL v2 for more details. */
 #include "executor_nestedloop_join.h"
 #include "executor_projection.h"
 #include "executor_aggregation.h"
-//#include "executor_new_aggregation.h"
+#include "executor_fast_count.h"
 #include "executor_seq_scan.h"
 #include "executor_update.h"
 #include <cmath>
@@ -179,7 +179,7 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         }
     }
     else if (auto x = std::dynamic_pointer_cast<LoadPlan>(plan)) {
-        sm_manager_->load_table(x->file_name_, x->tab_name_);
+        sm_manager_->load_table(x->file_name_, x->tab_name_,nullptr);
     }
     else if (auto x = std::dynamic_pointer_cast<SetKnobPlan>(plan))
     {
