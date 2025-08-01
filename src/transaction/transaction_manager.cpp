@@ -162,6 +162,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                 // 更新提交时间戳和未提交记录计数
                 page_handle.update_timestamp(commit_ts);    
                 fh->unpin_page_handle(page_handle.page->get_page_id());
+                fh->update_file_cnt_ts(commit_ts);
             }
         }
     }

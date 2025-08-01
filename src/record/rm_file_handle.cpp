@@ -139,10 +139,16 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
     
     // 4. 更新page_handle.page_hdr中的数据结构
     page_handle.page_hdr->num_records++; // 更新当前页面的记录数
-    if(context)
+    file_hdr_.num_records++;
+    if(context){
         page_handle.update_timestamp(INVALID_TIMESTAMP);
-    else
-        page_handle.update_timestamp(0);
+        file_hdr_.last_modify_ts=INVALID_TIMESTAMP;
+        if (file_hdr_.num_records % 1000 == 0) {
+                disk_manager_->write_page(fd_, RM_FILE_HDR_PAGE, 
+                                        (char*)&file_hdr_, sizeof(file_hdr_));
+        }
+    }
+    
     // 注意考虑插入一条记录后页面已满的情况，需要更新file_hdr_.first_free_page_no
     if (page_handle.page_hdr->num_records == file_hdr_.num_records_per_page)
     {
@@ -200,7 +206,15 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf, Context* context) {
     
     if(! Bitmap::is_set(page_handle.bitmap, rid.slot_no)){
         page_handle.page_hdr->num_records++;
-        page_handle.update_timestamp(INVALID_TIMESTAMP);
+        file_hdr_.num_records++;
+        if(context){
+            page_handle.update_timestamp(INVALID_TIMESTAMP);
+            file_hdr_.last_modify_ts=INVALID_TIMESTAMP;
+            if (file_hdr_.num_records % 1024 == 0) {
+                disk_manager_->write_page(fd_, RM_FILE_HDR_PAGE, 
+                                        (char*)&file_hdr_, sizeof(file_hdr_));
+            }
+        }
         Bitmap::set(page_handle.bitmap, rid.slot_no);
     }
 
@@ -261,6 +275,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
         {
             Bitmap::reset(page_handle.bitmap, rid.slot_no);
             page_handle.page_hdr->num_records--;
+            file_hdr_.num_records--;
         }
 
         // 注意考虑删除一条记录后页面未满的情况，需要调用release_page_handle()
@@ -284,6 +299,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
     char *slot = page_handle.get_slot(rid.slot_no);
     int record_size = file_hdr_.record_size;
+    file_hdr_.last_modify_ts=INVALID_TIMESTAMP;
     // 创建撤销日志，保存原始记录
     UndoLog undo_log;
     undo_log.is_deleted_ = true; // 标记为删除操作
@@ -469,6 +485,8 @@ void RmFileHandle::release_page_handle(RmPageHandle&page_handle) {
 
 int64_t RmFileHandle::fast_count(Context* context) {
     timestamp_t read_ts = context->txn_->get_read_ts();
+    if(read_ts>=file_hdr_.last_modify_ts&&file_hdr_.last_modify_ts!=INVALID_TIMESTAMP)
+        return file_hdr_.num_records;
     int64_t total_count = 0;
     
     // 1. 批量预读页面到缓存

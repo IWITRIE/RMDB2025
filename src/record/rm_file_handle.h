@@ -71,6 +71,10 @@ class RmFileHandle {
         // disk_manager管理的fd对应的文件中，设置从file_hdr_.num_pages开始分配page_no
         disk_manager_->set_fd2pageno(fd, file_hdr_.num_pages);
     }
+    
+    ~RmFileHandle(){
+        disk_manager_->write_page(fd_,RM_FILE_HDR_PAGE,(char*)&file_hdr_,sizeof(file_hdr_));
+    }
 
     RmFileHdr get_file_hdr() { return file_hdr_; }
     int GetFd() { return fd_; }
@@ -98,6 +102,8 @@ class RmFileHandle {
     bool delete_all_pages(){ return buffer_pool_manager_->delete_all_pages(fd_); }
 
     void unpin_page_handle(PageId page_id){ buffer_pool_manager_->unpin_page(page_id,true); }
+
+    void update_file_cnt_ts(timestamp_t ts){file_hdr_.last_modify_ts=ts;}
     
     int64_t fast_count(Context *context);
 

@@ -781,4 +781,7 @@ void SmManager::load_table(const std::string &file_name,
             ihs[i]->insert_entry(key.get(), rid, nullptr);
         }
     }
+
+    auto fh_file_hdr=fh->get_file_hdr();
+    disk_manager_->write_page(fh->GetFd(), RM_FILE_HDR_PAGE, (char*)&fh_file_hdr, sizeof(fh_file_hdr));
 }
