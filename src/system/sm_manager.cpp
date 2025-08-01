@@ -112,7 +112,9 @@ void SmManager::drop_db(const std::string &db_name)
 void SmManager::open_db(const std::string &db_name)
 {
     if (!is_dir(db_name))
-        throw DatabaseNotFoundError(db_name);
+    {
+        create_db(db_name);
+    }
     if (chdir(db_name.c_str()) < 0)
         throw UnixError();
     std::ifstream ifs(DB_META_NAME);
