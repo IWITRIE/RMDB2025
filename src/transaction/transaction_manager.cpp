@@ -193,26 +193,6 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
  * @param txn         需要回滚的事务指针
  * @param log_manager 日志管理器指针
  *
- * 实现步骤与说明：
- * 1. 首先生成并写入Abort日志，保证WAL（Write-Ahead Logging）顺序正确，便于崩溃恢复。
- * 2. 创建上下文Context，便于后续回滚操作中访问锁管理器、日志管理器和事务对象。
- * 3. 根据并发控制模式分为两种处理方式：
- *    - MVCC模式：
- *      a) 从水位线（Watermark）中移除当前事务，维护活跃事务集合。
- *      b) 逆序遍历写集，对每个写操作调用sm_manager_->rollback进行数据回滚，确保操作顺序正确。
- *      c) 遍历UndoLog，检查并恢复或删除对应的版本链，保证MVCC下的多版本链表正确回退。
- *      d) 清空写集，释放相关内存资源。
- *    - 2PL模式：
- *      a) 逆序回滚所有写操作，并释放写集内存。
- *      b) 释放当前事务持有的所有锁，保证锁资源及时回收。
- * 4. 刷新日志到磁盘，确保所有回滚操作的日志持久化。
- * 5. 更新事务状态为ABORTED，标记事务已终止。
- *
- * 返回值：无
- *
- * 作用说明：
- * - 该方法确保无论事务处于何种并发控制模式下，都能安全、完整地撤销所有已执行的写操作，并维护相关的元数据结构（如版本链、锁集等）。
- * - 回滚过程中的所有操作均保证原子性和持久性，便于系统崩溃恢复和一致性维
  */
 void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 {
@@ -266,7 +246,6 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 continue;
             }
             UndoLink current_link = version_link_opt->prev_;
-            std::unique_ptr<RmRecord> target_record;
             timestamp_t txn_start_ts = txn->get_start_ts();
 
             while (current_link.IsValid()) {

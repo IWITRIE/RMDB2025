@@ -196,14 +196,14 @@ void *client_handler(void *sock_fd)
                     data_send[str.length()] = '\0';
                     offset = str.length();
                     context->txn_->set_txn_mode(true);// 一个隐式事务回滚后不用再commit了
-                    
+
                     // 回滚事务
                     txn_manager->abort(context->txn_, log_manager.get());
                     std::cout << e.GetInfo() << std::endl;
 
                     std::fstream outfile;
                     outfile.open("output.txt", std::ios::out | std::ios::app);
-                    outfile << str;
+                    // outfile << str;
                     outfile.close();
                 }
                 catch (RMDBError &e)
