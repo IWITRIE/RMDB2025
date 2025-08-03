@@ -203,7 +203,7 @@ void *client_handler(void *sock_fd)
 
                     std::fstream outfile;
                     outfile.open("output.txt", std::ios::out | std::ios::app);
-                    outfile << str;
+                    // outfile << str;
                     outfile.close();
                 }
                 catch (RMDBError &e)
