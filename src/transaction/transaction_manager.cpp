@@ -996,14 +996,14 @@ bool TransactionManager::CheckCommitConflict(Transaction*txn){
                 {
                     auto other_log = other_txn->GetUndoLog(j);
                     if(other_log.table_name_==log.table_name_){
-                        if (other_log.is_deleted_ && 
+                        if (other_log.is_inserted_ && 
                             other_log.tuple_test_ &&
                             log.tuple_test_->size == other_log.tuple_test_->size &&
-                            memcmp(log.tuple_test_->data, other_log.tuple_test_->data, log.tuple_test_->size) == 0)
+                            memcmp(log.tuple_test_->data, other_log.tuple_test_->data, log.tuple_test_->size) == 0&&other_log.ts_>txn->get_read_ts())
                         {
                             return true; // 存在冲突
                         }
-                        if(other_log.is_deleted_&&other_log.tuple_test_&&other_log.conditions_&&log.tuple_test_->size == other_log.tuple_test_->size){
+                        if(other_log.is_deleted_&&other_log.tuple_test_&&other_log.conditions_&&log.tuple_test_->size == other_log.tuple_test_->size&&other_log.ts_>txn->get_read_ts()){
                             auto temp_record=std::make_unique<RmRecord>(*log.tuple_test_);
                             if(check_Conditions(*other_log.conditions_,temp_record)==true){
                                 return true; // 存在冲突
