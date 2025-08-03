@@ -15,7 +15,7 @@ See the Mulan PSL v2 for more details. */
 #include "recovery/log_recovery.h"
 
 std::unordered_map<txn_id_t, Transaction *> TransactionManager::txn_map = {};
-
+std::unordered_map<txn_id_t, Transaction *> TransactionManager::committed_map = {};
 /**
  * @description: 事务的开始方法
  * @return {Transaction*} 开始事务的指针
@@ -185,6 +185,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     // 刷磁盘
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::COMMITTED);
+    committed_map[txn->get_transaction_id()] = txn; // 添加到已提交事务表
 }
 
 /**
@@ -830,11 +831,6 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid)
             return true;
         }
     }
-    // // 情况2: 版本链指向已提交的事务，且提交时间戳大于当前事务的读时间戳
-    // if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
-    // {
-    //     return true;
-    // }
     return false; // 不存在冲突
 }
 
@@ -880,10 +876,6 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
         case TransactionState::ABORTED:
             break;
         case TransactionState::COMMITTED:
-            if (other_txn_commit_ts > txn_start_ts)
-            {
-                check_conflict=true; // 已提交事务的提交时间戳大于当前事务的开始时间戳，存在冲突
-            }
             break;
         default:
             check_conflict=true;
@@ -983,6 +975,39 @@ bool TransactionManager::CheckCommitConflict(Transaction*txn){
                 if (!version_link.in_progress_ && undo_log.ts_ > txn->get_read_ts())
                 {
                     return true;
+                }
+            }
+        }
+    }
+    //  在此处实现对以提交的delete 后insert
+    for(int i = 0; i < txn->GetUndoLogNum(); i++)
+    {
+        UndoLog log = txn->GetUndoLog(i);
+        if (log.is_inserted_ && log.tuple_test_)
+        {
+            for (auto [txn_id, other_txn] : committed_map)
+            {
+                if (txn_id == txn->get_transaction_id())
+                {
+                    continue; // 跳过当前事务
+                }
+                // 检查其他事务的撤销日志
+                for (size_t j = 0; j < other_txn->GetUndoLogNum(); j++)
+                {
+                    auto other_log = other_txn->GetUndoLog(j);
+                    if(other_log.table_name_==log.table_name_){
+                        if (other_log.is_inserted_ && 
+                            other_log.tuple_test_ &&
+                            log.tuple_test_->size == other_log.tuple_test_->size &&
+                            memcmp(log.tuple_test_->data, other_log.tuple_test_->data, log.tuple_test_->size) == 0)
+                        {
+                            return true; // 存在冲突
+                        }
+                        auto temp_record=std::make_unique<RmRecord>(*log.tuple_test_);
+                        if(check_Conditions(*other_log.conditions_, temp_record)){
+                            return true; // 存在冲突
+                        }
+                    }
                 }
             }
         }

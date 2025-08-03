@@ -108,6 +108,7 @@ public:
     }
 
     static std::unordered_map<txn_id_t, Transaction *> txn_map; // 全局事务表，存放事务ID与事务对象的映射关系
+    static std::unordered_map<txn_id_t, Transaction *> committed_map; // 全局已提交事务表，存放事务ID与已提交事务对象的映射关系
     std::shared_mutex txn_map_mutex_;
     /** ------------------------以下函数仅可能在MVCC当中使用------------------------------------------*/
 
