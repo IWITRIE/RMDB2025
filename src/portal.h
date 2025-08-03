@@ -20,6 +20,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_seq_scan.h"
 #include "execution/executor_index_scan.h"
 #include "execution/executor_fast_count.h"
+#include "execution/executor_fast_aggr.h"
 #include "execution/executor_update.h"
 #include "execution/executor_insert.h"
 #include "execution/executor_delete.h"
@@ -181,10 +182,31 @@ public:
     void drop() {}
     
     // 判断是否只有count，现在不支持NULL，所以court(col)和count(*)都算是count(*)
-    bool only_count(std::vector<TabCol> sel_cols){
+    bool is_fast_count(std::vector<TabCol> sel_cols){
         for(auto &col:sel_cols) {
             if(col.aggr != ast::AGGR_TYPE_COUNT) {
                 return false;
+            }
+        }
+        return true;
+    }
+    
+    /**
+     * 只有COUNT,MAX,MIN的聚合函数才可以使用fast_aggr
+     * 并且minmax里面的列都是单列索引
+     */
+    bool is_fast_aggr(std::vector<TabCol> sel_cols) {
+        TabMeta &tab = sm_manager_->db_.get_table(sel_cols[0].tab_name);
+        for(auto &col:sel_cols) {
+            if(col.aggr != ast::AGGR_TYPE_COUNT && col.aggr != ast::AGGR_TYPE_MAX && col.aggr != ast::AGGR_TYPE_MIN) {
+                return false;
+            }
+            if(col.aggr == ast::AGGR_TYPE_MAX || col.aggr == ast::AGGR_TYPE_MIN) {
+                // 这里需要检查是否是单列索引
+                std::vector<std::string> col_names = {col.col_name};
+                if(!tab.is_index(col_names)) {
+                    return false;
+                }
             }
         }
         return true;
@@ -197,7 +219,7 @@ public:
         {
             if(x->has_agg_ || x->group_cols_.size() > 0) {
                 // 如果是简单count(*),sel_col里面只有count
-                if (x->group_cols_.size() == 0 && only_count(x->sel_cols_))
+                if (x->group_cols_.size() == 0 && is_fast_count(x->sel_cols_))
                 {
                     if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)) {
                         if(tmp->conds_.size() == 0){
@@ -205,10 +227,45 @@ public:
                                                                          x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
                         }
                     }
+                    else if (auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_))
+                    {
+                        if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(tmp->subplan_))
+                        {
+                            if (tmptmp->conds_.size() == 0)
+                            {
+                                // 如果是fast count,sel_col里面只有count
+                                return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmptmp->tab_name_, context, x->sel_cols_.size()),
+                                                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                            }
+                        }
+                    }
                 }
+                else if (x->group_cols_.size() == 0 && is_fast_aggr(x->sel_cols_))
+                {
+                    if (auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_))
+                    {
+                        if (tmp->conds_.size() == 0)
+                        {
+                            // 如果是fast count,sel_col里面只有count
+                            return std::make_unique<AggregationExecutor>(std::make_unique<FastAggrExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_),
+                                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                        }
+                    }
+                    else if (auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_)){
+                        if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(tmp->subplan_)){
+                            if (tmptmp->conds_.size() == 0)
+                            {
+                                // 如果是fast count,sel_col里面只有count
+                                return std::make_unique<AggregationExecutor>(std::make_unique<FastAggrExecutor>(sm_manager_, tmptmp->tab_name_, context, x->sel_cols_),
+                                                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                            }
+                        }
+                    }
+                }
+
                 // 如果有聚合函数或者分组列
                 return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
-                                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                                                                x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
             }
             return std::make_unique<ProjectionExecutor>(convert_plan_executor(x->subplan_, context),
                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_,x->limit_);

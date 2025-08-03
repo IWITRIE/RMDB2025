@@ -185,7 +185,8 @@ Value get_expr_value(std::shared_ptr<Expr> expr, std::vector<int> &col_metas_idx
             return res_val; // 返回结果值
         }
     }
-};
+    return res_val; // 如果没有匹配到任何情况，返回空值
+}
 
 // 封装函数如何得到结果
 

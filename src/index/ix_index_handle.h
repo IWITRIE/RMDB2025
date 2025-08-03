@@ -254,6 +254,72 @@ public:
 
     // for index test
     Rid get_rid(const Iid &iid) const;
+    
+    float get_min_value(){
+        page_id_t page_no = file_hdr_->first_leaf_;
+        if (page_no == IX_NO_PAGE){
+            throw InternalError("IxIndexHandle::get_min_value():Index is empty, no minimum value found.");
+        }
+        IxNodeHandle *node = fetch_node(page_no);
+        if (node->get_size() == 0) {
+            buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+            delete node;
+            throw InternalError("IxIndexHandle::get_min_value():Leaf node is empty, no minimum value found.");
+        }
+        else{
+            if (file_hdr_->col_types_[0] == TYPE_INT) {
+                int min_value = *(int *)node->get_key(0);
+                buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+                delete node;
+                return min_value;
+            }
+            else if (file_hdr_->col_types_[0] == TYPE_FLOAT) {
+                float min_value = *(float *)node->get_key(0);
+                buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+                delete node;
+                return min_value;
+            }
+            //暂时不考虑string还有其他类型
+            else {
+                buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+                delete node;
+                throw InternalError("IxIndexHandle::get_min_value():Unsupported data type for minimum value retrieval.");
+            }
+        }
+    }
+    
+    float get_max_value()
+    {
+        page_id_t page_no = file_hdr_->last_leaf_;
+        if( page_no == IX_NO_PAGE)
+        {
+            throw InternalError("IxIndexHandle::get_min_value():Index is empty, no minimum value found.");
+        }
+        IxNodeHandle *node = fetch_node(page_no);
+        if (node->get_size() == 0){
+            buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+            delete node;
+            throw InternalError("IxIndexHandle::get_min_value():Leaf node is empty, no maximum value found.");
+        }else{
+            if (file_hdr_->col_types_[0] == TYPE_INT) {
+                int max_value = *(int *)node->get_key(node->get_size() - 1);
+                buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+                delete node;
+                return max_value;
+            } else if (file_hdr_->col_types_[0] == TYPE_FLOAT) {
+                float max_value = *(float *)node->get_key(node->get_size() - 1);
+                buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+                delete node;
+                return max_value;
+            }
+            //暂时不考虑string还有其他类型
+            else {
+                buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+                delete node;
+                throw InternalError("IxIndexHandle::get_min_value():Unsupported data type for maximum value retrieval.");
+            }
+        }
+    }
 
 private:
     // 辅助函数

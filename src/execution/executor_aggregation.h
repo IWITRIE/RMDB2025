@@ -11,6 +11,7 @@
 #include <climits>
 #include <map>
 #include "executor_fast_count.h"  
+#include "executor_fast_aggr.h"  
 namespace std
 {
     template <>
@@ -287,11 +288,18 @@ private:
     {
         if(auto fast_count = dynamic_cast<FastCountExecutor*>(prev_.get())) {
             // 直接使用FastCountExecutor的结果
-            prev_->beginTuple();
+            // prev_->beginTuple();
             auto rec = fast_count->get_rec();
             aggregation_results_.push_back(rec);
             return;
         }
+        else if(auto fast_aggr = dynamic_cast<FastAggrExecutor*>(prev_.get())){
+            // prev_->beginTuple();
+            auto rec = fast_aggr->get_rec();
+            aggregation_results_.push_back(rec);
+            return;
+        }
+        
         // 所有聚合函数的结果都是整数或者浮点数，先用浮点数记录，最后输出的时候转换整数即可
         std::vector<float> agg_results;
         int avg_count = 0; // 用于计算AVG的计数器
