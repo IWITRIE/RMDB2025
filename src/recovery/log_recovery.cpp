@@ -135,17 +135,7 @@ void RecoveryManager::analyze()
     analyze_finish();
 }
 
-/**
- * @description: Analyze the checkpoint and process the log records.
- *
- * This function reads the checkpoint from the disk and processes the log records
- * to recover the system state. It starts from the beginning and reads the
- * log records from the log file. If the checkpoint LSN is found,
- * it recovers the att dpt(etc) from the checkpoint log record.
- * Finally, it updates the file offset and returns it.
- *
- * @return The file offset after the checkpoint.
- */
+
 int RecoveryManager::analyze_checkpoint()
 {
     int file_offset = 0;
@@ -156,7 +146,6 @@ int RecoveryManager::analyze_checkpoint()
     read_size = disk_manager_->read_checkpoint(checkpoint_lsn);
     if (checkpoint_lsn == INVALID_LSN)
     {
-        // No checkpoint found, start from the beginning of the log file
         return 0;
     }
     bool found = false;
@@ -166,10 +155,7 @@ int RecoveryManager::analyze_checkpoint()
 
     while (true)
     {
-        // 1. Read logs
-        read_size =
-            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
-        // no more logs to read
+        read_size = disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
         if (read_size <= 0)
         {
             break;
@@ -179,15 +165,12 @@ int RecoveryManager::analyze_checkpoint()
         file_offset += read_size;
         buffer_.offset_ += read_size;
 
-        // 2. Process complete log records
         while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
         {
             log_record->deserialize(buffer_.buffer_ + processed_offset);
 
-            // Check if the buffer contains the entire log record
             if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
             {
-                // Incomplete log record, wait for more data
                 break;
             }
 
@@ -198,9 +181,7 @@ int RecoveryManager::analyze_checkpoint()
             // 3. Parse log records
             if (log_record->lsn_ == checkpoint_lsn)
             {
-                // assert(log_record->log_type_ == LogType::StaticCKPTLogRecord);
                 checkpoint_log->deserialize(buffer_.buffer_ + processed_offset);
-                // recover att and dpt
                 for (size_t i = 0; i < checkpoint_log->att_size_; i++)
                 {
                     att_[checkpoint_log->att_vec_[i].first] = checkpoint_log->att_vec_[i].second;

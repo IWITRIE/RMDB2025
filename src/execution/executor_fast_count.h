@@ -38,17 +38,20 @@ private:
     bool is_parent_delete_;
     int count_result_;
     SmManager *sm_manager_;
+    
+    int count_num_;
 
 public:
-    FastCountExecutor(SmManager *sm_manager, std::string tab_name, Context *context)
+    FastCountExecutor(SmManager *sm_manager, std::string tab_name, Context *context, int count_num)
     {
         sm_manager_ = sm_manager;
         tab_name_ = std::move(tab_name);
+        count_num_ = count_num;
 
         TabMeta &tab = sm_manager_->db_.get_table(tab_name_);
         fh_ = sm_manager_->fhs_.at(tab_name_).get();
         cols_ = tab.cols;
-        len_ = sizeof(int32_t);
+        len_ = count_num * sizeof(int32_t);
 
         context_ = context;
     }
@@ -66,10 +69,23 @@ public:
     std::unique_ptr<RmRecord> Next() override
     {
         std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(len_);
-        memcpy(record->data, &count_result_, sizeof(int32_t));
+        // memcpy(record->data, &count_result_, sizeof(int32_t));
+        for(int i = 0; i < len_; i += sizeof(int32_t)) {
+            memcpy(record->data + i, &count_result_, sizeof(int32_t));
+        }
         return record;
-
     }
+    
+    RmRecord get_rec(){
+        RmRecord record(len_);
+        // memcpy(record->data, &count_result_, sizeof(int32_t));
+        for (int i = 0; i < len_; i += sizeof(int32_t))
+        {
+            memcpy(record.data + i, &count_result_, sizeof(int32_t));
+        }
+        return record;
+    }
+    
     int32_t get_count_result() const {
         return count_result_;
     }
