@@ -288,12 +288,8 @@ private:
         if(auto fast_count = dynamic_cast<FastCountExecutor*>(prev_.get())) {
             // 直接使用FastCountExecutor的结果
             prev_->beginTuple();
-            auto count_result_ = fast_count->get_count_result();
-            
-            // 创建结果记录
-            RmRecord result(len_);
-            memcpy(result.data, &count_result_, sizeof(int32_t));
-            aggregation_results_.push_back(result);
+            auto rec = fast_count->get_rec();
+            aggregation_results_.push_back(rec);
             return;
         }
         // 所有聚合函数的结果都是整数或者浮点数，先用浮点数记录，最后输出的时候转换整数即可
@@ -302,7 +298,7 @@ private:
 
         // 初始化聚合结果
         agg_results.resize(sel_cols_.size(), 0.0f); // 初始化为0
-
+        
         // 遍历所有记录进行聚合计算
         // 这里假设前面已经检查合法性（在分析部分做了
         while (!prev_->is_end())

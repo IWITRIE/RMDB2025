@@ -179,6 +179,16 @@ public:
 
     // 清空资源
     void drop() {}
+    
+    // 判断是否只有count，现在不支持NULL，所以court(col)和count(*)都算是count(*)
+    bool only_count(std::vector<TabCol> sel_cols){
+        for(auto &col:sel_cols) {
+            if(col.aggr != ast::AGGR_TYPE_COUNT) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     // 计划转执行器
     std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context,bool is_parent_delete=false)
@@ -186,12 +196,14 @@ public:
         if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan))
         {
             if(x->has_agg_ || x->group_cols_.size() > 0) {
-                // 如果是简单count(*)
-                if(x->group_cols_.size() == 0&&x->sel_cols_.size() == 1&&x->sel_cols_[0].aggr==ast::AGGR_TYPE_COUNT) {
+                // 如果是简单count(*),sel_col里面只有count
+                if (x->group_cols_.size() == 0 && only_count(x->sel_cols_))
+                {
                     if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)) {
-                        if(tmp->conds_.size() == 0)
-                            return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmp->tab_name_, context),
-                                                        x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_,x->group_cols_, x->having_conds_,x->limit_);
+                        if(tmp->conds_.size() == 0){
+                            return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_.size()),
+                                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                        }
                     }
                 }
                 // 如果有聚合函数或者分组列
