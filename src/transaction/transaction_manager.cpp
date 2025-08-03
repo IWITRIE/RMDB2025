@@ -243,38 +243,92 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         // 对于MVCC，我们不直接调用sm_manager_->rollback
         // 而是根据操作类型分别处理
         auto write_set = txn->get_write_set();
-        std::vector<WriteRecord*> records_to_rollback;
-
+        std::set<std::pair<Rid,std::string>> rollback_records;
         // 1. 复制写集到临时容器，避免迭代器失效
         for (auto it = write_set->begin(); it != write_set->end(); ++it) {
-            records_to_rollback.push_back(*it);
+            rollback_records.insert({(*it)->GetRid(), (*it)->GetTableName()});
         }
 
-        // 2. 逆序处理所有操作 - 不使用sm_manager_->rollback
-        for (auto it = records_to_rollback.rbegin(); it != records_to_rollback.rend(); ++it) {
-            WriteRecord *write_record = *it;
-            try {
-                switch (write_record->GetWriteType()) {
-                    case WType::INSERT_TUPLE:
-                        // INSERT的回滚：删除实际记录 + 处理版本链
-                        rollback_insert_mvcc(write_record, txn);
-                        break;
-                    case WType::DELETE_TUPLE:
-                        // DELETE的回滚：只处理版本链（不需要恢复记录）
-                        break;
-                    case WType::UPDATE_TUPLE:
-                        // UPDATE的回滚：沿版本链回退数据 + 处理版本链
-                        rollback_update_mvcc(write_record, txn);
-                        break;
-                    default:
-                        break;
-                }
-            } catch (const std::exception& e) {
-                // 记录错误但继续回滚其他操作
-                std::cerr << "Error during rollback of " << write_record->GetTableName() 
-                        << " RID(" << write_record->GetRid().page_no << "," 
-                        << write_record->GetRid().slot_no << "): " << e.what() << std::endl;
+        // 2. 逆序遍历写集，执行回滚操作
+        for(auto it = rollback_records.begin(); it != rollback_records.end(); ++it) {
+            auto rid = it->first;
+            auto table_name = it->second;
+            auto& tab = sm_manager_->db_.get_table(table_name);
+            auto fh = sm_manager_->fhs_.at(table_name).get();
+
+            auto version_link_opt = GetVersionLink(rid);
+            if (!version_link_opt.has_value()){
+                continue;
             }
+            auto current_record = fh->get_record(rid, nullptr);
+            if(!current_record) {
+                continue;
+            }
+            UndoLink current_link = version_link_opt->prev_;
+            std::unique_ptr<RmRecord> target_record;
+            timestamp_t txn_start_ts = txn->get_start_ts();
+
+            while (current_link.IsValid()) {
+                auto undo_log_opt = GetUndoLogOptional(current_link);
+                if (!undo_log_opt.has_value()) {
+                    break; // UndoLog不存在，停止遍历
+                }
+                auto undo_log = undo_log_opt.value();
+                if (current_link.prev_txn_ == txn->get_transaction_id()){
+                    if (undo_log.is_deleted_) {
+                    
+                    } 
+                    else if(undo_log.is_inserted_){
+                        current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
+                        // 如果是插入的操作应该删除插入的数据
+                        for (auto& index : tab.indexes) {
+                            auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
+                            
+                            // 删除当前的索引条目
+                            char* current_key = new char[index.col_tot_len];
+                            int offset = 0;
+                            for (int j = 0; j < index.col_num; j++) {
+                                memcpy(current_key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
+                                offset += index.cols[j].len;
+                            }
+                            ih->delete_entry(current_key, txn);
+                            delete[] current_key;
+                        }
+                        fh->delete_record(rid, nullptr);
+                    }
+                    else {
+                        // 如果是更新的操作，应该删除新建立的索引
+                        auto old_record=std::move(current_record);
+                        current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
+                        
+                        for (auto& index : tab.indexes) {
+                            auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
+                            char* key = new char[index.col_tot_len];
+                            int offset = 0;
+                            for (int j = 0; j < index.col_num; j++) {
+                                memcpy(key + offset, old_record->data + index.cols[j].offset, index.cols[j].len);
+                                offset += index.cols[j].len;
+                            }
+                            ih->delete_entry(key, txn);
+                            memset(key,0,index.col_tot_len);
+                            offset = 0;
+                            for (int j = 0; j < index.col_num; j++) {
+                                memcpy(key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
+                                offset += index.cols[j].len;
+                            }
+                            ih->insert_entry(key,rid,txn);
+                            delete[] key;
+                        }    
+                        fh->update_record(rid, current_record.get()->data, nullptr);
+
+                    }
+                }else{
+                    //中间必定没有其他事务去修改这个rid的值
+                    break;
+                }
+                current_link = undo_log.prev_version_;
+            }
+
         }
 
         // 3. 处理版本链的整体回滚（这个保持原有逻辑）
@@ -621,6 +675,7 @@ std::optional<UndoLog> TransactionManager::GetUndoLogOptional(UndoLink link)
     auto it = txn_map.find(link.prev_txn_);
     if (it == txn_map.end())
     {
+        guard.unlock();
         // 事务不存在
         return std::nullopt;
     }
@@ -765,7 +820,7 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid)
     {
         return false; // UndoLog不存在，不存在冲突
     }
-    auto undo_log = *undo_log_opt;
+    auto undo_log = undo_log_opt.value();
     // 情况1: 版本链指向未提交的事务
     if (version_link.in_progress_)
     {
@@ -976,156 +1031,4 @@ bool TransactionManager::IsTransactionStackEmpty()
 {
     std::stack<txn_id_t> &txn_stack = GetCurrentThreadTxnStack();
     return txn_stack.empty();
-}
-
-void TransactionManager::rollback_insert_mvcc(WriteRecord* write_record, Transaction* txn)
-{
-    auto table_name = write_record->GetTableName();
-    auto rid = write_record->GetRid();
-    
-    // INSERT的回滚需要删除实际的记录和索引
-    auto& tab = sm_manager_->db_.get_table(table_name);
-    auto fh = sm_manager_->fhs_.at(table_name).get();
-    
-    // 获取记录（用于删除索引）
-    Context context(lock_manager_, nullptr, txn);
-    auto record = fh->get_record(rid, &context);
-    if (!record) {
-        return; // 记录不存在，可能已经被删除
-    }
-
-    // 删除索引条目
-    for (auto& index : tab.indexes) {
-        auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-        char* key = new char[index.col_tot_len];
-        int offset = 0;
-        for (int j = 0; j < index.col_num; j++) {
-            memcpy(key + offset, record->data + index.cols[j].offset, index.cols[j].len);
-            offset += index.cols[j].len;
-        }
-        ih->delete_entry(key, txn);
-        delete[] key;
-    }
-
-    // 删除实际记录
-    fh->delete_record(rid, &context);
-}
-
-void TransactionManager::rollback_update_mvcc(WriteRecord* write_record, Transaction* txn)
-{
-    auto table_name = write_record->GetTableName();
-    auto rid = write_record->GetRid();
-    
-    // UPDATE的回滚需要沿着版本链找到当前事务开始时应该看到的版本
-    auto version_link_opt = GetVersionLink(rid);
-    if (!version_link_opt.has_value()) {
-        return; // 没有版本链
-    }
-    
-    auto& tab = sm_manager_->db_.get_table(table_name);
-    auto fh = sm_manager_->fhs_.at(table_name).get();
-    Context context(lock_manager_, nullptr, txn);
-    
-    // 获取当前记录（用于删除当前的索引条目）
-    auto current_record = fh->get_record(rid, &context);
-    if (!current_record) {
-        return; // 当前记录不存在
-    }
-    
-    // 沿着版本链找到当前事务开始时应该看到的版本
-    std::unique_ptr<RmRecord> target_record = nullptr;
-    UndoLink current_link = version_link_opt->prev_;
-    timestamp_t txn_start_ts = txn->get_start_ts();
-    
-    while (current_link.IsValid()) {
-        auto undo_log_opt = GetUndoLogOptional(current_link);
-        if (!undo_log_opt.has_value()) {
-            break; // UndoLog不存在，停止遍历
-        }
-        
-        auto undo_log = *undo_log_opt;
-        
-        // 检查这个版本是否是当前事务创建的
-        if (current_link.prev_txn_ == txn->get_transaction_id()) {
-            // 如果是当前事务创建的版本，继续向前查找
-            current_link = undo_log.prev_version_;
-            continue;
-        }
-        
-        // 检查这个版本是否对当前事务可见
-        bool is_visible = false;
-        
-        if (undo_log.ts_ == INVALID_TIMESTAMP) {
-            // 未提交的版本，不可见
-            is_visible = false;
-        } else if (undo_log.ts_ <= txn_start_ts) {
-            // 已提交且提交时间戳小于等于事务开始时间戳，可见
-            is_visible = true;
-        } else {
-            // 已提交但提交时间戳大于事务开始时间戳，不可见
-            is_visible = false;
-        }
-        
-        if (is_visible) {
-            // 找到了对当前事务可见的版本
-            if (undo_log.tuple_test_) {
-                target_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
-            }
-            break;
-        }
-        
-        // 继续向前查找
-        current_link = undo_log.prev_version_;
-    }
-    
-    // 如果没有找到合适的历史版本，说明记录在事务开始时不存在
-    // 这种情况下应该删除记录（相当于回滚到记录不存在的状态）
-    if (!target_record) {
-        // 删除所有索引条目
-        for (auto& index : tab.indexes) {
-            auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-            
-            char* current_key = new char[index.col_tot_len];
-            int offset = 0;
-            for (int j = 0; j < index.col_num; j++) {
-                memcpy(current_key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
-                offset += index.cols[j].len;
-            }
-            ih->delete_entry(current_key, txn);
-            delete[] current_key;
-        }
-        
-        // 删除记录
-        fh->delete_record(rid, &context);
-        return;
-    }
-    
-    // 如果找到了目标版本，恢复到该版本
-    // 首先更新索引：删除当前索引条目，插入目标版本的索引条目
-    for (auto& index : tab.indexes) {
-        auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-        
-        // 删除当前的索引条目
-        char* current_key = new char[index.col_tot_len];
-        int offset = 0;
-        for (int j = 0; j < index.col_num; j++) {
-            memcpy(current_key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
-            offset += index.cols[j].len;
-        }
-        ih->delete_entry(current_key, txn);
-        delete[] current_key;
-        
-        // 插入目标版本的索引条目
-        char* target_key = new char[index.col_tot_len];
-        offset = 0;
-        for (int j = 0; j < index.col_num; j++) {
-            memcpy(target_key + offset, target_record->data + index.cols[j].offset, index.cols[j].len);
-            offset += index.cols[j].len;
-        }
-        ih->insert_entry(target_key, rid, txn);
-        delete[] target_key;
-    }
-    
-    // 恢复记录内容到目标版本
-    fh->update_record(rid, target_record->data, &context);
 }

@@ -84,26 +84,27 @@ public:
 
             // Delete related indices
             // 删除相关的索引
-            for (auto &index : tab_.indexes)
-            {
-                auto &index_handle = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols));
-                char *key = new char[index.col_tot_len];
-                int offset = 0;
-                for (int j = 0; j < index.col_num; j++)
+            if(!context_ || !context_->txn_ || !context_->txn_mgr_ || context_->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
+                for (auto &index : tab_.indexes)
                 {
-                    int len = index.cols.at(j).len;
-                    memcpy(key + offset, rec.data + index.cols.at(j).offset, len);
-                    offset += len;
-                }
-                bool success = index_handle->delete_entry(key, context_->txn_);
-                delete[] key;
-                if (!success)
-                {
-                    // TODO:这里以后要考虑如果不成功的话数据一致性的问题
-                    throw ExecutionException("DeleteExecutor: Failed to delete entry from index ");
+                    auto &index_handle = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols));
+                    char *key = new char[index.col_tot_len];
+                    int offset = 0;
+                    for (int j = 0; j < index.col_num; j++)
+                    {
+                        int len = index.cols.at(j).len;
+                        memcpy(key + offset, rec.data + index.cols.at(j).offset, len);
+                        offset += len;
+                    }
+                    bool success = index_handle->delete_entry(key, context_->txn_);
+                    delete[] key;
+                    if (!success)
+                    {
+                        // TODO:这里以后要考虑如果不成功的话数据一致性的问题
+                        throw ExecutionException("DeleteExecutor: Failed to delete entry from index ");
+                    }
                 }
             }
-
             // Delete record
             // 删除记录
             fh_->delete_record(rid, context_,&conds_);

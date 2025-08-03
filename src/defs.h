@@ -40,7 +40,9 @@ struct Rid
     {
         return x.page_no == y.page_no && x.slot_no == y.slot_no;
     }
-
+    bool operator<(const Rid& rhs) const {
+        return page_no < rhs.page_no || (page_no == rhs.page_no && slot_no < rhs.slot_no);
+    }
     friend bool operator!=(const Rid &x, const Rid &y) { return !(x == y); }
 };
 
