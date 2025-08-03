@@ -874,9 +874,22 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
         // 检查事务状态
         // 1. 如果是未提交事务，需要检查冲突
         // 2. 如果是已提交事务，但提交时间戳大于当前事务的开始时间戳，也需要检查冲突
-        bool check_conflict = (other_txn_state != TransactionState::COMMITTED) || 
-                             (other_txn_state == TransactionState::COMMITTED && other_txn_commit_ts > txn_start_ts);
-        
+        bool check_conflict=false;
+        switch (other_txn_state)
+        {
+        case TransactionState::ABORTED:
+            break;
+        case TransactionState::COMMITTED:
+            if (other_txn_commit_ts > txn_start_ts)
+            {
+                check_conflict=true; // 已提交事务的提交时间戳大于当前事务的开始时间戳，存在冲突
+            }
+            break;
+        default:
+            check_conflict=true;
+            break;
+        }
+
         if (!check_conflict)
         {
             continue;
@@ -899,7 +912,7 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
                 
                 return true; // 发现冲突
             }
-            if (undo_log.conditions_ && !undo_log.conditions_->empty()) {
+            if (undo_log.conditions_) {
                 auto temp_record=std::make_unique<RmRecord>(record);
                 if(check_Conditions(*undo_log.conditions_ ,temp_record)==true) {
                     return true;
@@ -924,6 +937,11 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
 }
 
 bool TransactionManager::CheckCommitConflict(Transaction*txn){
+    if (concurrency_mode_ != ConcurrencyMode::MVCC)
+    {
+        return false; // 非MVCC模式不检查提交冲突
+    }
+    
     for (auto write_record : *txn->get_write_set())
     {
         Rid rid = write_record->GetRid();
