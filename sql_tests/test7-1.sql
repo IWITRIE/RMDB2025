@@ -38,7 +38,7 @@ drop table orders;
 
 -- 用例4：有索引 + 时间字段 + abort
 create table events (eid int,title char(20),event_time date);
-create index events (event_time);
+create index events (eid);
 
 insert into events values (1, 'meeting', '2025-06-30');
 

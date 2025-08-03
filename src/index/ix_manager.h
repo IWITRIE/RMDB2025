@@ -136,11 +136,29 @@ class IxManager {
 
     void destroy_index(const std::string &filename, const std::vector<ColMeta>& index_cols) {
         std::string ix_name = get_index_name(filename, index_cols);
+        int fd = disk_manager_->get_file_fd(ix_name);
+        if (fd != -1) {
+            // 刷新并删除该文件的所有页面
+            buffer_pool_manager_->flush_all_pages(fd);
+            buffer_pool_manager_->delete_all_pages(fd);
+            
+            // 关闭文件
+            disk_manager_->close_file(fd);
+        }
         disk_manager_->destroy_file(ix_name);
     }
 
     void destroy_index(const std::string &filename, const std::vector<std::string>& index_cols) {
         std::string ix_name = get_index_name(filename, index_cols);
+        int fd = disk_manager_->get_file_fd(ix_name);
+        if (fd != -1) {
+            // 刷新并删除该文件的所有页面
+            buffer_pool_manager_->flush_all_pages(fd);
+            buffer_pool_manager_->delete_all_pages(fd);
+            
+            // 关闭文件
+            disk_manager_->close_file(fd);
+        }
         disk_manager_->destroy_file(ix_name);
     }
 
