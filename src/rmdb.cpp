@@ -40,7 +40,7 @@ auto rm_manager = std::make_unique<RmManager>(disk_manager.get(), buffer_pool_ma
 auto ix_manager = std::make_unique<IxManager>(disk_manager.get(), buffer_pool_manager.get());
 auto sm_manager = std::make_unique<SmManager>(disk_manager.get(), buffer_pool_manager.get(), rm_manager.get(), ix_manager.get());
 auto lock_manager = std::make_unique<LockManager>();
-auto txn_manager = std::make_unique<TransactionManager>(lock_manager.get(), sm_manager.get());
+auto txn_manager = std::make_unique<TransactionManager>(lock_manager.get(), sm_manager.get(),ConcurrencyMode::TWO_PHASE_LOCKING);
 auto planner = std::make_unique<Planner>(sm_manager.get());
 auto optimizer = std::make_unique<Optimizer>(sm_manager.get(), planner.get());
 auto ql_manager = std::make_unique<QlManager>(sm_manager.get(), txn_manager.get(), planner.get());
@@ -159,10 +159,10 @@ void *client_handler(void *sock_fd)
         SetTransaction(&txn_id, context, (strncasecmp(data_recv, "BEGIN;", 6) == 0));
 
         // SQL计数器自增，达到3000时assert(0)
-        if (++g_sql_counter == 20)
-        {
-            assert(0);
-        }
+        // if (++g_sql_counter == 40)
+        // {
+        //     assert(0);
+        // }
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
         bool finish_analyze = false;
