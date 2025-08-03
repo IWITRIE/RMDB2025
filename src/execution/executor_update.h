@@ -217,7 +217,8 @@ public:
     {
         if (!txn)
             return;
-        if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
+            //byd wym 乱写 ，这里隐式事务也要有写集，因为可能触发回滚
+        // if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
         {
             auto write_record = new WriteRecord(WType::UPDATE_TUPLE, tab_name, rid, rec, set_clauses, set_idxs);
             txn->append_write_record(write_record);

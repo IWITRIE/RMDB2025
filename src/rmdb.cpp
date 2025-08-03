@@ -195,7 +195,8 @@ void *client_handler(void *sock_fd)
                     memcpy(data_send, str.c_str(), str.length());
                     data_send[str.length()] = '\0';
                     offset = str.length();
-
+                    context->txn_->set_txn_mode(true);// 一个隐式事务回滚后不用再commit了
+                    
                     // 回滚事务
                     txn_manager->abort(context->txn_, log_manager.get());
                     std::cout << e.GetInfo() << std::endl;

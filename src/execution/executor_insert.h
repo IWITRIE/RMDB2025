@@ -130,7 +130,7 @@ public:
     {
         if (!txn)
             return;
-        if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
+        // if (txn->get_txn_mode()) // 获取当前事务的模式，如果是事务模式，则添加记录
         {
             auto write_record = new WriteRecord(WType::INSERT_TUPLE, tab_name, rid);
             txn->append_write_record(write_record);
