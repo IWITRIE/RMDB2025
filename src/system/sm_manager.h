@@ -108,5 +108,9 @@ class SmManager {
      * HQZ: 添加将数据库的信息刷新到磁盘的函数
      */
     void flush_database();
-
+    
+    BufferPoolManager* get_buffer_pool_manager() {
+        return buffer_pool_manager_;
+    }
+    
 };

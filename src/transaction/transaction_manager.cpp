@@ -277,7 +277,19 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 auto undo_log = undo_log_opt.value();
                 if (current_link.prev_txn_ == txn->get_transaction_id()){
                     if (undo_log.is_deleted_) {
-                    
+                        current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
+                        //  如果是删除操作需要对删除进行恢复索引
+                        for (auto& index : tab.indexes) {
+                            auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
+                            char* key = new char[index.col_tot_len];
+                            int offset = 0;
+                            for (int j = 0; j < index.col_num; j++) {
+                                memcpy(key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
+                                offset += index.cols[j].len;
+                            }
+                            ih->insert_entry(key, rid, txn);
+                            delete[] key;
+                        }
                     } 
                     else if(undo_log.is_inserted_){
                         current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
@@ -296,6 +308,9 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                             delete[] current_key;
                         }
                         fh->delete_record(rid, nullptr);
+                        auto page_handle = fh->fetch_page_handle(rid.page_no);
+                        page_handle.page->set_page_lsn(context.txn_->get_prev_lsn());
+                        sm_manager_->get_buffer_pool_manager()->unpin_page(page_handle.page->get_page_id(), true);
                     }
                     else {
                         // 如果是更新的操作，应该删除新建立的索引
@@ -321,7 +336,10 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                             delete[] key;
                         }    
                         fh->update_record(rid, current_record.get()->data, nullptr);
-
+                        auto page_handle = fh->fetch_page_handle(rid.page_no);
+                        page_handle.page->set_page_lsn(context.txn_->get_prev_lsn());
+                        sm_manager_->get_buffer_pool_manager()->unpin_page(page_handle.page->get_page_id(),true);
+                        
                     }
                 }else{
                     //中间必定没有其他事务去修改这个rid的值
