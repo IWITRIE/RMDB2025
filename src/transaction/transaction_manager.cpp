@@ -42,7 +42,7 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
         new_txn->set_start_ts(next_timestamp_.load());
-        new_txn->set_read_ts(next_timestamp_.load());
+        new_txn->set_read_ts(last_commit_ts_.load());
         // 添加事务到水位线追踪
         next_timestamp_.fetch_add(1);
         running_txns_.AddTxn(new_txn->get_read_ts());
@@ -247,7 +247,6 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 continue;
             }
             UndoLink current_link = version_link_opt->prev_;
-            timestamp_t txn_start_ts = txn->get_start_ts();
 
             while (current_link.IsValid()) {
                 auto undo_log_opt = GetUndoLogOptional(current_link);
@@ -848,7 +847,6 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
     }
     
     // 获取当前事务的开始时间戳
-    timestamp_t txn_start_ts = txn->get_start_ts();
     txn_id_t txn_id = txn->get_transaction_id();
     
     // 遍历所有事务
