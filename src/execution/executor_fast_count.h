@@ -35,7 +35,7 @@ private:
     size_t len_;                       // scan后生成的每条记录的长度
 
     bool is_end_=false;
-    bool is_parent_delete_;
+    // bool is_parent_delete_;
     int count_result_;
     SmManager *sm_manager_;
     

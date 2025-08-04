@@ -129,7 +129,7 @@ void *client_handler(void *sock_fd)
         }
         if (i_recvBytes == -1)
         {
-            std::cout << "Client read error!" << std::endl;
+            std::cout << "Client read error" << std::endl;
             break;
         }
 
@@ -159,10 +159,10 @@ void *client_handler(void *sock_fd)
         SetTransaction(&txn_id, context, (strncasecmp(data_recv, "BEGIN;", 6) == 0));
 
         // SQL计数器自增，达到3000时assert(0)
-        // if (++g_sql_counter == 40)
-        // {
-        //     assert(0);
-        // }
+        if (++g_sql_counter == 1000)
+        {
+            assert(0);
+        }
 
         // 用于判断是否已经调用了yy_delete_buffer来删除buf
         bool finish_analyze = false;

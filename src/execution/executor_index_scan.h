@@ -653,17 +653,14 @@ private:
             const auto &col = meta.cols[i];
 
             int cmp = 0;
-            switch (col.type)
-            {
-            case TYPE_INT:
-            {
+            if(col.type == TYPE_INT){
                 int32_t a, b;
                 memcpy(&a, lhs + offset, 4);
                 memcpy(&b, rhs + offset, 4);
                 cmp = (a < b) ? -1 : (a > b);
                 break;
             }
-            case TYPE_FLOAT:
+            else if(col.type == TYPE_FLOAT)
             {
                 float a, b;
                 memcpy(&a, lhs + offset, 4);
@@ -671,13 +668,15 @@ private:
                 cmp = (a < b) ? -1 : (a > b);
                 break;
             }
-            case TYPE_STRING:
+            else if (col.type == TYPE_STRING)
             { // 定长 CHAR(n)
                 cmp = strncmp(lhs + offset, rhs + offset, col.len);
                 break;
             }
-                /* 其他类型 … */
+            else{
+                /* 其他类型 … */   
             }
+    
 
             if (cmp != 0)
                 return cmp;    // 有差异，立即返回
