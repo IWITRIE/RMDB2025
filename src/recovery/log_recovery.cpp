@@ -23,10 +23,11 @@ See the Mulan PSL v2 for more details. */
  */
 void RecoveryManager::analyze()
 {
-    // Read log records from the checkpoint
+    // 从检查点开始读取日志记录
     int file_offset = analyze_checkpoint();
     int read_size = 0;
 
+    // 分配日志对象
     LogRecord *log_record = new LogRecord();
     InsertLogRecord *insert_log = new InsertLogRecord();
     DeleteLogRecord *delete_log = new DeleteLogRecord();
@@ -34,10 +35,9 @@ void RecoveryManager::analyze()
 
     while (true)
     {
-        // 1. Read logs
-        read_size =
-            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
-        // no more logs to read
+        // 1. 读取日志到缓冲区
+        read_size = disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
+        // 如果没有更多日志可读，退出循环
         if (read_size <= 0)
         {
             break;
@@ -47,23 +47,22 @@ void RecoveryManager::analyze()
         file_offset += read_size;
         buffer_.offset_ += read_size;
 
-        // 2. Process complete log records
+        // 2. 处理完整的日志记录
         while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
         {
             log_record->deserialize(buffer_.buffer_ + processed_offset);
 
-            // Check if the buffer contains the entire log record
+            // 如果日志记录不完整，退出读取更多数据
             if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
             {
-                // Incomplete log record, wait for more data
                 break;
             }
 
-            // Record the log's offset and size in lsn_mapping_
+            // 在 lsn_mapping_ 中记录日志的偏移和长度
             lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
             last_lsn_ = std::max(last_lsn_, log_record->lsn_);
 
-            // 3. Parse log records
+            // 3. 解析日志类型，并更新 ATT 和 DPT 等
             switch (log_record->log_type_)
             {
             case LogType::BEGIN:
@@ -74,9 +73,7 @@ void RecoveryManager::analyze()
                 att_.erase(log_record->log_tid_);
                 break;
             case LogType::ABORT:
-                // undo the aborted txn because we don't write CLR
                 att_[log_record->log_tid_] = log_record->lsn_;
-                // aborted_txns_[log_record->log_tid_] = log_record->prev_lsn_;
                 aborted_txns_.insert(log_record->log_tid_);
                 break;
             case LogType::INSERT:
@@ -108,25 +105,26 @@ void RecoveryManager::analyze()
             }
             case LogType::STATIC_CHECKPOINT:
             {
-                // ignore the untracked checkpoints
+                // 忽略未跟踪的检查点
                 std::cout << "[warning] LogRecovery: untracked checkpoint found, ignored" << std::endl;
                 break;
             }
             default:
-                throw InternalError("RecoveryManager::analyze: Invalid log type");
+                throw InternalError("RecoveryManager::analyze: 无效的日志类型");
             }
 
-            // 4. Update processed_offset to move to the next log record
+            // 4. 更新 processed_offset，以便处理下一条日志记录
             processed_offset += log_record->log_tot_len_;
         }
 
-        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        // 如果缓冲区末尾有未处理的数据，将其移动到开头
         if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
             memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
         }
         buffer_.offset_ -= processed_offset;
     }
+    // 释放日志对象
     delete log_record;
     delete insert_log;
     delete delete_log;
@@ -135,13 +133,15 @@ void RecoveryManager::analyze()
     analyze_finish();
 }
 
-
+/**
+ * @description: 分析检查点日志记录，获取 DPT、ATT 和 min_rec_lsn 等信息。
+ */
 int RecoveryManager::analyze_checkpoint()
 {
     int file_offset = 0;
     int read_size = 0;
 
-    // Read from checkpoint
+    // 从检查点读取
     lsn_t checkpoint_lsn = INVALID_LSN;
     read_size = disk_manager_->read_checkpoint(checkpoint_lsn);
     if (checkpoint_lsn == INVALID_LSN)
@@ -174,11 +174,10 @@ int RecoveryManager::analyze_checkpoint()
                 break;
             }
 
-            // Record the log's offset and size in lsn_mapping_
+            // 在 lsn_mapping_ 中记录日志的偏移和长度
             lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
-            // last_lsn_ = std::max(last_lsn_, log_record->lsn_);
 
-            // 3. Parse log records
+            // 解析日志记录
             if (log_record->lsn_ == checkpoint_lsn)
             {
                 checkpoint_log->deserialize(buffer_.buffer_ + processed_offset);
@@ -205,18 +204,16 @@ int RecoveryManager::analyze_checkpoint()
                 last_txn_id_ = checkpoint_log->log_tid_;
                 file_offset = start_offset + processed_offset + log_record->log_tot_len_;
                 found = true;
-                // // debug
-                // checkpoint_log->format_print();
             }
 
-            // 4. Update processed_offset to move to the next log record
+            // 更新 processed_offset 以移动到下一条日志记录
             processed_offset += log_record->log_tot_len_;
 
             if (found)
                 break;
         }
 
-        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        // 如果缓冲区末尾有未处理的数据，将其移动到开头
         if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
             memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
@@ -234,10 +231,10 @@ int RecoveryManager::analyze_checkpoint()
 }
 
 /**
- * Process the log record for INSERT, DELETE, UPDATE and updates the recovery manager's data structures.
+ * 处理 INSERT、DELETE、UPDATE 日志记录并更新恢复管理器的数据结构。
  *
- * @param log_record The log record to be analyzed.
- * @param page_id The ID of the page associated with the log record.
+ * @param log_record 要分析的日志记录。
+ * @param page_id 与日志记录关联的页面 ID。
  */
 void RecoveryManager::analyze_process(LogRecord *log_record, PageId &page_id)
 {
@@ -253,40 +250,37 @@ void RecoveryManager::analyze_process(LogRecord *log_record, PageId &page_id)
 }
 
 /**
- * @brief Performs the final steps of the analyze process.
+ * @brief 执行分析过程的最后步骤。
  *
- * This function is responsible for recovering the system by updating various
- * variables and persisting the last transaction ID and log sequence number (LSN).
+ * 该函数负责通过更新各种变量和持久化最后的事务 ID 和日志序列号（LSN）来恢复系统。
  *
- * @note This function assumes that the last transaction ID and LSN have been correctly set.
+ * @note 假设最后的事务 ID 和 LSN 已正确设置。
  */
 void RecoveryManager::analyze_finish()
 {
-    // recover
+    // 恢复
     if (last_txn_id_ != INVALID_TXN_ID && last_lsn_ != INVALID_LSN)
     {
-        // std::cout << "[last]txn_id: " << last_txn_id_ << ", lsn: " << last_lsn_ << std::endl;
-        // std::cout << "[next]txn_id: " << last_txn_id_ + 1 << ", lsn: " << last_lsn_ + 1 << std::endl;
         txn_manager_->next_txn_id_.store(last_txn_id_ + 1);
         txn_manager_->next_timestamp_.store(last_txn_id_ + 1);
         log_manager_->global_lsn_.store(last_lsn_ + 1);
         log_manager_->persist_lsn_ = last_lsn_;
     }
-    // debug
+    // 调试
     format_print();
 }
 
 /**
- * @description: Analyze the log records and set checkpoint.
+ * @description: 分析日志记录并设置检查点。
  *
- * @param checkpoint A pointer to the CheckpointLogRecord object.
+ * @param checkpoint 指向 CheckpointLogRecord 对象的指针。
  */
 void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
 {
-    // temp result for checkpoint
+    // 检查点的临时结果
     std::unordered_map<PageId, std::string> page2tab_name;
 
-    // Read log records from the checkpoint
+    // 从检查点读取日志记录
     int file_offset = analyze_checkpoint();
     int read_size = 0;
 
@@ -296,16 +290,14 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
     UpdateLogRecord *update_log = new UpdateLogRecord();
 
     lsn_t checkpoint_lsn = last_lsn_;
-    // Note: Reset min_rec_lsn_
-    // if there are logs after the checkpoint, checkpoint is flushed suceesfully.
-    // so we need to reset min_rec_lsn_ to get the correct min_rec_lsn_ after the checkpoint.
+    // 注意：重置 min_rec_lsn_
     min_rec_lsn_ = INVALID_LSN;
     while (true)
     {
-        // 1. Read logs
+        // 1. 读取日志
         read_size =
             disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
-        // no more logs to read
+        // 如果没有更多日志可读，退出
         if (read_size <= 0)
         {
             break;
@@ -315,23 +307,22 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
         file_offset += read_size;
         buffer_.offset_ += read_size;
 
-        // 2. Process complete log records
+        // 2. 处理完整的日志记录
         while (buffer_.offset_ - processed_offset >= LOG_HEADER_SIZE)
         {
             log_record->deserialize(buffer_.buffer_ + processed_offset);
 
-            // Check if the buffer contains the entire log record
+            // 如果日志记录不完整，等待更多数据
             if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
             {
-                // Incomplete log record, wait for more data
                 break;
             }
 
-            // Record the log's offset and size in lsn_mapping_
+            // 在 lsn_mapping_ 中记录日志的偏移和长度
             lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
             last_lsn_ = std::max(last_lsn_, log_record->lsn_);
 
-            // 3. Parse log records
+            // 3. 解析日志记录
             switch (log_record->log_type_)
             {
             case LogType::BEGIN:
@@ -342,7 +333,6 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
                 att_.erase(log_record->log_tid_);
                 break;
             case LogType::ABORT:
-                // undo the aborted txn because we don't write CLR
                 att_[log_record->log_tid_] = log_record->lsn_;
                 aborted_txns_.insert(log_record->log_tid_);
                 break;
@@ -377,14 +367,14 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
                 break;
             }
             default:
-                throw InternalError("RecoveryManager::analyze: Invalid log type");
+                throw InternalError("RecoveryManager::analyze: 无效的日志类型");
             }
 
-            // 4. Update processed_offset to move to the next log record
+            // 4. 更新 processed_offset 以便处理下一条日志记录
             processed_offset += log_record->log_tot_len_;
         }
 
-        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        // 如果缓冲区末尾有未处理的数据，将其移动到开头
         if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
             memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
@@ -396,12 +386,10 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
     delete delete_log;
     delete update_log;
 
-    // analyze_finish();
-
-    // Note: get the correct min_rec_lsn_ after the checkpoint.
+    // 注意：获取检查点后的正确 min_rec_lsn_
     min_rec_lsn_ = std::max(min_rec_lsn_, checkpoint_lsn);
 
-    // set log
+    // 设置日志
     checkpoint->set_att(att_);
     checkpoint->set_aborted_txns(aborted_txns_);
     checkpoint->set_dpt_with_tab_name(dpt_, page2tab_name);
@@ -415,15 +403,15 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
  */
 void RecoveryManager::redo()
 {
-    // 1. Start scanning from the smallest recLSN in the DPT
+    // 如果没有需要重做的日志，直接返回
     if (min_rec_lsn_ == INVALID_LSN)
     {
         return;
     }
     int file_offset = lsn_mapping_[min_rec_lsn_].first;
-    // int log_size = lsn_mapping_[min_rec_lsn_].second;
     int read_size = 0;
 
+    // 分配日志对象
     LogRecord *log_record = new LogRecord();
     InsertLogRecord *insert_log = new InsertLogRecord();
     DeleteLogRecord *delete_log = new DeleteLogRecord();
@@ -431,10 +419,9 @@ void RecoveryManager::redo()
 
     while (true)
     {
-        // Read log records from the file
-        read_size =
-            disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
-        // no more logs to read
+
+        read_size = disk_manager_->read_log(buffer_.buffer_ + buffer_.offset_, LOG_BUFFER_SIZE - buffer_.offset_, file_offset);
+
         if (read_size <= 0)
         {
             break;
@@ -447,14 +434,13 @@ void RecoveryManager::redo()
         {
             log_record->deserialize(buffer_.buffer_ + processed_offset);
 
-            // Check if the buffer contains the entire log record
+            // 如果日志记录不完整，等待更多数据
             if (buffer_.offset_ - processed_offset < log_record->log_tot_len_)
             {
-                // Incomplete log record, wait for more data
                 break;
             }
 
-            // 2. Redo log records
+            // 2. 重做日志记录
             switch (log_record->log_type_)
             {
             case LogType::INSERT:
@@ -473,11 +459,11 @@ void RecoveryManager::redo()
                 break;
             }
 
-            // Update processed_offset to move to the next log record
+            // 更新 processed_offset，处理下一条日志
             processed_offset += log_record->log_tot_len_;
         }
 
-        // If there is unprocessed data at the end of the buffer, move it to the beginning
+        // 如果缓冲区末尾有未处理的数据，将其移动到开头
         if (processed_offset > 0 && processed_offset < buffer_.offset_)
         {
             memmove(buffer_.buffer_, buffer_.buffer_ + processed_offset, buffer_.offset_ - processed_offset);
@@ -494,14 +480,14 @@ void RecoveryManager::redo()
 
 bool RecoveryManager::redo_skip(LogRecord *log_record, PageId &page_id, Page *page)
 {
-    // Skip if not in DPT or LSN < recLSN
+    // 如果不在 DPT 中或 LSN < recLSN，跳过
     auto dpt_entry = dpt_.find(page_id);
     if (dpt_entry == dpt_.end() || dpt_entry->second > log_record->lsn_)
     {
         return true;
     }
 
-    // Skip if pageLSN >= LSN
+    // 如果 pageLSN >= LSN，跳过
     if (page->get_page_lsn() >= log_record->lsn_)
     {
         buffer_pool_manager_->unpin_page(page_id, false);
@@ -519,31 +505,31 @@ void RecoveryManager::redo_insert(InsertLogRecord *insert_log)
 
     auto fh = sm_manager_->fhs_.at(tab_name).get();
     Page *page = buffer_pool_manager_->fetch_page(page_id);
-    if(page == nullptr)
+    if (page == nullptr)
     {
-        throw InternalError("RecoveryManager::redo_insert: Failed to fetch page from buffer pool");
+        throw InternalError("RecoveryManager::redo_insert: 无法从缓冲池中获取页面");
     }
 
-    // 1. Skip or not
+    // 1. 判断是否跳过
     if (redo_skip(insert_log, page_id, page))
     {
         return;
     }
 
-    // 2. Redo the operation
+    // 2. 重做操作
     auto &tab = sm_manager_->db_.get_table(tab_name);
     int index_len = tab.indexes.size();
     auto &rec = insert_log->insert_value_;
     Rid rid = insert_log->rid_;
-    // Insert into table
+    // 插入到表中
     fh->insert_record(rid, rec.data);
-    // Insert into index
+    // 插入到索引中
     if (index_len > 0)
     {
         tab_name_with_index_.emplace(tab_name);
     }
 
-    // 3. Update the pageLSN
+    // 3. 更新 pageLSN
     page->set_page_lsn(insert_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
 }
@@ -558,29 +544,28 @@ void RecoveryManager::redo_delete(DeleteLogRecord *delete_log)
     Page *page = buffer_pool_manager_->fetch_page(page_id);
     if (page == nullptr)
     {
-        throw InternalError("RecoveryManager::redo_insert: Failed to fetch page from buffer pool");
+        throw InternalError("RecoveryManager::redo_insert: 无法从缓冲池中获取页面");
     }
 
-    // 1. Skip or not
+    // 1. 判断是否跳过
     if (redo_skip(delete_log, page_id, page))
     {
         return;
     }
 
-    // 2. Redo the operation
+    // 2. 重做操作
     auto &tab = sm_manager_->db_.get_table(tab_name);
     int index_len = tab.indexes.size();
-    // auto& rec = delete_log->delete_value_;
     Rid rid = delete_log->rid_;
-    // Delete from index
+    // 从索引中删除
     if (index_len > 0)
     {
         tab_name_with_index_.emplace(tab_name);
     }
-    // Delete from table
+    // 从表中删除
     fh->delete_record(rid, nullptr);
 
-    // 3. Update the pageLSN
+    // 3. 更新 pageLSN
     page->set_page_lsn(delete_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
 }
@@ -595,30 +580,29 @@ void RecoveryManager::redo_update(UpdateLogRecord *update_log)
     Page *page = buffer_pool_manager_->fetch_page(page_id);
     if (page == nullptr)
     {
-        throw InternalError("RecoveryManager::redo_insert: Failed to fetch page from buffer pool");
+        throw InternalError("RecoveryManager::redo_insert: 无法从缓冲池中获取页面");
     }
 
-    // 1. Skip or not
+    // 1. 判断是否跳过
     if (redo_skip(update_log, page_id, page))
     {
         return;
     }
 
-    // 2. Redo the operation
+    // 2. 重做操作
     auto &tab = sm_manager_->db_.get_table(tab_name);
     int index_len = tab.indexes.size();
-    // auto& old_rec = update_log->old_value_;
     auto &new_rec = update_log->new_value_;
     Rid rid = update_log->rid_;
-    // Update table
+    // 更新表
     fh->update_record(rid, new_rec.data, nullptr);
-    // Update index
+    // 更新索引
     if (index_len > 0)
     {
         tab_name_with_index_.emplace(tab_name);
     }
 
-    // 3. Update the pageLSN
+    // 3. 更新 pageLSN
     page->set_page_lsn(update_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
 }
@@ -653,8 +637,8 @@ void RecoveryManager::undo()
 
     AbortLogRecord *undo_log = new AbortLogRecord();
 
-    // 1. Identify all transactions active at the time of crash (ATT)
-    // use a priority queue to sort the transactions by lastLSN
+    // 1. 确定崩溃时所有活跃的事务（ATT）
+    // 使用优先队列按 lastLSN 对事务进行排序
     std::priority_queue<std::pair<lsn_t, txn_id_t>> lsn_pq;
     for (const auto &[txn_id, last_lsn] : att_)
     {
@@ -663,38 +647,31 @@ void RecoveryManager::undo()
 
     while (!lsn_pq.empty())
     {
-        // 2.1 Find the transaction with the largest lastLSN
+        // 2.1 找到 lastLSN 最大的事务
         auto [largest_lsn, txn_id] = lsn_pq.top();
         lsn_pq.pop();
 
-        // 2.2 Undo the operations in reverse LSN order
-        // Read the log record at the largest LSN
+        // 2.2 按 LSN 倒序回滚操作
+        // 读取 largest LSN 的日志记录
         int log_offset = lsn_mapping_[largest_lsn].first;
         int log_size = lsn_mapping_[largest_lsn].second;
         disk_manager_->read_log(buffer_.buffer_, log_size, log_offset);
         log_record->deserialize(buffer_.buffer_);
 
-        // Log the undo like abort
-        // check if it's an already aborted txn with a log
-        // if not, add a new log to undo the txn
+        // 像 abort 一样记录 undo
+        // 检查是否是已经有日志的事务
+        // 如果没有，添加一个新日志以撤销事务
         if (aborted_txns_.find(txn_id) == aborted_txns_.end())
         {
-            // aborted_txns_[txn_id] = att_[txn_id];
             aborted_txns_.insert(txn_id);
-            // new aborted, add a new log
+            // 新的 abort，添加一个新日志
             undo_log->log_tid_ = txn_id;
             undo_log->prev_lsn_ = att_[txn_id];
             lsn_t lsn = log_manager_->add_log_to_buffer(undo_log);
             att_[txn_id] = lsn;
         }
-        // // Actually, we don't need this log
-        // else {
-        //     // already aborted, use the same lsn(prev in aborted, last_lsn in att)
-        //     undo_log->prev_lsn_ = aborted_txns_[txn_id];
-        //     undo_log->lsn_ = att_[txn_id];
-        // }
 
-        // Process the log record for undo
+        // 处理日志记录以进行 undo
         switch (log_record->log_type_)
         {
         case LogType::INSERT:
@@ -713,7 +690,7 @@ void RecoveryManager::undo()
             break;
         }
 
-        // If the transaction has been fully undone, remove it from the ATT
+        // 如果事务已完全撤销，从 ATT 中移除
         if (log_record->prev_lsn_ == INVALID_LSN)
         {
             log_manager_->flush_log_to_disk();
@@ -721,7 +698,7 @@ void RecoveryManager::undo()
         }
         else
         {
-            // Add the previous LSN to the priority queue for later processing
+            // 将前一个 LSN 添加到优先队列以供后续处理
             lsn_pq.emplace(std::make_pair(log_record->prev_lsn_, txn_id));
         }
     }
@@ -741,7 +718,7 @@ void RecoveryManager::undo_insert(InsertLogRecord *insert_log)
     auto fh = sm_manager_->fhs_.at(table_name).get();
     auto &record = insert_log->insert_value_;
     Rid rid = insert_log->rid_;
-    // Delete from index
+    // 从索引中删除
     for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
         auto index_name = sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols);
@@ -756,18 +733,10 @@ void RecoveryManager::undo_insert(InsertLogRecord *insert_log)
         Iih->delete_entry(key, nullptr);
         delete[] key;
     }
-    // Delete from table
+    // 从表中删除
     fh->delete_record(rid, nullptr);
 
-    // // TODO: DeleteLogRecord(CLR)
-    // DeleteLogRecord del_log_rec(insert_log->log_tid_, record, rid, table_name);
-    // del_log_rec.prev_lsn_ = att_[insert_log->log_tid_];  // lastLSN in recovery
-    // lsn_t lsn = log_manager_->add_log_to_buffer(&del_log_rec);
-    // att_[insert_log->log_tid_] = lsn;
-    // // set lsn in page header
-    // fh->set_page_lsn(rid.page_no, lsn);
-
-    // Set lsn(abort lsn) in page header(not CLR lsn)
+    // 设置页面头中的 lsn（abort lsn）
     fh->set_page_lsn(rid.page_no, att_[insert_log->log_tid_]);
 }
 
@@ -778,9 +747,9 @@ void RecoveryManager::undo_delete(DeleteLogRecord *delete_log)
     auto fh = sm_manager_->fhs_.at(table_name).get();
     auto &record = delete_log->delete_value_;
     Rid rid = delete_log->rid_;
-    // Insert into table
+    // 插入到表中
     fh->insert_record(rid, record.data);
-    // Insert into index
+    // 插入到索引中
     for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
         auto index_name = sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols);
@@ -795,21 +764,13 @@ void RecoveryManager::undo_delete(DeleteLogRecord *delete_log)
         auto is_insert = Iih->insert_entry(key, rid, nullptr);
         if (is_insert == -1)
         {
-            // should not happen because this is logged
-            throw InternalError("RecoveryManager::undo_delete: index entry not found");
+            // 不应该发生，因为这是已记录的
+            throw InternalError("RecoveryManager::undo_delete: 索引条目未找到");
         }
         delete[] key;
     }
 
-    // // TODO: InsertLogRecord(CLR)
-    // InsertLogRecord insert_log_rec(delete_log->log_tid_, record, rid, table_name);
-    // insert_log_rec.prev_lsn_ = att_[delete_log->log_tid_];  // lastLSN in recovery
-    // lsn_t lsn = log_manager_->add_log_to_buffer(&insert_log_rec);
-    // att_[delete_log->log_tid_] = lsn;
-    // // set lsn in page header
-    // fh->set_page_lsn(rid.page_no, lsn);
-
-    // Set lsn(abort lsn) in page header(not CLR lsn)
+    // 设置页面头中的 lsn（abort lsn）
     fh->set_page_lsn(rid.page_no, att_[delete_log->log_tid_]);
 }
 
@@ -822,9 +783,9 @@ void RecoveryManager::undo_update(UpdateLogRecord *update_log)
     auto &new_record = update_log->new_value_;
     Rid rid = update_log->rid_;
 
-    // Update table
+    // 更新表
     fh->update_record(rid, old_record.data, nullptr);
-    // Update index
+    // 更新索引
     for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
         auto index_name = sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols);
@@ -838,35 +799,25 @@ void RecoveryManager::undo_update(UpdateLogRecord *update_log)
             memcpy(new_key + offset, new_record.data + index.cols[i].offset, index.cols[i].len);
             offset += index.cols[i].len;
         }
-        // check if the key is the same as before
+        // 检查键是否与之前相同
         if (memcmp(old_key, new_key, index.col_tot_len) == 0)
         {
             delete[] old_key;
             delete[] new_key;
             continue;
         }
-        // check if the new key duplicated
+        // 检查新键是否重复
         auto is_insert = Iih->insert_entry(old_key, rid, nullptr);
         if (is_insert == -1)
         {
-            // should not happen because this is logged
-            throw InternalError("RecoveryManager::undo_update: index entry not found");
+            // 不应该发生，因为这是已记录的
+            throw InternalError("RecoveryManager::undo_update: 索引条目未找到");
         }
         Iih->delete_entry(new_key, nullptr);
         delete[] old_key;
         delete[] new_key;
     }
 
-    // // TODO: UpdateLogRecord(CLR)
-    // // Note: log after the update, because old_record & new_record will not be changed
-    // // after the update, which is different from rollback_update
-    // UpdateLogRecord update_log_rec(update_log->log_tid_, new_record, old_record, rid, table_name);
-    // update_log_rec.prev_lsn_ = att_[update_log->log_tid_];  // lastLSN in recovery
-    // lsn_t lsn = log_manager_->add_log_to_buffer(&update_log_rec);
-    // att_[update_log->log_tid_] = lsn;
-    // // set lsn in page header
-    // fh->set_page_lsn(rid.page_no, lsn);
-
-    // Set lsn(abort lsn) in page header(not CLR lsn)
+    // 设置页面头中的 lsn（abort lsn）
     fh->set_page_lsn(rid.page_no, att_[update_log->log_tid_]);
 }
