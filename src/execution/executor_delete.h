@@ -35,6 +35,10 @@ public:
         tab_name_ = tab_name;
         tab_ = sm_manager_->db_.get_table(tab_name);
         fh_ = sm_manager_->fhs_.at(tab_name).get();
+        if(!fh_)
+        {
+            throw TableNotFoundError(tab_name);
+        }
         conds_ = conds;
         rids_ = rids;
         context_ = context;
