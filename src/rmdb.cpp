@@ -31,6 +31,7 @@ See the Mulan PSL v2 for more details. */
 static bool should_exit = false;
 
 // 全局SQL计数器
+int MAX_SQL_COUNT = 3000; // 最大SQL计数
 std::atomic<int> g_sql_counter{0};
 
 // 构建全局所需的管理器对象
@@ -159,7 +160,7 @@ void *client_handler(void *sock_fd)
         SetTransaction(&txn_id, context, (strncasecmp(data_recv, "BEGIN;", 6) == 0));
 
         // SQL计数器自增，达到3000时assert(0)
-        if (++g_sql_counter == 1000)
+        if (++g_sql_counter == MAX_SQL_COUNT)
         {
             assert(0);
         }
