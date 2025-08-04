@@ -331,55 +331,22 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
 
         // 3. 处理版本链的整体回滚（这个保持原有逻辑）
 
-        std::set<Rid> processed_rids; // 避免重复处理同一个RID
-
-        for (int i = txn->GetUndoLogNum() - 1; i >= 0; i--) // 逆序处理
+        for (int i = txn->GetUndoLogNum() - 1; i >= 0; i--) 
         {
             UndoLog log = txn->GetUndoLog(i);
             auto rid = log.rid_;
-            
-            // 避免重复处理同一个RID
-            if (processed_rids.find(rid) != processed_rids.end())
-            {
-                continue;
-            }
-            processed_rids.insert(rid);
-            
             auto version_link_opt = GetVersionLink(rid);
             if (version_link_opt.has_value())
             {
                 VersionUndoLink version_link = *version_link_opt;
-                
-                // 检查这个版本链是否指向当前事务
-                if (version_link.prev_.prev_txn_ == txn->get_transaction_id())
+                // 检查这个版本链是否指向当前的版本
+                if (version_link.prev_.prev_txn_ == txn->get_transaction_id() && 
+                    version_link.prev_.prev_log_idx_ == static_cast<int>(i))
                 {
-                    // 找到当前事务在版本链中的最新UndoLog
-                    UndoLink current_link = version_link.prev_;
-                    UndoLink prev_link = {INVALID_TXN_ID, 0}; // 初始化为无效链接
-                    
-                    // 遍历版本链，找到最早的非当前事务的版本
-                    while (current_link.IsValid())
+                    // 如果有前一个版本，恢复到前一个版本，如果没有前一个版本，删除版本链
+                    if (log.prev_version_.IsValid())
                     {
-                        auto undo_log_opt = GetUndoLogOptional(current_link);
-                        if (!undo_log_opt.has_value())
-                        {
-                            break;
-                        }
-                        
-                        auto undo_log = undo_log_opt.value();
-                        if (current_link.prev_txn_ != txn->get_transaction_id())
-                        {
-                            prev_link = current_link;
-                            break;
-                        }
-                        
-                        current_link = undo_log.prev_version_;
-                    }
-                    
-                    // 更新或删除版本链
-                    if (prev_link.IsValid())
-                    {
-                        UpdateVersionLink(rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(prev_link)));
+                        UpdateVersionLink(rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
                     }
                     else
                     {
