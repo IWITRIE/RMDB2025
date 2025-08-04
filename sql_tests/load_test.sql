@@ -1,3 +1,13 @@
+DROP TABLE  warehouse;
+DROP TABLE  customer;
+DROP TABLE  history;
+DROP TABLE  stock;
+DROP TABLE  district;
+DROP TABLE  item;
+DROP TABLE  new_orders;
+DROP TABLE  order_line;
+DROP TABLE  orders;
+
 CREATE TABLE warehouse (w_id INT,w_name CHAR(50),w_street_1 CHAR(50),w_street_2 CHAR(50),w_city CHAR(50),w_state CHAR(50),w_zip CHAR(20),w_tax FLOAT,w_ytd FLOAT);
 --
 load ../../src/test/performance_test/table_data/warehouse.csv into warehouse;

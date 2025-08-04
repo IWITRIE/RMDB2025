@@ -198,7 +198,7 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         }
         default:
         {
-            throw RMDBError("Not implemented!\n");
+            throw RMDBError("Not implemented!");
             break;
         }
         }

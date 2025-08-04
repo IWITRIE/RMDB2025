@@ -975,7 +975,8 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
         // 2. 添加上层需要的列
         for (const auto& col : required_columns) {
             // 根据表名判断列属于左子树还是右子树
-            bool found_in_left = false, found_in_right = false;
+            bool found_in_left = false;
+            bool found_in_right = false;
             
             // 检查左子树的表
             if (auto left_scan = std::dynamic_pointer_cast<ScanPlan>(join_plan->left_)) {
@@ -1338,7 +1339,7 @@ size_t Planner::estimate_join_cardinality(size_t left_card, size_t right_card,
             if (cond.op == OP_EQ) {
                 has_eq_join = true;
                 // 等值连接选择性：基于更精确的NDV估算
-                size_t smaller_card = std::min(left_card, right_card);
+                // size_t smaller_card = std::min(left_card, right_card);
                 size_t larger_card = std::max(left_card, right_card);
                 
                 if (larger_card > 0) {
@@ -1412,7 +1413,7 @@ size_t Planner::estimate_join_cardinality(size_t left_card, size_t right_card,
     
     // 确保结果基数的合理性
     size_t max_possible = std::max(left_card, right_card);
-    size_t min_possible = std::min(left_card, right_card);
+    // size_t min_possible = std::min(left_card, right_card);
     
     // 对于等值连接，结果不应该超过较小表的大小（在大多数情况下）
     if (has_eq_join && estimated_card > max_possible) {
