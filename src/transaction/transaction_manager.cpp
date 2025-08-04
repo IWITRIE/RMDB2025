@@ -42,7 +42,7 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
         new_txn->set_start_ts(next_timestamp_.load());
-        new_txn->set_read_ts(next_timestamp_.load());
+        new_txn->set_read_ts(last_commit_ts_.load());
         // 添加事务到水位线追踪
         next_timestamp_.fetch_add(1);
         running_txns_.AddTxn(new_txn->get_read_ts());
@@ -138,7 +138,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
 
         auto undo_log_num = txn->GetUndoLogNum();
         // 标记所有版本链中的in_progress_为false
-        for (size_t i = 0; i < undo_log_num; ++i)
+        for (int i = undo_log_num-1; i >=0; i--)
         {
             auto &log = txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
@@ -247,7 +247,6 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 continue;
             }
             UndoLink current_link = version_link_opt->prev_;
-            timestamp_t txn_start_ts = txn->get_start_ts();
 
             while (current_link.IsValid()) {
                 auto undo_log_opt = GetUndoLogOptional(current_link);
@@ -331,7 +330,8 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         }
 
         // 3. 处理版本链的整体回滚（这个保持原有逻辑）
-        for (size_t i = 0; i < txn->GetUndoLogNum(); i++)
+
+        for (int i = txn->GetUndoLogNum() - 1; i >= 0; i--) 
         {
             UndoLog log = txn->GetUndoLog(i);
             auto rid = log.rid_;
@@ -848,7 +848,6 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
     }
     
     // 获取当前事务的开始时间戳
-    timestamp_t txn_start_ts = txn->get_start_ts();
     txn_id_t txn_id = txn->get_transaction_id();
     
     // 遍历所有事务
