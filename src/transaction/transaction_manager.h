@@ -55,6 +55,15 @@ struct VersionUndoLink
     }
 };
 
+namespace std {
+template <>
+struct hash<std::pair<int, page_id_t>> {
+    size_t operator()(const std::pair<int, page_id_t>& p) const {
+        return std::hash<int>()(p.first) ^ (std::hash<page_id_t>()(p.second) << 1);
+    }
+};
+}
+
 class TransactionManager
 {
     friend class RecoveryManager;
@@ -116,21 +125,21 @@ public:
      * @brief 更新一个撤销链接，该链接将表堆元组与第一个撤销日志连接起来。
      * 在更新之前，将调用 `check` 函数以确保有效性。
      */
-    bool UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_link,
+    bool UpdateUndoLink(int fd, Rid rid, std::optional<UndoLink> prev_link,
                         std::function<bool(std::optional<UndoLink>)> &&check = nullptr);
 
     /**
      * @brief 更新一个撤销链接，该链接将表堆元组与第一个撤销日志连接起来。
      * 在更新之前，将调用 `check` 函数以确保有效性。
      */
-    bool UpdateVersionLink(Rid rid, std::optional<VersionUndoLink> prev_version,
+    bool UpdateVersionLink(int fd, Rid rid, std::optional<VersionUndoLink> prev_version,
                            std::function<bool(std::optional<VersionUndoLink>)> &&check = nullptr);
 
     /** @brief 获取表堆元组的第一个撤销日志。 */
-    std::optional<UndoLink> GetUndoLink(Rid rid);
+    std::optional<UndoLink> GetUndoLink(int fd, Rid rid);
 
     /** @brief 获取表堆元组的第一个撤销日志。*/
-    std::optional<VersionUndoLink> GetVersionLink(Rid rid);
+    std::optional<VersionUndoLink> GetVersionLink(int fd,Rid rid);
 
     /** @brief 访问事务撤销日志缓冲区并获取撤销日志。如果事务不存在，返回 nullopt。
      * 如果索引超出范围仍然会抛出异常。 */
@@ -147,12 +156,12 @@ public:
     void GarbageCollection();
 
     /** HQZ:检查是否有写冲突*/
-    bool CheckWriteConflict(Transaction *txn, Rid rid);
-    
-    bool CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name, 
-                                                        const RmRecord &record);
-    bool CheckCommitConflict(Transaction* txn);
-    
+    bool CheckWriteConflict(Transaction *txn, int fd, Rid rid);
+
+    bool CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name,
+                                          const RmRecord &record);
+    bool CheckCommitConflict(Transaction *txn);
+
     bool CheckDeleteInsertConflict(Transaction*txn);
 
     struct PageVersionInfo
@@ -167,7 +176,7 @@ public:
     /** 保护版本信息 */
     std::shared_mutex version_info_mutex_;
     /** 存储表堆中每个元组的先前版本。 */
-    std::unordered_map<page_id_t, std::shared_ptr<PageVersionInfo>> version_info_;
+    std::unordered_map<std::pair<int,page_id_t>, std::shared_ptr<PageVersionInfo>> version_info_;
     // HP：上一个静态检查点的事务序号，TODO：是不是应该写在表的meta里面？？？
     std::atomic<txn_id_t> last_checkpoint_txn_id_{0}; // 用于记录上一个静态检查点的事务ID
 

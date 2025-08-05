@@ -143,7 +143,8 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
             auto &log = txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
             Rid rid = log.rid_;
-            auto version_link_opt = GetVersionLink(rid);
+            int fd = log.fd_;
+            auto version_link_opt = GetVersionLink(fd, rid);
             if (version_link_opt.has_value())
             {
                 auto version_link = *version_link_opt;
@@ -151,7 +152,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                     version_link.prev_.prev_log_idx_ == static_cast<int>(i))
                 {
                     version_link.in_progress_ = false;
-                    UpdateVersionLink(rid, version_link);
+                    UpdateVersionLink(fd, rid, version_link);
                 }
             }
         }
@@ -237,9 +238,10 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
             auto table_name = it->second;
             auto& tab = sm_manager_->db_.get_table(table_name);
             auto fh = sm_manager_->fhs_.at(table_name).get();
+            auto fd = fh ->GetFd();
 
-            auto version_link_opt = GetVersionLink(rid);
-            if (!version_link_opt.has_value()){
+            auto version_link_opt = GetVersionLink(fd, rid);
+            if (!version_link_opt.has_value()) {
                 continue;
             }
             auto current_record = fh->get_record(rid, nullptr);
@@ -335,7 +337,8 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         {
             UndoLog log = txn->GetUndoLog(i);
             auto rid = log.rid_;
-            auto version_link_opt = GetVersionLink(rid);
+            auto fd = log.fd_;
+            auto version_link_opt = GetVersionLink(fd,rid);
             if (version_link_opt.has_value())
             {
                 VersionUndoLink version_link = *version_link_opt;
@@ -346,11 +349,11 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                     // 如果有前一个版本，恢复到前一个版本，如果没有前一个版本，删除版本链
                     if (log.prev_version_.IsValid())
                     {
-                        UpdateVersionLink(rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
+                        UpdateVersionLink(fd,rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
                     }
                     else
                     {
-                        UpdateVersionLink(rid, std::nullopt);
+                        UpdateVersionLink(fd,rid, std::nullopt);
                     }
                 }
             }
@@ -448,7 +451,7 @@ void TransactionManager::add_static_checkpoint(LogManager *log_manager)
  *      如果prev_link有值，则更新prev_和in_progress_；否则删除该slot的版本链。
  * 5. 返回true表示更新成功。
  */
-bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_link,
+bool TransactionManager::UpdateUndoLink(int fd,Rid rid, std::optional<UndoLink> prev_link,
                                         std::function<bool(std::optional<UndoLink>)> &&check)
 {
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
@@ -458,14 +461,14 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
 
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
+    auto it = version_info_.find({fd,rid.page_no});
     bool is_gurad_unlock=false;
     if (it == version_info_.end())
     {
         guard.unlock();
         std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find(rid.page_no);
+        version_info_[{fd,rid.page_no}] = std::make_shared<PageVersionInfo>();
+        it = version_info_.find({fd,rid.page_no});
         is_gurad_unlock=true;
     }
 
@@ -529,7 +532,7 @@ bool TransactionManager::UpdateUndoLink(Rid rid, std::optional<UndoLink> prev_li
  * 5. 返回true表示更新成功。
  *
  */
-bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLink> prev_version,
+bool TransactionManager::UpdateVersionLink(int fd, Rid rid, std::optional<VersionUndoLink> prev_version,
                                            std::function<bool(std::optional<VersionUndoLink>)> &&check)
 {
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
@@ -538,13 +541,13 @@ bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLin
     }
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
     bool is_gurad_unlock=false;
-    auto it = version_info_.find(rid.page_no);
+    auto it = version_info_.find({fd,rid.page_no});
     if (it == version_info_.end())
     {
         guard.unlock();
         std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[rid.page_no] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find(rid.page_no);
+        version_info_[{fd,rid.page_no}] = std::make_shared<PageVersionInfo>();
+        it = version_info_.find({fd,rid.page_no});
         is_gurad_unlock=true;
     }
     auto page_info = it->second;
@@ -593,7 +596,7 @@ bool TransactionManager::UpdateVersionLink(Rid rid, std::optional<VersionUndoLin
  * 3. 找不到，返回空
  * 4. 找到那一页，去找slot ，找不到返回空，找到返回即可
  */
-std::optional<UndoLink> TransactionManager::GetUndoLink(Rid rid)
+std::optional<UndoLink> TransactionManager::GetUndoLink(int fd, Rid rid)
 {
     // 检查当前并发控制模式是否为MVCC
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
@@ -602,7 +605,7 @@ std::optional<UndoLink> TransactionManager::GetUndoLink(Rid rid)
     }
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
+    auto it = version_info_.find({fd,rid.page_no});
     if (it == version_info_.end())
     {
         // 页面不存在，返回nullopt
@@ -627,7 +630,7 @@ std::optional<UndoLink> TransactionManager::GetUndoLink(Rid rid)
  * @param rid 记录ID，用于定位表堆中的元组
  * @return 如果存在版本链接，返回该链接；否则返回nullopt
  */
-std::optional<VersionUndoLink> TransactionManager::GetVersionLink(Rid rid)
+std::optional<VersionUndoLink> TransactionManager::GetVersionLink(int fd,Rid rid)
 {
     // 检查当前并发控制模式是否为MVCC
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
@@ -636,7 +639,7 @@ std::optional<VersionUndoLink> TransactionManager::GetVersionLink(Rid rid)
     }
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find(rid.page_no);
+    auto it = version_info_.find({fd,rid.page_no});
     if (it == version_info_.end())
     {
         // 页面不存在，返回nullopt
@@ -801,13 +804,13 @@ UndoLog TransactionManager::GetUndoLog(UndoLink link)
  * @return true 如果存在写入冲突
  * @return false 如果不存在写入冲突
  */
-bool TransactionManager::CheckWriteConflict(Transaction *txn, Rid rid)
+bool TransactionManager::CheckWriteConflict(Transaction *txn, int fd, Rid rid)
 {
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
     {
         return false; // 非MVCC模式不检查写入冲突
     }
-    auto version_link_opt = GetVersionLink(rid);
+    auto version_link_opt = GetVersionLink(fd,rid);
     if (!version_link_opt.has_value())
     {
         return false; // 没有版本链，不存在冲突
@@ -934,7 +937,10 @@ bool TransactionManager::CheckCommitConflict(Transaction*txn){
     for (auto write_record : *txn->get_write_set())
     {
         Rid rid = write_record->GetRid();
-        auto version_link_opt = GetVersionLink(rid);
+        auto tab_name = write_record->GetTableName();
+        auto fh = sm_manager_->fhs_.at(tab_name).get();
+        auto fd = fh ->GetFd();
+        auto version_link_opt = GetVersionLink(fd,rid);
         if (version_link_opt.has_value())
         {
             auto version_link = *version_link_opt;
@@ -992,7 +998,7 @@ bool TransactionManager::CheckCommitConflict(Transaction*txn){
                 for (size_t j = 0; j < other_txn->GetUndoLogNum(); j++)
                 {
                     auto other_log = other_txn->GetUndoLog(j);
-                    if(other_log.table_name_==log.table_name_){
+                    if(other_log.fd_==log.fd_){
                         if (other_log.is_inserted_ && 
                             other_log.tuple_test_ &&
                             log.tuple_test_->size == other_log.tuple_test_->size &&

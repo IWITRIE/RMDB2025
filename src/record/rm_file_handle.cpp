@@ -39,7 +39,7 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid& rid, Context* cont
     std::unique_ptr<RmRecord> record = std::make_unique<RmRecord>(record_size, slot);
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
     // 2. 获取版本链
-    auto version_link_opt=txn_mgr->GetVersionLink(rid);
+    auto version_link_opt=txn_mgr->GetVersionLink(fd_, rid);
     if(!version_link_opt.has_value()){
         // 如果没有版本链
         return record;
@@ -195,13 +195,13 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
         
         undo_log.rid_ = new_rid;
         undo_log.ts_=INVALID_TS;
-        undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+        undo_log.fd_ = fd_; // 用于标识表的文件描述符
         // 添加撤销日志到事务
         UndoLink undo_link = context->txn_->AppendUndoLog(undo_log);
     
         // 创建版本链，标记为未提交状态
         VersionUndoLink new_version_link{undo_link, true}; // in_progress_=true表示事务未提交
-        context->txn_mgr_->UpdateVersionLink(new_rid, new_version_link);
+        context->txn_mgr_->UpdateVersionLink(fd_, new_rid, new_version_link);
     }
     buffer_pool_manager_->unpin_page(page_id, true);
     return {page_id.page_no, slot_no};
@@ -252,10 +252,10 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf, Context* context) {
         undo_log.tuple_test_ = new RmRecord(file_hdr_.record_size, buf);
         undo_log.rid_ = rid;
         undo_log.ts_ = INVALID_TS;  // 时间戳在commit时设置
-        undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+        undo_log.fd_=fd_;
 
         // 获取当前版本链并设置前一个版本
-        auto version_link_opt = txn_mgr->GetVersionLink(rid);
+        auto version_link_opt = txn_mgr->GetVersionLink(fd_, rid);
         if(version_link_opt.has_value()) {
             undo_log.prev_version_ = version_link_opt->prev_;
         }
@@ -265,7 +265,7 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf, Context* context) {
 
         // 更新版本链
         VersionUndoLink new_version_link{undo_link, true};  // in_progress_=true表示事务未提交
-        txn_mgr->UpdateVersionLink(rid, new_version_link);
+        txn_mgr->UpdateVersionLink(fd_, rid, new_version_link);
     }
 
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
@@ -306,7 +306,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
     auto txn = context->txn_;
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
-    if(txn_mgr->CheckWriteConflict(txn, rid)) {
+    if(txn_mgr->CheckWriteConflict(txn, fd_, rid)) {
         throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
     }
     // 获取当前记录
@@ -321,11 +321,11 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
     undo_log.tuple_test_ = new RmRecord(record_size, slot);
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
-    undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+    undo_log.fd_=fd_;
     if(conds!=nullptr)
         undo_log.conditions_=std::make_shared<std::vector<Condition>>(*conds);
     // 获取当前版本链
-    auto version_link_opt = txn_mgr->GetVersionLink(rid);
+    auto version_link_opt = txn_mgr->GetVersionLink(fd_, rid);
     if(version_link_opt.has_value()) {
         // 如果存在版本链，设置前一个版本
         undo_log.prev_version_ = version_link_opt->prev_;
@@ -334,7 +334,7 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
     UndoLink undo_link = txn->AppendUndoLog(undo_log);
     // 更新版本链
     VersionUndoLink new_version_link{undo_link, true}; // in_progress_=true表示事务未提交
-    txn_mgr->UpdateVersionLink(rid, new_version_link);
+    txn_mgr->UpdateVersionLink(fd_, rid, new_version_link);
     
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), true);
 }
@@ -366,7 +366,7 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     auto txn = context->txn_;
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
-    if(txn_mgr->CheckWriteConflict(txn, rid)) {
+    if(txn_mgr->CheckWriteConflict(txn, fd_, rid)) {
         throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
     }
     // 获取当前记录
@@ -380,9 +380,9 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     undo_log.tuple_test_ = new RmRecord(record_size, slot);
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
-    undo_log.table_name_ = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
+    undo_log.fd_=fd_;
     // 获取当前版本链
-    auto version_link_opt = txn_mgr->GetVersionLink(rid);
+    auto version_link_opt = txn_mgr->GetVersionLink(fd_, rid);
     if(version_link_opt.has_value()) {
         // 如果存在版本链，设置前一个版本
         undo_log.prev_version_ = version_link_opt->prev_;
@@ -391,7 +391,7 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     UndoLink undo_link = txn->AppendUndoLog(undo_log);
     // 更新版本链
     VersionUndoLink new_version_link{undo_link, true}; // in_progress_=true表示事务未提交
-    txn_mgr->UpdateVersionLink(rid, new_version_link);
+    txn_mgr->UpdateVersionLink(fd_,rid, new_version_link);
     // 更新记录
     memcpy(slot, buf, file_hdr_.record_size);
 

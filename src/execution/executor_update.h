@@ -44,6 +44,10 @@ public:
         set_clauses_ = set_clauses;
         tab_ = sm_manager_->db_.get_table(tab_name);
         fh_ = sm_manager_->fhs_.at(tab_name).get();
+        if (!fh_)
+        {
+            throw TableNotFoundError(tab_name);
+        }
         conds_ = conds;
         rids_ = rids; // 所有满足条件的记录的rid
         context_ = context;
