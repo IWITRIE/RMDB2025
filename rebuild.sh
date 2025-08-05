@@ -1,3 +1,5 @@
+# rm -r build
+# rm -r rmdb_client/build
 mkdir build
 cd build
 cmake .. -DCMAKE_BUILD_TYPE=Debug
