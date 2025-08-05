@@ -365,9 +365,9 @@ int main(int argc, char **argv)
         sm_manager->open_db(db_name);
 
         // recovery database
-        // recovery->analyze();
-        // recovery->redo();
-        // recovery->undo();
+        recovery->analyze();
+        recovery->redo();
+        recovery->undo();
         // HP:恢复完之后加一个静态检查点日志记录，只是记录，防止下次重复恢复
         //  txn_manager->add_static_checkpoint(log_manager.get());
 

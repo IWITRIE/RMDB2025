@@ -244,11 +244,11 @@ void SmManager::create_table(const std::string &tab_name, const std::vector<ColD
  */
 void SmManager::drop_table(const std::string &tab_name, Context *context)
 {
-    auto &rmfilehander = this->fhs_[tab_name];
-    if(!rmfilehander)
+    if (!db_.is_table(tab_name))
     {
         throw TableNotFoundError(tab_name);
     }
+    auto &rmfilehander = this->fhs_[tab_name];
     buffer_pool_manager_->flush_all_pages(rmfilehander->GetFd());
     auto indexs = this->db_.get_table(tab_name).indexes;
     for (auto index : indexs)
