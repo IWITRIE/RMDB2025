@@ -55,7 +55,7 @@ struct UndoLog {
   /*HQZ ADD: Rid 用来记录记录的定位*/
   Rid rid_;
   /*HQZ ADD: 用来定位表的名称 */
-  std::string table_name_;
+  int fd_;
   /*HQZ ADD：用来判断是否是插入记录 */
   bool is_inserted_=false;
   std::shared_ptr<std::vector<Condition>> conditions_; // 添加存储操作的条件信息
