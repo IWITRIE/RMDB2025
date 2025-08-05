@@ -29,6 +29,9 @@ public:
             throw InvalidValueCountError();
         }
         fh_ = sm_manager_->fhs_.at(tab_name).get();
+        if(fh_ == nullptr){
+            throw TableNotFoundError(tab_name); // 如果表不存在，抛出异常
+        }
         context_ = context;
     };
 
