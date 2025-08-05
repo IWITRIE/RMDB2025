@@ -139,7 +139,7 @@ def evaluate_once(w_id: int, d_id: int, t: Dict[str, pd.DataFrame]) -> List[str]
 
     max_o_id = int(ords["o_id"].max()) if not ords.empty else None
     max_no_id = int(new["no_o_id"].max()) if not new.empty else None
-    if not (d_next_o_id == max_o_id == max_no_id):
+    if not (d_next_o_id - 1 == max_o_id == max_no_id):
         fail.append(
             f"规则1失败: d_next_o_id={d_next_o_id}, max_o_id={max_o_id}, max_no_o_id={max_no_id}"
         )
@@ -148,7 +148,7 @@ def evaluate_once(w_id: int, d_id: int, t: Dict[str, pd.DataFrame]) -> List[str]
     min_no = int(new["no_o_id"].min()) if not new.empty else None
     if cnt_no is None or min_no is None or max_no_id is None:
         fail.append("规则2失败: new_orders 数据缺失")
-    elif cnt_no != (max_no_id - min_no):
+    elif cnt_no != (max_no_id - min_no + 1):
         fail.append(f"规则2失败: COUNT={cnt_no}, max-min={max_no_id-min_no}")
 
     sum_cnt = int(ords["o_ol_cnt"].sum()) if not ords.empty else None
@@ -204,7 +204,11 @@ def evaluate_db(pairs: List[Tuple[int, int]]):
         max_no_id = fetch_scalar(
             f"select MAX(no_o_id) from new_orders where no_w_id={w_id} and no_d_id={d_id};"
         )
-        if not (d_next_o_id == max_o_id == max_no_id):
+        if d_next_o_id is None or max_o_id is None or max_no_id is None:
+            fail.append(
+                f"规则1失败: d_next_o_id={d_next_o_id}, max_o_id={max_o_id}, max_no_o_id={max_no_id}"
+            )
+        elif not (d_next_o_id - 1 == max_o_id == max_no_id):
             fail.append(
                 f"规则1失败: d_next_o_id={d_next_o_id}, max_o_id={max_o_id}, max_no_o_id={max_no_id}"
             )
@@ -217,7 +221,7 @@ def evaluate_db(pairs: List[Tuple[int, int]]):
         )
         if cnt_no is None or min_no is None or max_no_id is None:
             fail.append("规则2失败: new_orders 数据缺失")
-        elif cnt_no != (max_no_id - min_no):
+        elif cnt_no != (max_no_id - min_no + 1):
             fail.append(f"规则2失败: COUNT={cnt_no}, max-min={max_no_id-min_no}")
 
         sum_cnt = fetch_scalar(
