@@ -380,7 +380,7 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     undo_log.tuple_test_ = new RmRecord(record_size, slot);
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
-    undo_log.fd_;
+    undo_log.fd_=fd_;
     // 获取当前版本链
     auto version_link_opt = txn_mgr->GetVersionLink(fd_, rid);
     if(version_link_opt.has_value()) {
