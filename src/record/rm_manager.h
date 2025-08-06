@@ -31,7 +31,7 @@ class RmManager {
      * @param {string&} filename 要创建的文件名称
      * @param {int} record_size 表中记录的大小
      */ 
-    void create_file(const std::string& filename, int record_size) {
+    void create_file(const std::string filename, int record_size) {
         if (record_size < 1 || record_size > RM_MAX_RECORD_SIZE) {
             throw InvalidRecordSizeError(record_size);
         }

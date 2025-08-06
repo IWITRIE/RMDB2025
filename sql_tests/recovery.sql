@@ -1,6 +1,6 @@
 DROP TABLE student;
 CREATE TABLE student(id INT, score FLOAT);
-INSERT INTO student VALUES (1, 80);  
+INSERT INTO student VALUES(1, 80);  
 
 T1  开启第一个终端
 BEGIN;    

@@ -840,6 +840,7 @@ void RecoveryManager::undo()
     InsertLogRecord *insert_log = new InsertLogRecord();
     DeleteLogRecord *delete_log = new DeleteLogRecord();
     UpdateLogRecord *update_log = new UpdateLogRecord();
+    CLRLogRecord *clr_log = new CLRLogRecord();
 
     // 使用优先队列按 lastLSN 对事务进行排序
     std::priority_queue<std::pair<lsn_t, txn_id_t>> lsn_pq;
@@ -893,7 +894,6 @@ void RecoveryManager::undo()
         case LogType::CLR:
         {
             // CLR日志不需要撤销，直接跳转到undoNextLSN
-            CLRLogRecord *clr_log = new CLRLogRecord();
             clr_log->deserialize(buffer_.buffer_);
             if (clr_log->undo_next_lsn_ != INVALID_LSN)
             {
@@ -903,13 +903,14 @@ void RecoveryManager::undo()
             {
                 att_.erase(txn_id);
             }
-            delete clr_log;
+            
             continue;
         }
-        // case LogType::BEGIN:
-        // {
-            
-        // }
+        case LogType::BEGIN:
+        {
+            write_clr_and_update_lsn(log_record, Rid(),
+                                     RmRecord(), LogType::BEGIN);
+        }
         default:
             break;
         }
@@ -931,7 +932,7 @@ void RecoveryManager::undo()
     delete insert_log;
     delete delete_log;
     delete update_log;
-
+    delete clr_log;
     clean_up();
 }
 
@@ -1076,7 +1077,7 @@ void RecoveryManager::write_clr_and_update_lsn(LogRecord *original_log, const Ri
     }
 
     CLRLogRecord clr_log(original_log->log_tid_, compensated_value, rid, table_name,
-                         original_log->prev_lsn_, original_op_type);
+                             original_log->prev_lsn_, original_op_type);
 
     // 修复：正确设置CLR的prev_lsn和undo_next_lsn
     clr_log.prev_lsn_ = att_[original_log->log_tid_];
