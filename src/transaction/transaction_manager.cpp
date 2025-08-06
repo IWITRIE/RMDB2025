@@ -102,18 +102,19 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
      */
 
     // COMMIT需要弹出事务栈的栈顶的事务，判断和当前事务的id是否一致
-    if (IsTransactionStackEmpty())
-    {
-        throw RMDBError("Transaction stack is empty, cannot commit transaction.");
-    }
-    else
-    {
-        txn_id_t stack_txn_id = PopTransaction();
-        if (stack_txn_id != txn->get_transaction_id())
-        {
-            throw RMDBError("Transaction ID mismatch, cannot commit transaction.");
-        }
-    }
+    // if (IsTransactionStackEmpty())
+    // {
+    //     throw RMDBError("Transaction stack is empty, cannot commit transaction.");
+    // }
+    // else
+    // {
+    //     txn_id_t stack_txn_id = PopTransaction();
+    //     if (stack_txn_id != txn->get_transaction_id())
+    //     {
+    //         throw RMDBError("Transaction ID mismatch, cannot commit transaction.");
+    //     }
+    // }
+
     // 检查写入冲突
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
@@ -373,13 +374,12 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                 }
                 current_link = undo_log.prev_version_;
             }
-            //写入一个end标志
+            // 写入一个end标志
             CLRLogRecord clr_log(txn->get_transaction_id(), RmRecord(), Rid(), table_name,
                                  INVALID_LSN, LogType::BEGIN);
             clr_log.prev_lsn_ = txn->get_prev_lsn();
             lsn_t clr_lsn = log_manager->add_log_to_buffer(&clr_log);
             txn->set_prev_lsn(clr_lsn);
-            
         }
 
         // 3. 处理版本链的整体回滚（这个保持原有逻辑）
