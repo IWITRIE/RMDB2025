@@ -245,6 +245,7 @@ void DiskManager::close_file(int fd)
     if (it1 != fd2path_.end())
         fd2path_.erase(it1); // 更新文件打开列表
     if (it2 != path2fd_.end())
+        path2fd_.erase(it2); // 更新文件打开列表
     // fd2path_.erase(fd);   // 更新文件打开列表
     // path2fd_.erase(path); // 更新文件打开列表
     // 感觉这里不需要重制，打开的时候无法获取到fd2pageno_的值

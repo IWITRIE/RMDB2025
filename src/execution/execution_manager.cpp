@@ -126,16 +126,16 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         case T_Transaction_commit:
         {
             // 检查是否在开启事务的状态
-            if (context->txn_->get_txn_mode() == false)
-            {
-                throw RMDBError("No transaction is running, cannot commit.");
-            }
+            // if (context->txn_->get_txn_mode() == false)
+            // {
+            //     throw RMDBError("No transaction is running, cannot commit.");
+            // }
             txn_id_t top_txn_id = txn_mgr_->GetTopTransaction();
             if (top_txn_id == INVALID_TXN_ID || top_txn_id != *txn_id)
             {
                 throw RMDBError("Transaction stack error: attempting to commit a transaction that is not at the top of the stack.");
             }
-            
+
             context->txn_ = txn_mgr_->get_transaction(*txn_id);
             txn_mgr_->commit(context->txn_, context->log_mgr_);
             break;
@@ -159,10 +159,10 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
                 throw RMDBError("Transaction stack error: attempting to commit a transaction that is not at the top of the stack.");
             }
             // 检查是否在开启事务的状态
-            if (context->txn_->get_txn_mode() == false)
-            {
-                throw RMDBError("No transaction is running, cannot abort.");
-            }
+            // if (context->txn_->get_txn_mode() == false)
+            // {
+            //     throw RMDBError("No transaction is running, cannot abort.");
+            // }
             context->txn_ = txn_mgr_->get_transaction(*txn_id);
             txn_mgr_->abort(context->txn_, context->log_mgr_);
             break;
@@ -170,7 +170,7 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
         case T_Checkpoint:
         {
             context->txn_ = txn_mgr_->get_transaction(*txn_id);
-            //创造并运行一个静态检查点
+            // 创造并运行一个静态检查点
             txn_mgr_->static_checkpoint(context->txn_, context->log_mgr_);
             break;
         }
@@ -179,8 +179,9 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
             break;
         }
     }
-    else if (auto x = std::dynamic_pointer_cast<LoadPlan>(plan)) {
-        sm_manager_->load_table(x->file_name_, x->tab_name_,nullptr);
+    else if (auto x = std::dynamic_pointer_cast<LoadPlan>(plan))
+    {
+        sm_manager_->load_table(x->file_name_, x->tab_name_, nullptr);
     }
     else if (auto x = std::dynamic_pointer_cast<SetKnobPlan>(plan))
     {
@@ -288,7 +289,7 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
     // print header into file
     std::fstream outfile;
     bool enable_output = planner_->is_write_output_file();
-    if(enable_output)
+    if (enable_output)
     {
         outfile.open("output.txt", std::ios::out | std::ios::app);
         outfile << "|";
@@ -298,7 +299,6 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
         }
         outfile << "\n";
     }
-    
 
     // Print records
     size_t num_rec = 0;
@@ -314,25 +314,31 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
             if (col.type == TYPE_INT)
             {
                 int int_val = *(int *)rec_buf;
-                if (int_val == INT_MIN) {
+                if (int_val == INT_MIN)
+                {
                     // 检测NULL值
                     // 现在先报错
                     throw IncompatibleTypeError(coltype2str(col.type), "NaN is not supported in output");
                     col_str = "NULL";
-                } else {
+                }
+                else
+                {
                     col_str = std::to_string(int_val);
                 }
             }
             else if (col.type == TYPE_FLOAT)
             {
                 float float_val = *(float *)rec_buf;
-                if (std::isnan(float_val)) {
+                if (std::isnan(float_val))
+                {
                     // 现在先报错
                     throw IncompatibleTypeError(coltype2str(col.type), "NaN is not supported in output");
-                    
+
                     // 检测NULL值
                     col_str = "NULL";
-                } else {
+                }
+                else
+                {
                     col_str = std::to_string(float_val);
                 }
             }
@@ -379,7 +385,7 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
         // print record into buffer
         rec_printer.print_record(columns, context);
         // print record into file
-        if(enable_output)
+        if (enable_output)
         {
             outfile << "|";
             for (int i = 0; i < columns.size(); ++i)
@@ -394,10 +400,10 @@ void QlManager::select_from(std::unique_ptr<AbstractExecutor> executorTreeRoot, 
         //     outfile << " " << columns[i] << " |";
         // }
         // outfile << "\n";
-        
+
         num_rec++;
     }
-    
+
     if (enable_output)
         outfile.close();
 
