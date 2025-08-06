@@ -159,10 +159,10 @@ void QlManager::run_cmd_utility(std::shared_ptr<Plan> plan, txn_id_t *txn_id, Co
                 throw RMDBError("Transaction stack error: attempting to commit a transaction that is not at the top of the stack.");
             }
             // 检查是否在开启事务的状态
-            if (context->txn_->get_txn_mode() == false)
-            {
-                throw RMDBError("No transaction is running, cannot abort.");
-            }
+            // if (context->txn_->get_txn_mode() == false)
+            // {
+            //     throw RMDBError("No transaction is running, cannot abort.");
+            // }
             context->txn_ = txn_mgr_->get_transaction(*txn_id);
             txn_mgr_->abort(context->txn_, context->log_mgr_);
             break;
