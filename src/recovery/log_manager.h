@@ -77,7 +77,7 @@ public:
         printf("log_type_: %s\n", LogTypeStr[log_type_].c_str());
         printf("lsn: %d\n", lsn_);
         printf("log_tot_len: %d\n", log_tot_len_);
-        printf("log_tid: %ld\n", log_tid_);
+        printf("log_txn_id: %ld\n", log_tid_);
         printf("prev_lsn: %d\n", prev_lsn_);
     }
     void update_log_tot_len()
@@ -463,7 +463,7 @@ public:
     }
     void format_print() override
     {
-        printf("insert record\n");
+        printf("+++insert record+++\n");
         LogRecord::format_print();
         printf("insert_value: %s\n", insert_value_.data);
         printf("insert rid: %d, %d\n", rid_.page_no, rid_.slot_no);
@@ -629,7 +629,7 @@ public:
     }
     void format_print() override
     {
-        printf("update record\n");
+        printf("+++update record+++\n");
         LogRecord::format_print();
         printf("before_value: %s\n", old_value_.data);
         printf("update_value: %s\n", new_value_.data);
@@ -676,7 +676,7 @@ public:
         : CLRLogRecord()
     {
         log_tid_ = txn_id;
-        compensated_value_ = compensated_value;
+        compensated_value_ = compensated_value; // 旧值
         rid_ = rid;
         undo_next_lsn_ = undo_next_lsn;
         original_op_type_ = original_op_type;
@@ -751,7 +751,7 @@ public:
 
     void format_print() override
     {
-        printf("CLR record\n");
+        printf("+++CLR record+++\n");
         LogRecord::format_print();
         printf("compensated_value: %s\n", compensated_value_.data);
         printf("rid: %d, %d\n", rid_.page_no, rid_.slot_no);

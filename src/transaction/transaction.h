@@ -59,6 +59,8 @@ struct UndoLog {
   /*HQZ ADD：用来判断是否是插入记录 */
   bool is_inserted_=false;
   std::shared_ptr<std::vector<Condition>> conditions_; // 添加存储操作的条件信息
+
+  lsn_t prev_lsn_{INVALID_LSN}; // 记录本事务前一句日志的LSN
 };
 
 

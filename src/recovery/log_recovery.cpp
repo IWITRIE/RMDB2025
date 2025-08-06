@@ -32,6 +32,7 @@ void RecoveryManager::analyze()
     InsertLogRecord *insert_log = new InsertLogRecord();
     DeleteLogRecord *delete_log = new DeleteLogRecord();
     UpdateLogRecord *update_log = new UpdateLogRecord();
+    CLRLogRecord *clr_log = new CLRLogRecord();
 
     while (true)
     {
@@ -61,6 +62,8 @@ void RecoveryManager::analyze()
             // 在 lsn_mapping_ 中记录日志的偏移和长度
             lsn_mapping_[log_record->lsn_] = {start_offset + processed_offset, log_record->log_tot_len_};
             last_lsn_ = std::max(last_lsn_, log_record->lsn_);
+
+            log_record->format_print(); // 打印日志记录信息
 
             // 3. 解析日志类型，并更新 ATT 和 DPT 等
             switch (log_record->log_type_)
@@ -112,13 +115,21 @@ void RecoveryManager::analyze()
             case LogType::CLR:
             {
                 // CLR日志在analyze阶段需要处理
-                CLRLogRecord *clr_log = new CLRLogRecord();
                 clr_log->deserialize(buffer_.buffer_ + processed_offset);
                 std::string table_name(clr_log->table_name_, clr_log->table_name_size_);
                 int fd = disk_manager_->get_file_fd(table_name);
                 PageId page_id{fd, clr_log->rid_.page_no};
                 analyze_process(log_record, page_id);
-                delete clr_log;
+                // 如果前一个需要undo的lsn == INVALID_LSN，则表示这个abort事务或者之前undo的事务已经完成了
+                if (clr_log->undo_next_lsn_ == INVALID_LSN)
+                {
+                    att_.erase(clr_log->log_tid_);
+                }
+                else
+                {
+                    att_[clr_log->log_tid_] = clr_log->lsn_;
+                }
+
                 break;
             }
             default:
@@ -141,6 +152,7 @@ void RecoveryManager::analyze()
     delete insert_log;
     delete delete_log;
     delete update_log;
+    delete clr_log;
 
     analyze_finish();
 }
@@ -427,6 +439,10 @@ void RecoveryManager::analyze4chkpt(StaticCKPTLogRecord *checkpoint)
  */
 void RecoveryManager::redo()
 {
+    std::cout << "---------------------------------" << std::endl;
+    std::cout << "[RecoveryManager] Redoing logs..." << std::endl;
+    std::cout << "---------------------------------" << std::endl;
+
     // 如果没有需要重做的日志，直接返回
     if (min_rec_lsn_ == INVALID_LSN)
     {
@@ -516,6 +532,7 @@ bool RecoveryManager::redo_skip(LogRecord *log_record, PageId &page_id, Page *pa
     auto dpt_entry = dpt_.find(page_id);
     if (dpt_entry == dpt_.end() || dpt_entry->second > log_record->lsn_)
     {
+        buffer_pool_manager_->unpin_page(page_id, false);
         return true;
     }
 
@@ -539,7 +556,7 @@ void RecoveryManager::redo_insert(InsertLogRecord *insert_log)
     Page *page = buffer_pool_manager_->fetch_page(page_id);
     if (page == nullptr)
     {
-        throw InternalError("RecoveryManager::redo_insert: 无法从缓冲池中获取页面");
+        throw InternalError("RecoveryManager::redo_insert: can't fetch page from buffer pool");
     }
 
     if (redo_skip(insert_log, page_id, page))
@@ -549,23 +566,30 @@ void RecoveryManager::redo_insert(InsertLogRecord *insert_log)
 
     // 重做操作
     auto &tab = sm_manager_->db_.get_table(tab_name);
-    int index_len = tab.indexes.size();
     auto &rec = insert_log->insert_value_;
     Rid rid = insert_log->rid_;
 
     fh->insert_record(rid, rec.data);
 
-    if (index_len > 0)
+    // 插入索引
+    for (auto &index : tab.indexes)
     {
-        tab_name_with_index_.emplace(tab_name);
+        char *key = new char[index.col_tot_len];
+        int offset = 0;
+        for (int j = 0; j < index.col_num; j++)
+        {
+            memcpy(key + offset, rec.data + index.cols[j].offset, index.cols[j].len);
+            offset += index.cols[j].len;
+        }
+        auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name, index.cols)).get();
+        ih->insert_entry(key, rid, nullptr);
+        delete[] key;
     }
-
-    // 更新内部映射
-    update_rid_lsn_chain(insert_log->rid_, insert_log->lsn_);
-    set_record_current_lsn(insert_log->rid_, insert_log->lsn_);
 
     page->set_page_lsn(insert_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
+
+    insert_log->format_print();
 }
 
 void RecoveryManager::redo_delete(DeleteLogRecord *delete_log)
@@ -588,23 +612,29 @@ void RecoveryManager::redo_delete(DeleteLogRecord *delete_log)
 
     // 重做操作
     auto &tab = sm_manager_->db_.get_table(tab_name);
-    int index_len = tab.indexes.size();
     Rid rid = delete_log->rid_;
 
-    if (index_len > 0)
+    // 删除索引
+    for (auto &index : tab.indexes)
     {
-        tab_name_with_index_.emplace(tab_name);
+        char *key = new char[index.col_tot_len];
+        int offset = 0;
+        for (int j = 0; j < index.col_num; j++)
+        {
+            memcpy(key + offset, delete_log->delete_value_.data + index.cols[j].offset, index.cols[j].len);
+            offset += index.cols[j].len;
+        }
+        auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name, index.cols)).get();
+        ih->delete_entry(key, nullptr);
+        delete[] key;
     }
 
     fh->delete_record(rid, nullptr);
 
-    // 更新内部映射
-    update_rid_lsn_chain(delete_log->rid_, delete_log->lsn_);
-    // 删除操作后，从current_lsn映射中移除该RID
-    rid_to_current_lsn_.erase(rid);
-
     page->set_page_lsn(delete_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
+
+    delete_log->format_print();
 }
 
 void RecoveryManager::redo_update(UpdateLogRecord *update_log)
@@ -627,23 +657,41 @@ void RecoveryManager::redo_update(UpdateLogRecord *update_log)
 
     // 重做操作
     auto &tab = sm_manager_->db_.get_table(tab_name);
-    int index_len = tab.indexes.size();
     auto &new_rec = update_log->new_value_;
+    auto &old_rec = update_log->old_value_;
     Rid rid = update_log->rid_;
 
     fh->update_record(rid, new_rec.data, nullptr);
 
-    if (index_len > 0)
+    // 修改索引
+    for (auto &index : tab.indexes)
     {
-        tab_name_with_index_.emplace(tab_name);
-    }
+        char *key = new char[index.col_tot_len];
+        int offset = 0;
+        for (int j = 0; j < index.col_num; j++)
+        {
+            memcpy(key + offset, old_rec.data + index.cols[j].offset, index.cols[j].len);
+            offset += index.cols[j].len;
+        }
+        auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name, index.cols)).get();
+        // 删除旧的索引条目
+        ih->delete_entry(key, nullptr);
 
-    // 更新内部映射
-    update_rid_lsn_chain(update_log->rid_, update_log->lsn_);
-    set_record_current_lsn(update_log->rid_, update_log->lsn_);
+        // 插入新的索引条目
+        offset = 0;
+        for (int j = 0; j < index.col_num; j++)
+        {
+            memcpy(key + offset, new_rec.data + index.cols[j].offset, index.cols[j].len);
+            offset += index.cols[j].len;
+        }
+        ih->insert_entry(key, rid, nullptr);
+        delete[] key;
+    }
 
     page->set_page_lsn(update_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
+
+    update_log->format_print();
 }
 
 void RecoveryManager::redo_clr(CLRLogRecord *clr_log)
@@ -666,34 +714,91 @@ void RecoveryManager::redo_clr(CLRLogRecord *clr_log)
 
     Rid rid = clr_log->rid_;
     auto &compensated_value = clr_log->compensated_value_;
+    auto &tab = sm_manager_->db_.get_table(tab_name);
 
     switch (clr_log->original_op_type_)
-    {
-    case LogType::INSERT:
-        // CLR for INSERT: 重做删除操作
-        fh->delete_record(rid, nullptr);
-        // 从current_lsn映射中移除该RID
-        rid_to_current_lsn_.erase(rid);
-        break;
-    case LogType::DELETE:
-        // CLR for DELETE: 重做插入操作
-        fh->insert_record(rid, compensated_value.data);
-        set_record_current_lsn(rid, clr_log->lsn_);
-        break;
-    case LogType::UPDATE:
-        // CLR for UPDATE: 重做更新操作(恢复到old_value)
-        fh->update_record(rid, compensated_value.data, nullptr);
-        set_record_current_lsn(rid, clr_log->lsn_);
-        break;
-    default:
-        throw InternalError("RecoveryManager::redo_clr: 无效的原始操作类型");
-    }
+        {
+        case LogType::INSERT:
+            {// CLR for INSERT: 重做删除操作
+                // 删除索引
+                for (auto &index : tab.indexes)
+                {
+                    char *key = new char[index.col_tot_len];
+                    int offset = 0;
+                    for (int j = 0; j < index.col_num; j++)
+                    {
+                        memcpy(key + offset, compensated_value.data + index.cols[j].offset, index.cols[j].len);
+                        offset += index.cols[j].len;
+                    }
+                    auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name, index.cols)).get();
+                    ih->delete_entry(key, nullptr);
+                    delete[] key;
+                }
+                fh->delete_record(rid, nullptr);
+                break;
+            }
+        case LogType::DELETE:
+            {// CLR for DELETE: 重做插入操作
+                fh->insert_record(rid, compensated_value.data);
+                // 插入索引
+                for (auto &index : tab.indexes)
+                {
+                    char *key = new char[index.col_tot_len];
+                    int offset = 0;
+                    for (int j = 0; j < index.col_num; j++)
+                    {
+                        memcpy(key + offset, compensated_value.data + index.cols[j].offset, index.cols[j].len);
+                        offset += index.cols[j].len;
+                    }
+                    auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name, index.cols)).get();
+                    ih->insert_entry(key, rid, nullptr);
+                    delete[] key;
+                }
+                break;
+            }
+        case LogType::UPDATE:
+            {// 修复UPDATE的CLR重做逻辑
+                // 先获取当前记录，再执行更新，最后处理索引
+                auto current_record = fh->get_record(rid, nullptr);
+                if (current_record)
+                {
+                    // 处理索引：删除当前索引，插入旧索引
+                    for (auto &index : tab.indexes)
+                    {
+                        char *current_key = new char[index.col_tot_len];
+                        char *old_key = new char[index.col_tot_len];
+                        int offset = 0;
+                        for (int j = 0; j < index.col_num; j++)
+                        {
+                            memcpy(current_key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
+                            memcpy(old_key + offset, compensated_value.data + index.cols[j].offset, index.cols[j].len);
+                            offset += index.cols[j].len;
+                        }
 
-    // 更新LSN链
-    update_rid_lsn_chain(rid, clr_log->lsn_);
+                        // 只有在键不同时才需要更新索引
+                        if (memcmp(current_key, old_key, index.col_tot_len) != 0)
+                        {
+                            auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name, index.cols)).get();
+                            ih->delete_entry(current_key, nullptr);
+                            ih->insert_entry(old_key, rid, nullptr);
+                        }
+                        delete[] current_key;
+                        delete[] old_key;
+                    }
+                }
+
+                // 执行记录更新
+                fh->update_record(rid, compensated_value.data, nullptr);
+                break;
+            }
+        default:
+            throw InternalError("RecoveryManager::redo_clr: invalid original operation type");
+    }
 
     page->set_page_lsn(clr_log->lsn_);
     buffer_pool_manager_->unpin_page(page_id, true);
+
+    clr_log->format_print();
 }
 
 void RecoveryManager::redo_index()
@@ -716,17 +821,26 @@ void RecoveryManager::redo_index()
 
 /**
  * @description: 回滚未完成的事务
+ * 回滚一个操作之后写入CLR在日志末尾
  */
 void RecoveryManager::undo()
 {
+
+    std::cout << "---------------------------------" << std::endl;
+    std::cout << "[RecoveryManager] Undoing logs..." << std::endl;
+    std::cout << "---------------------------------" << std::endl;
+
+    std::cout << "Aborted transactions: " << aborted_txns_.size() << std::endl;
+    for (const auto &txn_id : aborted_txns_)
+    {
+        std::cout << "  - Transaction ID: " << txn_id << std::endl;
+    }
+
     LogRecord *log_record = new LogRecord();
     InsertLogRecord *insert_log = new InsertLogRecord();
     DeleteLogRecord *delete_log = new DeleteLogRecord();
     UpdateLogRecord *update_log = new UpdateLogRecord();
 
-    AbortLogRecord *undo_log = new AbortLogRecord();
-
-    // 1. 确定崩溃时所有活跃的事务（ATT）
     // 使用优先队列按 lastLSN 对事务进行排序
     std::priority_queue<std::pair<lsn_t, txn_id_t>> lsn_pq;
     for (const auto &[txn_id, last_lsn] : att_)
@@ -736,67 +850,46 @@ void RecoveryManager::undo()
 
     while (!lsn_pq.empty())
     {
-        // 2.1 找到 lastLSN 最大的事务
+        // 找到 lastLSN 最大的事务
         auto [largest_lsn, txn_id] = lsn_pq.top();
         lsn_pq.pop();
 
-        // 2.2 按 LSN 倒序回滚操作
         // 读取 largest LSN 的日志记录
         int log_offset = lsn_mapping_[largest_lsn].first;
         int log_size = lsn_mapping_[largest_lsn].second;
         disk_manager_->read_log(buffer_.buffer_, log_size, log_offset);
         log_record->deserialize(buffer_.buffer_);
 
-        // 像 abort 一样记录 undo
-        // 检查是否是已经有日志的事务
-        // 如果没有，添加一个新日志以撤销事务
-        if (aborted_txns_.find(txn_id) == aborted_txns_.end())
-        {
-            aborted_txns_.insert(txn_id);
-            // 新的 abort，添加一个新日志
-            undo_log->log_tid_ = txn_id;
-            undo_log->prev_lsn_ = att_[txn_id];
-            lsn_t lsn = log_manager_->add_log_to_buffer(undo_log);
-            att_[txn_id] = lsn;
-        }
-
         // 处理日志记录以进行 undo
         switch (log_record->log_type_)
         {
         case LogType::INSERT:
+        { 
             insert_log->deserialize(buffer_.buffer_);
-            if (should_undo_operation(insert_log->rid_, insert_log->lsn_))
-            {
-                undo_insert(insert_log);
-                // 写入CLR，compensated_value为空(因为是删除操作)
-                RmRecord empty_record;
-                write_clr_and_update_lsn(insert_log, insert_log->rid_,
-                                        
-                                         empty_record, LogType::INSERT);
-            }
+            undo_insert(insert_log);
+            // 写入CLR日志
+            write_clr_and_update_lsn(insert_log, insert_log->rid_,
+                                     insert_log->insert_value_, LogType::INSERT);
             break;
+        }
         case LogType::DELETE:
+        {
             delete_log->deserialize(buffer_.buffer_);
-            if (should_undo_operation(delete_log->rid_, delete_log->lsn_))
-            {
-                undo_delete(delete_log);
-                // 写入CLR，compensated_value为恢复的记录
-                write_clr_and_update_lsn(delete_log, delete_log->rid_,
-                                         
-                                         delete_log->delete_value_, LogType::DELETE);
-            }
+            undo_delete(delete_log);
+            // 写入CLR日志
+            write_clr_and_update_lsn(delete_log, delete_log->rid_,
+                                     delete_log->delete_value_, LogType::DELETE);
             break;
+        }
         case LogType::UPDATE:
+        {
             update_log->deserialize(buffer_.buffer_);
-            if (should_undo_operation(update_log->rid_, update_log->lsn_))
-            {
-                undo_update(update_log);
-                // 写入CLR，compensated_value为old_value
-                write_clr_and_update_lsn(update_log, update_log->rid_,
-                                         
-                                         update_log->old_value_, LogType::UPDATE);
-            }
+            undo_update(update_log);
+            // 写入CLR日志
+            write_clr_and_update_lsn(update_log, update_log->rid_,
+                                     update_log->old_value_, LogType::UPDATE);
             break;
+        }
         case LogType::CLR:
         {
             // CLR日志不需要撤销，直接跳转到undoNextLSN
@@ -813,6 +906,10 @@ void RecoveryManager::undo()
             delete clr_log;
             continue;
         }
+        // case LogType::BEGIN:
+        // {
+            
+        // }
         default:
             break;
         }
@@ -829,22 +926,22 @@ void RecoveryManager::undo()
             lsn_pq.emplace(std::make_pair(log_record->prev_lsn_, txn_id));
         }
     }
+
     delete log_record;
     delete insert_log;
     delete delete_log;
     delete update_log;
-    delete undo_log;
 
     clean_up();
 }
 
 void RecoveryManager::undo_insert(InsertLogRecord *insert_log)
 {
-    // SmManager::rollback_insert
     std::string table_name(insert_log->table_name_, insert_log->table_name_size_);
     auto fh = sm_manager_->fhs_.at(table_name).get();
     auto &record = insert_log->insert_value_;
     Rid rid = insert_log->rid_;
+
     // 从索引中删除
     for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
@@ -860,22 +957,27 @@ void RecoveryManager::undo_insert(InsertLogRecord *insert_log)
         Iih->delete_entry(key, nullptr);
         delete[] key;
     }
+
     // 从表中删除
     fh->delete_record(rid, nullptr);
 
-    // 设置页面头中的 lsn（abort lsn）
-    fh->set_page_lsn(rid.page_no, att_[insert_log->log_tid_]);
+    // 设置页面LSN
+    // 注意：这里应该设置的是CLR的LSN，而不是插入日志的LSN
+    // fh->set_page_lsn(rid.page_no, att_[insert_log->log_tid_]);
+
+    insert_log->format_print(); // 打印日志记录信息
 }
 
 void RecoveryManager::undo_delete(DeleteLogRecord *delete_log)
 {
-    // SmManager::rollback_delete
     std::string table_name(delete_log->table_name_, delete_log->table_name_size_);
     auto fh = sm_manager_->fhs_.at(table_name).get();
     auto &record = delete_log->delete_value_;
     Rid rid = delete_log->rid_;
+
     // 插入到表中
     fh->insert_record(rid, record.data);
+
     // 插入到索引中
     for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
@@ -892,18 +994,20 @@ void RecoveryManager::undo_delete(DeleteLogRecord *delete_log)
         if (is_insert == -1)
         {
             // 不应该发生，因为这是已记录的
-            throw InternalError("RecoveryManager::undo_delete: 索引条目未找到");
+            throw InternalError("RecoveryManager::undo_delete: can't insert index entry");
         }
         delete[] key;
     }
 
-    // 设置页面头中的 lsn（abort lsn）
-    fh->set_page_lsn(rid.page_no, att_[delete_log->log_tid_]);
+    // 设置页面LSN
+    // 注意：这里应该设置的是CLR的LSN，而不是删除日志的LSN
+    // fh->set_page_lsn(rid.page_no, att_[delete_log->log_tid_]);
+
+    delete_log->format_print(); // 打印日志记录信息
 }
 
 void RecoveryManager::undo_update(UpdateLogRecord *update_log)
 {
-    // SmManager::rollback_update
     std::string table_name(update_log->table_name_, update_log->table_name_size_);
     auto fh = sm_manager_->fhs_.at(table_name).get();
     auto &old_record = update_log->old_value_;
@@ -912,6 +1016,7 @@ void RecoveryManager::undo_update(UpdateLogRecord *update_log)
 
     // 更新表
     fh->update_record(rid, old_record.data, nullptr);
+
     // 更新索引
     for (auto &index : sm_manager_->db_.get_table(table_name).indexes)
     {
@@ -926,49 +1031,28 @@ void RecoveryManager::undo_update(UpdateLogRecord *update_log)
             memcpy(new_key + offset, new_record.data + index.cols[i].offset, index.cols[i].len);
             offset += index.cols[i].len;
         }
+
         // 检查键是否与之前相同
-        if (memcmp(old_key, new_key, index.col_tot_len) == 0)
+        if (memcmp(old_key, new_key, index.col_tot_len) != 0)
         {
-            delete[] old_key;
-            delete[] new_key;
-            continue;
+            auto is_insert = Iih->insert_entry(old_key, rid, nullptr);
+            if (is_insert == -1)
+            {
+                // 不应该发生，因为这是已记录的
+                throw InternalError("RecoveryManager::undo_update: can't insert index entry");
+            }
+            Iih->delete_entry(new_key, nullptr);
         }
-        // 检查新键是否重复
-        auto is_insert = Iih->insert_entry(old_key, rid, nullptr);
-        if (is_insert == -1)
-        {
-            // 不应该发生，因为这是已记录的
-            throw InternalError("RecoveryManager::undo_update: 索引条目未找到");
-        }
-        Iih->delete_entry(new_key, nullptr);
         delete[] old_key;
         delete[] new_key;
     }
 
-    // 设置页面头中的 lsn（abort lsn）
-    fh->set_page_lsn(rid.page_no, att_[update_log->log_tid_]);
+    // 设置页面LSN
+    // 应该设置的是CLR的LSN，而不是更新日志的LSN
+    // fh->set_page_lsn(rid.page_no, att_[update_log->log_tid_]);
+
+    update_log->format_print();
 }
-
-void RecoveryManager::update_rid_lsn_chain(const Rid &rid, lsn_t lsn)
-{
-    rid_to_lsn_chain_[rid].push_back(lsn);
-}
-
-
-bool RecoveryManager::should_undo_operation(const Rid &rid, lsn_t log_lsn)
-{
-    lsn_t current_lsn = get_record_current_lsn(rid);
-
-    // 如果记录不存在（current_lsn == INVALID_LSN），不应该撤销
-    if (current_lsn == INVALID_LSN)
-    {
-        return false;
-    }
-
-    // 只有当前记录的LSN等于待撤销日志的LSN时，才执行撤销
-    return current_lsn == log_lsn;
-}
-
 
 void RecoveryManager::write_clr_and_update_lsn(LogRecord *original_log, const Rid &rid,
                                                const RmRecord &compensated_value, LogType original_op_type)
@@ -993,38 +1077,15 @@ void RecoveryManager::write_clr_and_update_lsn(LogRecord *original_log, const Ri
 
     CLRLogRecord clr_log(original_log->log_tid_, compensated_value, rid, table_name,
                          original_log->prev_lsn_, original_op_type);
+
+    // 修复：正确设置CLR的prev_lsn和undo_next_lsn
     clr_log.prev_lsn_ = att_[original_log->log_tid_];
+    clr_log.undo_next_lsn_ = original_log->prev_lsn_; // 指向被补偿日志的prev_lsn
 
     lsn_t clr_lsn = log_manager_->add_log_to_buffer(&clr_log);
     att_[original_log->log_tid_] = clr_lsn;
-
-    // 更新内部映射
-    update_rid_lsn_chain(rid, clr_lsn);
-
-    // 根据操作类型更新current_lsn
-    if (original_op_type == LogType::INSERT)
-    {
-        // CLR for INSERT是删除操作，从映射中移除
-        rid_to_current_lsn_.erase(rid);
-    }
-    else
-    {
-        // CLR for DELETE/UPDATE，更新当前LSN
-        set_record_current_lsn(rid, clr_lsn);
-    }
-}
-
-void RecoveryManager::set_record_current_lsn(const Rid &rid, lsn_t lsn)
-{
-    rid_to_current_lsn_[rid] = lsn;
-}
-
-lsn_t RecoveryManager::get_record_current_lsn(const Rid &rid)
-{
-    auto it = rid_to_current_lsn_.find(rid);
-    if (it != rid_to_current_lsn_.end())
-    {
-        return it->second;
-    }
-    return INVALID_LSN; // 记录不存在或已被删除
+    
+    // 更新页头LSN映射
+    auto fh = sm_manager_->fhs_.at(table_name).get();
+    fh->set_page_lsn(rid.page_no, clr_lsn);
 }

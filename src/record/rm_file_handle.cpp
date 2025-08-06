@@ -196,6 +196,10 @@ Rid RmFileHandle::insert_record(char* buf, Context* context) {
         undo_log.rid_ = new_rid;
         undo_log.ts_=INVALID_TS;
         undo_log.fd_ = fd_; // 用于标识表的文件描述符
+
+        // 获取当前事务上一个操作的LSN
+        undo_log.prev_lsn_ = context->txn_->get_prev_lsn();
+
         // 添加撤销日志到事务
         UndoLink undo_link = context->txn_->AppendUndoLog(undo_log);
     
@@ -253,6 +257,9 @@ void RmFileHandle::insert_record(const Rid& rid, char* buf, Context* context) {
         undo_log.rid_ = rid;
         undo_log.ts_ = INVALID_TS;  // 时间戳在commit时设置
         undo_log.fd_=fd_;
+
+        // 获取当前事务上一个操作的LSN
+        undo_log.prev_lsn_ = context->txn_->get_prev_lsn();
 
         // 获取当前版本链并设置前一个版本
         auto version_link_opt = txn_mgr->GetVersionLink(fd_, rid);
@@ -322,6 +329,10 @@ void RmFileHandle::delete_record(const Rid& rid, Context* context,std::vector<Co
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
     undo_log.fd_=fd_;
+
+    // 获取当前事务上一个操作的LSN
+    undo_log.prev_lsn_ = context->txn_->get_prev_lsn();
+
     if(conds!=nullptr)
         undo_log.conditions_=std::make_shared<std::vector<Condition>>(*conds);
     // 获取当前版本链
@@ -381,6 +392,10 @@ void RmFileHandle::update_record(const Rid& rid, char* buf, Context* context) {
     undo_log.rid_ = rid;
     undo_log.ts_=INVALID_TS;
     undo_log.fd_=fd_;
+
+    // 获取当前事务上一个操作的LSN
+    undo_log.prev_lsn_ = context->txn_->get_prev_lsn();
+
     // 获取当前版本链
     auto version_link_opt = txn_mgr->GetVersionLink(fd_, rid);
     if(version_link_opt.has_value()) {

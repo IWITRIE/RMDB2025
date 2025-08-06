@@ -117,7 +117,8 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     // 检查写入冲突
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
-        if(CheckCommitConflict(txn)){
+        if (CheckCommitConflict(txn))
+        {
             throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
         }
     }
@@ -138,7 +139,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
 
         auto undo_log_num = txn->GetUndoLogNum();
         // 标记所有版本链中的in_progress_为false
-        for (int i = undo_log_num-1; i >=0; i--)
+        for (int i = undo_log_num - 1; i >= 0; i--)
         {
             auto &log = txn->GetUndoLogCopy(i);
             log.ts_ = commit_ts;
@@ -156,13 +157,15 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                 }
             }
         }
-        for(auto& write_record : *txn->get_write_set()) {
-            if(write_record->GetWriteType() == WType::INSERT_TUPLE) {
+        for (auto &write_record : *txn->get_write_set())
+        {
+            if (write_record->GetWriteType() == WType::INSERT_TUPLE)
+            {
                 auto table_name = write_record->GetTableName();
                 auto fh = sm_manager_->fhs_.at(table_name).get();
                 auto page_handle = fh->fetch_page_handle(write_record->GetRid().page_no);
                 // 更新提交时间戳和未提交记录计数
-                page_handle.update_timestamp(commit_ts);    
+                page_handle.update_timestamp(commit_ts);
                 fh->unpin_page_handle(page_handle.page->get_page_id());
                 fh->update_file_cnt_ts(commit_ts);
             }
@@ -226,62 +229,91 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         // 对于MVCC，我们不直接调用sm_manager_->rollback
         // 而是根据操作类型分别处理
         auto write_set = txn->get_write_set();
-        std::set<std::pair<Rid,std::string>> rollback_records;
+        std::set<std::pair<Rid, std::string>> rollback_records;
         // 1. 复制写集到临时容器，避免迭代器失效
-        for (auto it = write_set->begin(); it != write_set->end(); ++it) {
+        for (auto it = write_set->begin(); it != write_set->end(); ++it)
+        {
             rollback_records.insert({(*it)->GetRid(), (*it)->GetTableName()});
         }
 
-        // 2. 逆序遍历写集，执行回滚操作
-        for(auto it = rollback_records.begin(); it != rollback_records.end(); ++it) {
+        // 2. 逆序遍历写集，执行回滚操作并写入CLR日志
+        for (auto it = rollback_records.begin(); it != rollback_records.end(); ++it)
+        {
             auto rid = it->first;
             auto table_name = it->second;
-            auto& tab = sm_manager_->db_.get_table(table_name);
+            auto &tab = sm_manager_->db_.get_table(table_name);
             auto fh = sm_manager_->fhs_.at(table_name).get();
-            auto fd = fh ->GetFd();
+            auto fd = fh->GetFd();
 
             auto version_link_opt = GetVersionLink(fd, rid);
-            if (!version_link_opt.has_value()) {
+            if (!version_link_opt.has_value())
+            {
                 continue;
             }
             auto current_record = fh->get_record(rid, nullptr);
-            if(!current_record) {
+            if (!current_record)
+            {
                 continue;
             }
             UndoLink current_link = version_link_opt->prev_;
 
-            while (current_link.IsValid()) {
+            while (current_link.IsValid())
+            {
                 auto undo_log_opt = GetUndoLogOptional(current_link);
-                if (!undo_log_opt.has_value()) {
+                if (!undo_log_opt.has_value())
+                {
                     break; // UndoLog不存在，停止遍历
                 }
                 auto undo_log = undo_log_opt.value();
-                if (current_link.prev_txn_ == txn->get_transaction_id()){
-                    if (undo_log.is_deleted_) {
+                if (current_link.prev_txn_ == txn->get_transaction_id())
+                {
+                    if (undo_log.is_deleted_)
+                    {
                         current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
-                        //  如果是删除操作需要对删除进行恢复索引
-                        for (auto& index : tab.indexes) {
+
+                        // 写入CLR日志 - 恢复删除的记录，compensated_value是被恢复的记录
+                        CLRLogRecord clr_log(txn->get_transaction_id(), *current_record, rid, table_name,
+                                             undo_log.prev_lsn_, LogType::DELETE);
+                        clr_log.prev_lsn_ = txn->get_prev_lsn();
+                        lsn_t clr_lsn = log_manager->add_log_to_buffer(&clr_log);
+                        txn->set_prev_lsn(clr_lsn);
+
+                        // 如果是删除操作需要对删除进行恢复索引
+                        for (auto &index : tab.indexes)
+                        {
                             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-                            char* key = new char[index.col_tot_len];
+                            char *key = new char[index.col_tot_len];
                             int offset = 0;
-                            for (int j = 0; j < index.col_num; j++) {
+                            for (int j = 0; j < index.col_num; j++)
+                            {
                                 memcpy(key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
                                 offset += index.cols[j].len;
                             }
                             ih->insert_entry(key, rid, txn);
                             delete[] key;
                         }
-                    } 
-                    else if(undo_log.is_inserted_){
+                    }
+                    else if (undo_log.is_inserted_)
+                    {
                         current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
+
+                        // 写入CLR日志 - 回滚插入操作，compensated_value是被删除的记录
+                        CLRLogRecord clr_log(txn->get_transaction_id(), *current_record, rid, table_name,
+                                             undo_log.prev_lsn_, LogType::INSERT);
+                        clr_log.prev_lsn_ = txn->get_prev_lsn();
+                        lsn_t clr_lsn = log_manager->add_log_to_buffer(&clr_log);
+                        txn->set_prev_lsn(clr_lsn);
+
                         // 如果是插入的操作应该删除插入的数据
-                        for (auto& index : tab.indexes) {
+                        for (auto &index : tab.indexes)
+                        {
                             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-                            
+
                             // 删除当前的索引条目
-                            char* current_key = new char[index.col_tot_len];
+                            char *current_key = new char[index.col_tot_len];
                             int offset = 0;
-                            for (int j = 0; j < index.col_num; j++) {
+                            for (int j = 0; j < index.col_num; j++)
+                            {
                                 memcpy(current_key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
                                 offset += index.cols[j].len;
                             }
@@ -293,67 +325,86 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                         page_handle.page->set_page_lsn(context.txn_->get_prev_lsn());
                         sm_manager_->get_buffer_pool_manager()->unpin_page(page_handle.page->get_page_id(), true);
                     }
-                    else {
-                        // 如果是更新的操作，应该删除新建立的索引
-                        auto old_record=std::move(current_record);
+                    else
+                    {
+                        // 修复CLR日志创建
+                        auto old_record = std::move(current_record);
                         current_record = std::make_unique<RmRecord>(*undo_log.tuple_test_);
-                        
-                        for (auto& index : tab.indexes) {
+
+                        // 写入CLR日志 - 回滚更新操作，compensated_value是回滚后的记录值（旧值）
+                        CLRLogRecord clr_log(txn->get_transaction_id(), *old_record, rid, table_name,
+                                             undo_log.prev_lsn_, LogType::UPDATE);
+                        clr_log.prev_lsn_ = txn->get_prev_lsn();
+                        lsn_t clr_lsn = log_manager->add_log_to_buffer(&clr_log);
+                        txn->set_prev_lsn(clr_lsn);
+
+                        // 如果是更新的操作，应该删除新建立的索引
+                        for (auto &index : tab.indexes)
+                        {
                             auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-                            char* key = new char[index.col_tot_len];
+                            char *key = new char[index.col_tot_len];
                             int offset = 0;
-                            for (int j = 0; j < index.col_num; j++) {
+                            for (int j = 0; j < index.col_num; j++)
+                            {
                                 memcpy(key + offset, old_record->data + index.cols[j].offset, index.cols[j].len);
                                 offset += index.cols[j].len;
                             }
                             ih->delete_entry(key, txn);
-                            memset(key,0,index.col_tot_len);
+                            memset(key, 0, index.col_tot_len);
                             offset = 0;
-                            for (int j = 0; j < index.col_num; j++) {
+                            for (int j = 0; j < index.col_num; j++)
+                            {
                                 memcpy(key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
                                 offset += index.cols[j].len;
                             }
-                            ih->insert_entry(key,rid,txn);
+                            ih->insert_entry(key, rid, txn);
                             delete[] key;
-                        }    
+                        }
                         fh->update_record(rid, current_record.get()->data, nullptr);
                         auto page_handle = fh->fetch_page_handle(rid.page_no);
                         page_handle.page->set_page_lsn(context.txn_->get_prev_lsn());
-                        sm_manager_->get_buffer_pool_manager()->unpin_page(page_handle.page->get_page_id(),true);
-                        
+                        sm_manager_->get_buffer_pool_manager()->unpin_page(page_handle.page->get_page_id(), true);
                     }
-                }else{
-                    //中间必定没有其他事务去修改这个rid的值
+                }
+                else
+                {
+                    // 中间必定没有其他事务去修改这个rid的值
                     break;
                 }
                 current_link = undo_log.prev_version_;
             }
-
+            //写入一个end标志
+            CLRLogRecord clr_log(txn->get_transaction_id(), RmRecord(), Rid(), table_name,
+                                 INVALID_LSN, LogType::BEGIN);
+            clr_log.prev_lsn_ = txn->get_prev_lsn();
+            lsn_t clr_lsn = log_manager->add_log_to_buffer(&clr_log);
+            txn->set_prev_lsn(clr_lsn);
+            
         }
 
         // 3. 处理版本链的整体回滚（这个保持原有逻辑）
 
-        for (int i = txn->GetUndoLogNum() - 1; i >= 0; i--) 
+        for (int i = txn->GetUndoLogNum() - 1; i >= 0; i--)
         {
             UndoLog log = txn->GetUndoLog(i);
             auto rid = log.rid_;
             auto fd = log.fd_;
-            auto version_link_opt = GetVersionLink(fd,rid);
+            auto version_link_opt = GetVersionLink(fd, rid);
             if (version_link_opt.has_value())
             {
                 VersionUndoLink version_link = *version_link_opt;
                 // 检查这个版本链是否指向当前的版本
-                if (version_link.prev_.prev_txn_ == txn->get_transaction_id() && 
+                if (version_link.prev_.prev_txn_ == txn->get_transaction_id() &&
                     version_link.prev_.prev_log_idx_ == static_cast<int>(i))
                 {
                     // 如果有前一个版本，恢复到前一个版本，如果没有前一个版本，删除版本链
                     if (log.prev_version_.IsValid())
                     {
-                        UpdateVersionLink(fd,rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
+                        UpdateVersionLink(fd, rid, VersionUndoLink::FromOptionalUndoLink(std::make_optional(log.prev_version_)));
                     }
                     else
                     {
-                        UpdateVersionLink(fd,rid, std::nullopt);
+                        UpdateVersionLink(fd, rid, std::nullopt);
                     }
                 }
             }
@@ -368,11 +419,21 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
     }
     else
     {
-        // 2PL: 回滚所有写操作
+        // 2PL: 回滚所有写操作并写入CLR日志
         auto write_set = txn->get_write_set();
         while (!write_set->empty())
         {
             WriteRecord *write_record = write_set->back();
+
+            // 获取补偿值 - 这里需要根据具体的WriteRecord类型来确定compensated_value
+            // RmRecord compensated_value; // 需要根据write_record的类型和内容来构造
+
+            // 为每个回滚操作写入CLR日志
+            // CLRLogRecord clr_log(txn->get_transaction_id(), txn->get_prev_lsn(),
+            //                    write_set->size() - 1, compensated_value);
+            // lsn_t clr_lsn = log_manager->add_log_to_buffer(&clr_log);
+            // txn->set_prev_lsn(clr_lsn);
+
             sm_manager_->rollback(write_record, &context);
             write_set->pop_back();
             delete write_record;
@@ -400,14 +461,14 @@ void TransactionManager::static_checkpoint(Transaction *txn, LogManager *log_man
 {
     // 1. 上锁停止接受新的事务
     std::unique_lock<std::mutex> lock(latch_);
-    
+
     // 2. 把日志和缓冲区全部刷盘
     log_manager->flush_log_to_disk();
 
     StaticCKPTLogRecord ckpt_log(txn->get_transaction_id(), txn->get_prev_lsn());
-        // 3. 阅读日志，收集未完成的事务
-        // 3.1 找到上一个检查点，获取上一个检查点的活动事务
-        // 3.2 然后从上一个检查点开始检查日志，得到DPT和ATT
+    // 3. 阅读日志，收集未完成的事务
+    // 3.1 找到上一个检查点，获取上一个检查点的活动事务
+    // 3.2 然后从上一个检查点开始检查日志，得到DPT和ATT
     RecoveryManager *recovery = new RecoveryManager(sm_manager_, log_manager);
     recovery->analyze4chkpt(&ckpt_log);
 
@@ -416,14 +477,17 @@ void TransactionManager::static_checkpoint(Transaction *txn, LogManager *log_man
     // 4. 写入静态检查点日志，并刷入磁盘
     auto bpm = sm_manager_->get_bpm();
     bpm->flush_all_dirty_pages();
-    
+
+    // 上一条就是-1
+    //  ckpt_log.prev_lsn_ = txn->get_prev_lsn();
+
     lsn_t lsn = log_manager->add_log_to_buffer(&ckpt_log);
     txn->set_prev_lsn(lsn);
     log_manager->flush_log_to_disk();
     sm_manager_->get_disk_manager()->write_checkpoint(lsn);
 }
 
-//恢复之后 加一个静态检查点的标记，下次不会重复在undoredo前面的日志
+// 恢复之后 加一个静态检查点的标记，下次不会重复在undoredo前面的日志
 void TransactionManager::add_static_checkpoint(LogManager *log_manager)
 {
     StaticCKPTLogRecord ckpt_log;
@@ -451,7 +515,7 @@ void TransactionManager::add_static_checkpoint(LogManager *log_manager)
  *      如果prev_link有值，则更新prev_和in_progress_；否则删除该slot的版本链。
  * 5. 返回true表示更新成功。
  */
-bool TransactionManager::UpdateUndoLink(int fd,Rid rid, std::optional<UndoLink> prev_link,
+bool TransactionManager::UpdateUndoLink(int fd, Rid rid, std::optional<UndoLink> prev_link,
                                         std::function<bool(std::optional<UndoLink>)> &&check)
 {
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
@@ -461,19 +525,20 @@ bool TransactionManager::UpdateUndoLink(int fd,Rid rid, std::optional<UndoLink> 
 
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find({fd,rid.page_no});
-    bool is_gurad_unlock=false;
+    auto it = version_info_.find({fd, rid.page_no});
+    bool is_gurad_unlock = false;
     if (it == version_info_.end())
     {
         guard.unlock();
         std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[{fd,rid.page_no}] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find({fd,rid.page_no});
-        is_gurad_unlock=true;
+        version_info_[{fd, rid.page_no}] = std::make_shared<PageVersionInfo>();
+        it = version_info_.find({fd, rid.page_no});
+        is_gurad_unlock = true;
     }
 
     auto page_info = it->second;
-    if(!is_gurad_unlock)guard.unlock();
+    if (!is_gurad_unlock)
+        guard.unlock();
 
     // 更新撤销链接
     std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
@@ -540,18 +605,19 @@ bool TransactionManager::UpdateVersionLink(int fd, Rid rid, std::optional<Versio
         return false;
     }
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    bool is_gurad_unlock=false;
-    auto it = version_info_.find({fd,rid.page_no});
+    bool is_gurad_unlock = false;
+    auto it = version_info_.find({fd, rid.page_no});
     if (it == version_info_.end())
     {
         guard.unlock();
         std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[{fd,rid.page_no}] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find({fd,rid.page_no});
-        is_gurad_unlock=true;
+        version_info_[{fd, rid.page_no}] = std::make_shared<PageVersionInfo>();
+        it = version_info_.find({fd, rid.page_no});
+        is_gurad_unlock = true;
     }
     auto page_info = it->second;
-    if(!is_gurad_unlock)guard.unlock();
+    if (!is_gurad_unlock)
+        guard.unlock();
     std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
     auto slot_it = page_info->prev_version_.find(rid.slot_no);
     if (slot_it == page_info->prev_version_.end())
@@ -605,7 +671,7 @@ std::optional<UndoLink> TransactionManager::GetUndoLink(int fd, Rid rid)
     }
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find({fd,rid.page_no});
+    auto it = version_info_.find({fd, rid.page_no});
     if (it == version_info_.end())
     {
         // 页面不存在，返回nullopt
@@ -630,7 +696,7 @@ std::optional<UndoLink> TransactionManager::GetUndoLink(int fd, Rid rid)
  * @param rid 记录ID，用于定位表堆中的元组
  * @return 如果存在版本链接，返回该链接；否则返回nullopt
  */
-std::optional<VersionUndoLink> TransactionManager::GetVersionLink(int fd,Rid rid)
+std::optional<VersionUndoLink> TransactionManager::GetVersionLink(int fd, Rid rid)
 {
     // 检查当前并发控制模式是否为MVCC
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
@@ -639,7 +705,7 @@ std::optional<VersionUndoLink> TransactionManager::GetVersionLink(int fd,Rid rid
     }
     // 获取页面信息
     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    auto it = version_info_.find({fd,rid.page_no});
+    auto it = version_info_.find({fd, rid.page_no});
     if (it == version_info_.end())
     {
         // 页面不存在，返回nullopt
@@ -810,7 +876,7 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, int fd, Rid rid)
     {
         return false; // 非MVCC模式不检查写入冲突
     }
-    auto version_link_opt = GetVersionLink(fd,rid);
+    auto version_link_opt = GetVersionLink(fd, rid);
     if (!version_link_opt.has_value())
     {
         return false; // 没有版本链，不存在冲突
@@ -842,35 +908,36 @@ bool TransactionManager::CheckWriteConflict(Transaction *txn, int fd, Rid rid)
  * @param record 要插入的记录
  * @return true 如果存在冲突
  */
-bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name, 
-                                                        const RmRecord &record)
+bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const std::string &table_name,
+                                                         const RmRecord &record)
 {
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
     {
         return false;
     }
-    
+
     // 获取当前事务的开始时间戳
     txn_id_t txn_id = txn->get_transaction_id();
-    
+
     // 遍历所有事务
     std::shared_lock<std::shared_mutex> guard(txn_map_mutex_);
-    
-    for (const auto &[other_txn_id, other_txn] : txn_map) {
+
+    for (const auto &[other_txn_id, other_txn] : txn_map)
+    {
         // 跳过当前事务
         if (other_txn_id == txn_id)
         {
             continue;
         }
-        
+
         // 获取事务状态和时间戳
         TransactionState other_txn_state = other_txn->get_state();
         timestamp_t other_txn_commit_ts = other_txn->get_commit_ts();
-        
+
         // 检查事务状态
         // 1. 如果是未提交事务，需要检查冲突
         // 2. 如果是已提交事务，但提交时间戳大于当前事务的开始时间戳，也需要检查冲突
-        bool check_conflict=false;
+        bool check_conflict = false;
         switch (other_txn_state)
         {
         case TransactionState::ABORTED:
@@ -878,7 +945,7 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
         case TransactionState::COMMITTED:
             break;
         default:
-            check_conflict=true;
+            check_conflict = true;
             break;
         }
 
@@ -886,61 +953,67 @@ bool TransactionManager::CheckInsertConflictWithUndoLogs(Transaction *txn, const
         {
             continue;
         }
-        
+
         // 检查该事务的所有undo日志
-        for (size_t i = 0; i < other_txn->GetUndoLogNum(); i++) {
+        for (size_t i = 0; i < other_txn->GetUndoLogNum(); i++)
+        {
             auto undo_log = other_txn->GetUndoLog(i);
-            
+
             // 只关注删除操作和同一个表
-            if (!undo_log.is_deleted_&&!undo_log.is_inserted_ )
+            if (!undo_log.is_deleted_ && !undo_log.is_inserted_)
             {
                 continue;
             }
-            
+
             // 检查删除的记录值是否与当前插入的值一致
-            if (undo_log.tuple_test_ && 
+            if (undo_log.tuple_test_ &&
                 record.size == undo_log.tuple_test_->size &&
-                memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0) {
-                
+                memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0)
+            {
+
                 return true; // 发现冲突
             }
-            if (undo_log.conditions_) {
-                auto temp_record=std::make_unique<RmRecord>(record);
-                if(check_Conditions(*undo_log.conditions_ ,temp_record)==true) {
+            if (undo_log.conditions_)
+            {
+                auto temp_record = std::make_unique<RmRecord>(record);
+                if (check_Conditions(*undo_log.conditions_, temp_record) == true)
+                {
                     return true;
                 }
-                
             }
             // 新增：检查插入操作冲突
             // 如果另一个事务插入了相同的记录且尚未提交，则存在冲突
-            if (undo_log.is_inserted_ && other_txn_state != TransactionState::COMMITTED) {
+            if (undo_log.is_inserted_ && other_txn_state != TransactionState::COMMITTED)
+            {
                 // 检查插入的记录值是否与当前插入的值一致
-                if (undo_log.tuple_test_ && 
+                if (undo_log.tuple_test_ &&
                     record.size == undo_log.tuple_test_->size &&
-                    memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0) {
-                    
+                    memcmp(record.data, undo_log.tuple_test_->data, record.size) == 0)
+                {
+
                     return true; // 发现冲突：另一个未提交事务插入了相同的记录
                 }
             }
         }
     }
-    
+
     return false;
 }
 
-bool TransactionManager::CheckCommitConflict(Transaction*txn){
+bool TransactionManager::CheckCommitConflict(Transaction *txn)
+{
     if (concurrency_mode_ != ConcurrencyMode::MVCC)
     {
         return false; // 非MVCC模式不检查提交冲突
     }
-    
+
     for (auto write_record : *txn->get_write_set())
     {
         Rid rid = write_record->GetRid();
         auto tab_name = write_record->GetTableName();
         auto fh = sm_manager_->fhs_.at(tab_name).get();
-        auto fd = fh ->GetFd();
-        auto version_link_opt = GetVersionLink(fd,rid);
+        auto fd = fh->GetFd();
+        auto version_link_opt = GetVersionLink(fd, rid);
         if (version_link_opt.has_value())
         {
             auto version_link = *version_link_opt;
@@ -983,7 +1056,7 @@ bool TransactionManager::CheckCommitConflict(Transaction*txn){
         }
     }
     //  在此处实现对以提交的delete 后insert
-    for(int i = 0; i < txn->GetUndoLogNum(); i++)
+    for (int i = 0; i < txn->GetUndoLogNum(); i++)
     {
         UndoLog log = txn->GetUndoLog(i);
         if (log.is_inserted_ && log.tuple_test_)
@@ -998,17 +1071,20 @@ bool TransactionManager::CheckCommitConflict(Transaction*txn){
                 for (size_t j = 0; j < other_txn->GetUndoLogNum(); j++)
                 {
                     auto other_log = other_txn->GetUndoLog(j);
-                    if(other_log.fd_==log.fd_){
-                        if (other_log.is_inserted_ && 
+                    if (other_log.fd_ == log.fd_)
+                    {
+                        if (other_log.is_inserted_ &&
                             other_log.tuple_test_ &&
                             log.tuple_test_->size == other_log.tuple_test_->size &&
-                            memcmp(log.tuple_test_->data, other_log.tuple_test_->data, log.tuple_test_->size) == 0&&other_log.ts_>txn->get_read_ts())
+                            memcmp(log.tuple_test_->data, other_log.tuple_test_->data, log.tuple_test_->size) == 0 && other_log.ts_ > txn->get_read_ts())
                         {
                             return true; // 存在冲突
                         }
-                        if(other_log.is_deleted_&&other_log.tuple_test_&&other_log.conditions_&&log.tuple_test_->size == other_log.tuple_test_->size&&other_log.ts_>txn->get_read_ts()){
-                            auto temp_record=std::make_unique<RmRecord>(*log.tuple_test_);
-                            if(check_Conditions(*other_log.conditions_,temp_record)==true){
+                        if (other_log.is_deleted_ && other_log.tuple_test_ && other_log.conditions_ && log.tuple_test_->size == other_log.tuple_test_->size && other_log.ts_ > txn->get_read_ts())
+                        {
+                            auto temp_record = std::make_unique<RmRecord>(*log.tuple_test_);
+                            if (check_Conditions(*other_log.conditions_, temp_record) == true)
+                            {
                                 return true; // 存在冲突
                             }
                         }

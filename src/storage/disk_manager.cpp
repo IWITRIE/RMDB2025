@@ -240,8 +240,13 @@ void DiskManager::close_file(int fd)
     {
         throw InternalError("File fail to close"); // 关闭文件失败，抛出异常
     }
-    fd2path_.erase(fd);   // 更新文件打开列表
-    path2fd_.erase(path); // 更新文件打开列表
+    auto it1 = fd2path_.find(fd);
+    auto it2 = path2fd_.find(path);
+    if (it1 != fd2path_.end())
+        fd2path_.erase(it1); // 更新文件打开列表
+    if (it2 != path2fd_.end())
+    // fd2path_.erase(fd);   // 更新文件打开列表
+    // path2fd_.erase(path); // 更新文件打开列表
     // 感觉这里不需要重制，打开的时候无法获取到fd2pageno_的值
     // fd2pageno_[fd].fetch_and(0); // 重置文件已分配页面个数
 

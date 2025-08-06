@@ -83,12 +83,6 @@ private:
     // for index
     std::unordered_set<std::string> tab_name_with_index_;
 
-    // 新增：RID到LSN链的映射，记录每个RID上按时间顺序的所有日志操作
-    std::unordered_map<Rid, std::vector<lsn_t>> rid_to_lsn_chain_;
-
-    // 新增：RID到当前LSN的映射，记录每个RID当前的最新LSN
-    std::unordered_map<Rid, lsn_t> rid_to_current_lsn_;
-
     int analyze_checkpoint();
     void analyze_process(LogRecord *log_record, PageId &page_id);
     void analyze_finish();
@@ -104,10 +98,6 @@ private:
     void undo_delete(DeleteLogRecord *delete_log);
     void undo_update(UpdateLogRecord *update_log);
 
-    void update_rid_lsn_chain(const Rid &rid, lsn_t lsn);
-    void set_record_current_lsn(const Rid &rid, lsn_t lsn); // 修改方法名
-    lsn_t get_record_current_lsn(const Rid &rid);           // 修改方法名
-    bool should_undo_operation(const Rid &rid, lsn_t log_lsn);
     void write_clr_and_update_lsn(LogRecord *original_log, const Rid &rid,
                                   const RmRecord &compensated_value, LogType original_op_type);
 
@@ -115,6 +105,7 @@ private:
     {
         printf("+-------- RecoveryManager --------+\n");
         printf("| ATT: %lu\n", att_.size());
+        printf("|   Txn ID -> Last LSN\n");
         for (auto &[txn_id, lsn] : att_)
         {
             printf("|   %d -> %d\n", txn_id, lsn);
@@ -145,8 +136,5 @@ private:
         dpt_.clear();
         lsn_mapping_.clear();
         tab_name_with_index_.clear();
-        
-        rid_to_lsn_chain_.clear();
-        rid_to_current_lsn_.clear(); 
     }
 };
