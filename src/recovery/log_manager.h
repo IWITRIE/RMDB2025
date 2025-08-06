@@ -28,7 +28,8 @@ enum LogType : int
     BEGIN,
     COMMIT,
     ABORT,
-    STATIC_CHECKPOINT
+    STATIC_CHECKPOINT,
+    CLR // 新增CLR类型
 };
 static std::string LogTypeStr[] = {
     "UPDATE",
@@ -37,8 +38,9 @@ static std::string LogTypeStr[] = {
     "BEGIN",
     "COMMIT",
     "ABORT",
-    // "CKPT", // add CKPT enum HQZ
-    "STATIC_CHECKPOINT"};
+    "STATIC_CHECKPOINT",
+    "CLR" // 新增CLR字符串
+};
 
 class LogRecord
 {
@@ -78,11 +80,12 @@ public:
         printf("log_tid: %ld\n", log_tid_);
         printf("prev_lsn: %d\n", prev_lsn_);
     }
-    void update_log_tot_len(){
-        //do nothing, base class
+    void update_log_tot_len()
+    {
+        // do nothing, base class
     }
 
-    virtual ~LogRecord() {} 
+    virtual ~LogRecord() {}
 };
 
 class BeginLogRecord : public LogRecord
@@ -466,7 +469,7 @@ public:
         printf("insert rid: %d, %d\n", rid_.page_no, rid_.slot_no);
         printf("table name: %s\n", table_name_);
     }
-    
+
     ~InsertLogRecord()
     {
         if (table_name_ != nullptr)
@@ -642,6 +645,130 @@ public:
     }
 };
 
+/**
+ * CLR (Compensation Log Record) 补偿日志记录
+ * 用于记录undo操作，避免重复undo
+ */
+class CLRLogRecord : public LogRecord
+{
+public:
+    RmRecord compensated_value_; // 补偿后的记录值
+    Rid rid_;                    // 记录位置
+    char *table_name_;           // 表名称
+    size_t table_name_size_;     // 表名称大小
+    lsn_t undo_next_lsn_;        // 指向下一个需要undo的LSN
+    LogType original_op_type_;   // 原始操作类型(INSERT/DELETE/UPDATE)
+
+    CLRLogRecord()
+    {
+        log_type_ = LogType::CLR;
+        lsn_ = INVALID_LSN;
+        log_tot_len_ = LOG_HEADER_SIZE;
+        log_tid_ = INVALID_TXN_ID;
+        prev_lsn_ = INVALID_LSN;
+        table_name_ = nullptr;
+        undo_next_lsn_ = INVALID_LSN;
+        original_op_type_ = LogType::BEGIN; // 默认值
+    }
+
+    CLRLogRecord(txn_id_t txn_id, const RmRecord &compensated_value, const Rid &rid,
+                 const std::string &table_name, lsn_t undo_next_lsn, LogType original_op_type)
+        : CLRLogRecord()
+    {
+        log_tid_ = txn_id;
+        compensated_value_ = compensated_value;
+        rid_ = rid;
+        undo_next_lsn_ = undo_next_lsn;
+        original_op_type_ = original_op_type;
+
+        log_tot_len_ += sizeof(int); // compensated_value_.size
+        log_tot_len_ += compensated_value_.size;
+        log_tot_len_ += sizeof(Rid);
+        log_tot_len_ += sizeof(lsn_t);   // undo_next_lsn_
+        log_tot_len_ += sizeof(LogType); // original_op_type_
+
+        table_name_size_ = table_name.length();
+        table_name_ = new char[table_name_size_];
+        memcpy(table_name_, table_name.c_str(), table_name_size_);
+        log_tot_len_ += sizeof(size_t) + table_name_size_;
+    }
+
+    void serialize(char *dest) const override
+    {
+        LogRecord::serialize(dest);
+        int offset = OFFSET_LOG_DATA;
+
+        // 序列化compensated_value_
+        memcpy(dest + offset, &compensated_value_.size, sizeof(int));
+        offset += sizeof(int);
+        memcpy(dest + offset, compensated_value_.data, compensated_value_.size);
+        offset += compensated_value_.size;
+
+        // 序列化rid_
+        memcpy(dest + offset, &rid_, sizeof(Rid));
+        offset += sizeof(Rid);
+
+        // 序列化undo_next_lsn_
+        memcpy(dest + offset, &undo_next_lsn_, sizeof(lsn_t));
+        offset += sizeof(lsn_t);
+
+        // 序列化original_op_type_
+        memcpy(dest + offset, &original_op_type_, sizeof(LogType));
+        offset += sizeof(LogType);
+
+        // 序列化table_name_
+        memcpy(dest + offset, &table_name_size_, sizeof(size_t));
+        offset += sizeof(size_t);
+        memcpy(dest + offset, table_name_, table_name_size_);
+    }
+
+    void deserialize(const char *src) override
+    {
+        LogRecord::deserialize(src);
+
+        // 反序列化compensated_value_
+        compensated_value_.Deserialize(src + OFFSET_LOG_DATA);
+        int offset = OFFSET_LOG_DATA + compensated_value_.size + sizeof(int);
+
+        // 反序列化rid_
+        rid_ = *reinterpret_cast<const Rid *>(src + offset);
+        offset += sizeof(Rid);
+
+        // 反序列化undo_next_lsn_
+        undo_next_lsn_ = *reinterpret_cast<const lsn_t *>(src + offset);
+        offset += sizeof(lsn_t);
+
+        // 反序列化original_op_type_
+        original_op_type_ = *reinterpret_cast<const LogType *>(src + offset);
+        offset += sizeof(LogType);
+
+        // 反序列化table_name_
+        table_name_size_ = *reinterpret_cast<const size_t *>(src + offset);
+        offset += sizeof(size_t);
+        table_name_ = new char[table_name_size_];
+        memcpy(table_name_, src + offset, table_name_size_);
+    }
+
+    void format_print() override
+    {
+        printf("CLR record\n");
+        LogRecord::format_print();
+        printf("compensated_value: %s\n", compensated_value_.data);
+        printf("rid: %d, %d\n", rid_.page_no, rid_.slot_no);
+        printf("undo_next_lsn: %d\n", undo_next_lsn_);
+        printf("original_op_type: %s\n", LogTypeStr[original_op_type_].c_str());
+        printf("table name: %s\n", table_name_);
+    }
+
+    ~CLRLogRecord()
+    {
+        if (table_name_ != nullptr)
+        {
+            delete[] table_name_;
+        }
+    }
+};
+
 /* 日志缓冲区，只有一个buffer，因此需要阻塞地去把日志写入缓冲区中 */
 
 class LogBuffer
@@ -668,6 +795,7 @@ public:
 class LogManager
 {
     friend class RecoveryManager;
+
 public:
     LogManager(DiskManager *disk_manager) { disk_manager_ = disk_manager; }
 
