@@ -62,6 +62,15 @@ start_server() {
     fi
 }
 
+# 获取当前时间戳（毫秒），兼容 macOS 和 Linux
+get_timestamp_ms() {
+    if command -v gdate >/dev/null 2>&1; then
+        gdate +%s%3N
+    else
+        date +%s%3N
+    fi
+}
+
 # 执行 load.sql
 run_load_sql() {
     if [ ! -f "$SCRIPT_DIR/$SQL_FILES_DIR/load.sql" ]; then
@@ -72,7 +81,7 @@ run_load_sql() {
     log_info "执行 load.sql ..."
     cd "$SCRIPT_DIR/rmdb_client/build"
 
-    local start_time=$(gdate +%s%3N)
+    local start_time=$(get_timestamp_ms)
 
     # 执行并收集输出
     local output
@@ -83,7 +92,7 @@ run_load_sql() {
         } | "./rmdb_client" 2>&1
     )
 
-    local end_time=$(gdate +%s%3N)
+    local end_time=$(get_timestamp_ms)
     local duration=$((end_time - start_time))
 
     # 输出到终端
@@ -106,6 +115,8 @@ stop_server() {
     if [ ! -z "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
         kill "$SERVER_PID"
         wait "$SERVER_PID" 2>/dev/null
+        # 杀死所有 rmdb 相关进程（可选，防止残留）
+        pkill -f "./bin/rmdb" 2>/dev/null
         log_info "服务端已停止"
     fi
 }
