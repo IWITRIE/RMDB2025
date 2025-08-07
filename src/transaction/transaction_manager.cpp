@@ -1121,13 +1121,13 @@ void TransactionManager::CleanupPageVersions(int fd, page_id_t page_no, timestam
             // 如果这个版本可以被清理（时间戳小于水位线）
             if (undo_log.ts_ < watermark && undo_log.ts_ != INVALID_TS) {
                 if (prev_valid_link.IsValid()) {
-                    Rid rid{page_no, slot_no};
+                    Rid rid(page_no, slot_no);
                     VersionUndoLink new_link{undo_log.prev_version_, version_link.in_progress_};
                     UpdateVersionLink(fd, rid, new_link);
                 } else {
                     // 更新版本链头
                     if (undo_log.prev_version_.IsValid()) {
-                        Rid rid{page_no, slot_no};
+                        Rid rid(page_no, slot_no);
                         VersionUndoLink new_link{undo_log.prev_version_, version_link.in_progress_};
                         UpdateVersionLink(fd, rid, new_link);
                     } else {

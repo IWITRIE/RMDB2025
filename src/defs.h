@@ -35,6 +35,9 @@ struct Rid
 {
     int page_no;
     int slot_no;
+    
+    Rid() : page_no(-1), slot_no(-1) {}
+    Rid(int p, int s) : page_no(p), slot_no(s) {}
 
     friend bool operator==(const Rid &x, const Rid &y)
     {
