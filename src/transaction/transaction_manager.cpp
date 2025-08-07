@@ -192,6 +192,7 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     log_manager->flush_log_to_disk();
     txn->set_state(TransactionState::COMMITTED);
     committed_map[txn->get_transaction_id()] = txn; // 添加到已提交事务表
+    // this->GarbageCollection();
 }
 
 /**
@@ -791,77 +792,6 @@ UndoLog TransactionManager::GetUndoLog(UndoLink link)
     return txn->GetUndoLog(link.prev_log_idx_);
 }
 
-/**
- * @brief 垃圾回收，清理不再需要的历史版本数据
- *
- * @details
- * 该函数用于在MVCC（多版本并发控制）模式下，定期或在系统空闲时清理所有对当前活跃事务不可见的历史版本链，释放内存空间，提升系统性能。
- *
- * 实现步骤如下：
- * 1. 仅在MVCC模式下执行垃圾回收，其他并发控制模式下直接返回。
- * 2. 获取当前水位线（watermark），即所有活跃事务的最小读时间戳。只有小于该时间戳的历史版本才可以被安全清理。
- * 3. 获取全局版本信息表（version_info_）的共享锁，遍历所有页面的版本信息。
- * 4. 对每个页面，释放全局锁并加页面级独占锁，遍历该页面下所有槽位的版本链：
- *    - 如果版本链的 in_progress_ 为 false（即对应事务已提交），且其 UndoLog 的时间戳小于水位线，则该版本链可以被安全清理。
- *    - 如果 UndoLog 已不存在（可能已被清理），也可以安全清理该版本链。
- *    - 满足上述条件则删除该槽位的版本链，否则保留。
- * 5. 页面处理完后，释放页面锁并重新获取全局锁，检查该页面是否还有版本链：
- *    - 如果页面下所有槽位的版本链都已被清理，则删除该页面的版本信息。
- *    - 否则继续遍历下一个页面。
- *
- */
-// void TransactionManager::GarbageCollection() {
-//     // 只有MVCC模式才需要垃圾回收
-//     if (concurrency_mode_ != ConcurrencyMode::MVCC) {
-//         return;
-//     }
-//     // 获取当前水位线（最小读时间戳）
-//     timestamp_t watermark = GetWatermark();
-//     // 获取版本信息的共享锁
-//     std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-//     // 遍历所有页面
-//     for (auto page_it = version_info_.begin(); page_it != version_info_.end();) {
-//         auto page_info = page_it->second;
-//         // 释放共享锁，获取页面的独占锁
-//         guard.unlock();
-//         std::unique_lock<std::shared_mutex> page_guard(page_info->mutex_);
-//         // 遍历页面中的所有槽位
-//         for (auto slot_it = page_info->prev_version_.begin(); slot_it != page_info->prev_version_.end();) {
-//             bool should_remove = false;
-//             // 获取版本链
-//             auto version_link = slot_it->second;
-//             // 如果版本链指向的事务已经提交且时间戳小于水位线，可以清理
-//             if (!version_link.in_progress_) {
-//                 // 获取版本链指向的UndoLog
-//                 auto undo_log_opt = GetUndoLogOptional(version_link.prev_);
-//                 if (undo_log_opt.has_value()) {
-//                     auto undo_log = *undo_log_opt;
-//                     // 如果UndoLog的时间戳小于水位线，可以清理
-//                     if (undo_log.ts_ < watermark) {
-//                         should_remove = true;
-//                     }
-//                 } else {
-//                     // 如果UndoLog不存在（可能已被清理），可以清理版本链
-//                     should_remove = true;
-//                 }
-//             }
-//             if (should_remove) {
-//                 slot_it = page_info->prev_version_.erase(slot_it);
-//             } else {
-//                 ++slot_it;
-//             }
-//         }
-//         // 重新获取版本信息的共享锁
-//         page_guard.unlock();
-//         guard.lock();
-//         // 如果页面中没有版本链了，可以删除页面信息
-//         if (page_info->prev_version_.empty()) {
-//             page_it = version_info_.erase(page_it);
-//         } else {
-//             ++page_it;
-//         }
-//     }
-// }
 
 /**
  * @brief 检查写入冲突
@@ -1155,4 +1085,163 @@ bool TransactionManager::IsTransactionStackEmpty()
 {
     std::stack<txn_id_t> &txn_stack = GetCurrentThreadTxnStack();
     return txn_stack.empty();
+}
+
+
+/**
+ * @brief 清理指定页面的历史版本
+ */
+void TransactionManager::CleanupPageVersions(int fd, page_id_t page_no, timestamp_t watermark) {
+    std::shared_lock<std::shared_mutex> version_lock(version_info_mutex_);
+    auto page_it = version_info_.find({fd, page_no});
+    if (page_it == version_info_.end()) {
+        return;
+    }
+    auto page_info = page_it->second;
+    version_lock.unlock();
+    
+    std::unique_lock<std::shared_mutex> page_lock(page_info->mutex_);
+    std::vector<slot_offset_t> slots_to_remove;
+    
+    // 遍历每个槽位的版本链
+    for (auto& [slot_no, version_link] : page_info->prev_version_) {
+        UndoLink current_link = version_link.prev_;
+        UndoLink prev_valid_link = {INVALID_TXN_ID, 0};
+        bool chain_cleaned = false;
+        
+        // 遍历版本链
+        while (current_link.IsValid()) {
+            auto undo_log_opt = GetUndoLogOptional(current_link);
+            if (!undo_log_opt.has_value()) {
+                break;
+            }
+            
+            auto undo_log = undo_log_opt.value();
+            
+            // 如果这个版本可以被清理（时间戳小于水位线）
+            if (undo_log.ts_ < watermark && undo_log.ts_ != INVALID_TS) {
+                if (prev_valid_link.IsValid()) {
+                    Rid rid{page_no, slot_no};
+                    VersionUndoLink new_link{undo_log.prev_version_, version_link.in_progress_};
+                    UpdateVersionLink(fd, rid, new_link);
+                } else {
+                    // 更新版本链头
+                    if (undo_log.prev_version_.IsValid()) {
+                        Rid rid{page_no, slot_no};
+                        VersionUndoLink new_link{undo_log.prev_version_, version_link.in_progress_};
+                        UpdateVersionLink(fd, rid, new_link);
+                    } else {
+                        chain_cleaned = true;
+                        break;
+                    }
+                }
+                current_link = undo_log.prev_version_;
+            } else {
+                // 保留这个版本
+                prev_valid_link = current_link;
+                current_link = undo_log.prev_version_;
+            }
+        }
+        // 修复：在 while 循环外部判断是否需要清理整个槽位
+        if (chain_cleaned) {
+            slots_to_remove.push_back(slot_no);
+        }
+    }
+    // 删除被清理的槽位
+    for (auto slot_no : slots_to_remove) {
+        page_info->prev_version_.erase(slot_no);
+    }
+}
+
+/**
+ * @brief 清理已提交事务的undo日志和映射表
+ */
+void TransactionManager::CleanupCommittedTransactions(timestamp_t watermark) {
+    std::unique_lock<std::shared_mutex> guard(txn_map_mutex_);
+    std::vector<txn_id_t> txns_to_cleanup;
+    // 查找可以清理的已提交事务
+    for (auto& [txn_id, txn] : committed_map) {
+        if (txn->get_commit_ts() < watermark && txn->get_commit_ts() != INVALID_TS) {
+            txns_to_cleanup.push_back(txn_id);
+        }
+    }
+    // 同时检查活跃事务映射表中已经提交/中止的事务
+    std::vector<txn_id_t> active_txns_to_cleanup;
+    for (auto& [txn_id, txn] : txn_map) {
+        TransactionState state = txn->get_state();
+        if (state == TransactionState::COMMITTED || state == TransactionState::ABORTED) {
+            // 对于已提交的事务，检查提交时间戳
+            if (state == TransactionState::COMMITTED) {
+                if (txn->get_commit_ts() < watermark && txn->get_commit_ts() != INVALID_TS) {
+                    active_txns_to_cleanup.push_back(txn_id);
+                }
+            } else {
+                // 对于已中止的事务，可以直接清理（因为它们不会被其他事务看到）
+                active_txns_to_cleanup.push_back(txn_id);
+            }
+        }
+    }
+    // 清理已提交事务映射表
+    for (auto txn_id : txns_to_cleanup) {
+        auto it = committed_map.find(txn_id);
+        if (it != committed_map.end()) {
+            delete it->second;
+            committed_map.erase(it);
+        }
+    }
+    // 清理活跃事务映射表中的已结束事务
+    for (auto txn_id : active_txns_to_cleanup) {
+        auto it = txn_map.find(txn_id);
+        if (it != txn_map.end()) {
+            // 如果事务还在committed_map中，不要重复删除
+            if (committed_map.find(txn_id) == committed_map.end()) {
+                delete it->second;
+            }
+            txn_map.erase(it);
+        }
+    }
+}
+
+/**
+ * @brief 完整的垃圾回收实现
+ */
+void TransactionManager::GarbageCollection() {
+    // 只有MVCC模式才需要垃圾回收
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
+        return;
+    }
+    timestamp_t watermark =  running_txns_.GetWatermark();
+    // 1. 清理版本链
+    std::unique_lock<std::shared_mutex> version_lock(version_info_mutex_);
+    std::vector<std::pair<int, page_id_t>> pages_to_clean;
+    for (auto& [page_key, page_info] : version_info_) {
+        pages_to_clean.push_back(page_key);
+    }
+    version_lock.unlock();
+    // 清理每个页面的版本链
+    for (auto& page_key : pages_to_clean) {
+        CleanupPageVersions(page_key.first, page_key.second, watermark);
+    }
+    // 2. 清理空的页面版本信息
+    CleanupEmptyPageVersions();
+    // 3. 清理已提交的事务和事务映射表
+    CleanupCommittedTransactions(watermark);
+}
+
+/**
+ * @brief 清理空的页面版本信息
+ */
+void TransactionManager::CleanupEmptyPageVersions() {
+    std::unique_lock<std::shared_mutex> version_lock(version_info_mutex_);
+    std::vector<std::pair<int, page_id_t>> empty_pages;
+    for (auto& [page_key, page_info] : version_info_) {
+        std::shared_lock<std::shared_mutex> page_lock(page_info->mutex_);
+        if (page_info->prev_version_.empty()) {
+            empty_pages.push_back(page_key);
+        }
+    }
+    // 删除空的页面版本信息
+    for (auto& page_key : empty_pages) {
+        version_info_.erase(page_key);
+    }
 }

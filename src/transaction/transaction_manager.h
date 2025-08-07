@@ -211,4 +211,19 @@ public:
     txn_id_t GetTopTransaction();
     // 检查事务栈是否为空
     bool IsTransactionStackEmpty();
+
+private:
+    /**
+     * @brief 清理指定页面的历史版本
+     */
+    void CleanupPageVersions(int fd, page_id_t page_no, timestamp_t watermark);
+    
+    /**
+     * @brief 清理已提交事务的undo日志
+     */
+    void CleanupCommittedTransactions(timestamp_t watermark);
+     /**
+     * @brief 清理空的页面版本信息
+     */
+    void CleanupEmptyPageVersions();
 };
