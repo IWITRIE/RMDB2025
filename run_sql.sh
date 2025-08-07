@@ -94,6 +94,15 @@ stop_server() {
     fi
 }
 
+_date_cmd() {
+  command -v gdate >/dev/null 2>&1 && echo gdate \
+    || echo "$(brew --prefix coreutils)/libexec/gnubin/gdate"
+}
+
+timestamp_ms() {
+  $(_date_cmd) +%s%3N
+}
+
 # 执行单个SQL文件
 run_sql_file() {
     local sql_file=$1
@@ -113,14 +122,23 @@ run_sql_file() {
     # 执行SQL并计时
     echo -e "${YELLOW}执行结果:${NC}"
     cd "$PROJECT_ROOT/rmdb_client/build"
-    local start_time=$(date +%s%3N)
+    # local start_time=$(date +%s%3N)
+    # 开始计时
+    start_time=$(timestamp_ms)
+    
     {
         cat "$sql_file"
         echo "exit;"
     } | ./rmdb_client 2>&1
-    local end_time=$(date +%s%3N)
-    local duration=$((end_time - start_time))
+    # local end_time=$(date +%s%3N)
+    # local duration=$((end_time - start_time))
+    # echo -e "${BLUE}本文件执行耗时: ${duration} ms${NC}"
+    
+    # 结束计时并输出
+    end_time=$(timestamp_ms)
+    duration=$((end_time - start_time))
     echo -e "${BLUE}本文件执行耗时: ${duration} ms${NC}"
+
     echo
 }
 
