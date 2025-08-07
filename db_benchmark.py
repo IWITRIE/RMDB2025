@@ -235,6 +235,9 @@ def evaluate_db(pairs: List[Tuple[int, int]]):
 
         if fail:
             bad.append((w_id, d_id, fail))
+            print(f"❌ 规则校验失败 (w_id={w_id}, d_id={d_id}):")
+            for f in fail:
+                print("  -", f)
 
     if not bad:
         print(f"🎉 在线 DB：{len(pairs)} 组全部通过")
