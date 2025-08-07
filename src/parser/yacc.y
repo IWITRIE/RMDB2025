@@ -559,7 +559,7 @@ col:
             $$->aggr_type = $1;
         } else {
             // 其它聚合函数如 sum(1) 仍然按原样处理
-            $$ = std::make_shared<Col>("", std::to_string($3));
+            $$ = std::make_shared<Col>("", std::to_string($4));
             $$->aggr_type = $1;
         }
     }
@@ -571,7 +571,7 @@ col:
             $$->aggr_type = $1;
         } else {
             // 其它聚合函数如 sum(1) 仍然按原样处理
-            $$ = std::make_shared<Col>("", std::to_string($3));
+            $$ = std::make_shared<Col>("", std::to_string($4));
             $$->aggr_type = $1;
         }
     }
@@ -773,7 +773,7 @@ opt_limit:
     |
     LIMIT '+' VALUE_INT
     {
-        $$ = $2;
+        $$ = $3;
     }
     ;
 
