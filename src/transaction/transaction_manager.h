@@ -118,6 +118,7 @@ public:
 
     static std::unordered_map<txn_id_t, Transaction *> txn_map; // 全局事务表，存放事务ID与事务对象的映射关系
     static std::unordered_map<txn_id_t, Transaction *> committed_map; // 全局已提交事务表，存放事务ID与已提交事务对象的映射关系
+    std::atomic<size_t> txn_count{}; // 全局commit 计数器用于判断是否清空版本链
     std::shared_mutex txn_map_mutex_;
     /** ------------------------以下函数仅可能在MVCC当中使用------------------------------------------*/
 
@@ -162,7 +163,6 @@ public:
                                           const RmRecord &record);
     bool CheckCommitConflict(Transaction *txn);
 
-    bool CheckDeleteInsertConflict(Transaction*txn);
 
     struct PageVersionInfo
     {
@@ -212,18 +212,4 @@ public:
     // 检查事务栈是否为空
     bool IsTransactionStackEmpty();
 
-private:
-    /**
-     * @brief 清理指定页面的历史版本
-     */
-    void CleanupPageVersions(int fd, page_id_t page_no, timestamp_t watermark);
-    
-    /**
-     * @brief 清理已提交事务的undo日志
-     */
-    void CleanupCommittedTransactions(timestamp_t watermark);
-     /**
-     * @brief 清理空的页面版本信息
-     */
-    void CleanupEmptyPageVersions();
 };

@@ -65,6 +65,8 @@ class DiskManager {
 
     int get_file_fd(const std::string &file_name);
 
+    std::string fd2filename(int fd) ;
+
     /*日志操作*/
     int read_log(char *log_data, int size, int offset);
 
