@@ -1172,7 +1172,22 @@ void TransactionManager::GarbageCollection() {
     // 查找可以清理的已提交事务
     for (auto& [txn_id, txn] : committed_map) {
         if (txn->get_commit_ts() < watermark && txn->get_commit_ts() != INVALID_TS) {
-            txns_to_cleanup.push_back(txn_id);
+            bool in_use = false;
+            for (auto& [thread_id, txn_stack] : thread_txn_stacks_) {
+                std::stack<txn_id_t> temp_stack = txn_stack;
+                while (!temp_stack.empty()) {
+                    if (temp_stack.top() == txn_id) {
+                        in_use = true;
+                        break;
+                    }
+                    temp_stack.pop();
+                }
+                if (in_use) break;
+            }
+            
+            if (!in_use) {
+                txns_to_cleanup.push_back(txn_id);
+            }
         }
     }
     
