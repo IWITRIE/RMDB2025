@@ -1117,6 +1117,12 @@ void TransactionManager::GarbageCollection() {
                 auto undo_log = undo_log_opt.value();
                 // 如果这个版本可以被清理（时间戳小于水位线）
                 if (undo_log.ts_ < watermark && undo_log.ts_ != INVALID_TS) {
+                    if(undo_log.is_deleted_){
+                        auto dm =sm_manager_->get_disk_manager();
+                        auto tabname = dm->fd2filename(undo_log.fd_);
+                        auto fh = sm_manager_->fhs_.at(tabname).get();
+                        fh->delete_record(undo_log.rid_, nullptr);
+                    }
                     if (prev_valid_link.IsValid()) {
                         Rid rid{page_key.second, slot_no};
                         VersionUndoLink new_link{undo_log.prev_version_, version_link.in_progress_};
