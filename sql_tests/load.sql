@@ -1,12 +1,12 @@
-DROP TABLE  warehouse;
-DROP TABLE  customer;
-DROP TABLE  history;
-DROP TABLE  stock;
-DROP TABLE  district;
-DROP TABLE  item;
-DROP TABLE  new_orders;
-DROP TABLE  order_line;
-DROP TABLE  orders;
+-- DROP TABLE  warehouse;
+-- DROP TABLE  customer;
+-- DROP TABLE  history;
+-- DROP TABLE  stock;
+-- DROP TABLE  district;
+-- DROP TABLE  item;
+-- DROP TABLE  new_orders;
+-- DROP TABLE  order_line;
+-- DROP TABLE  orders;
 
 CREATE TABLE warehouse (w_id INT, w_name CHAR(50), w_street_1 CHAR(50), w_street_2 CHAR(50), w_city CHAR(50), w_state CHAR(50), w_zip CHAR(20), w_tax FLOAT, w_ytd FLOAT);
 CREATE TABLE customer (c_id INT, c_d_id INT, c_w_id INT, c_first CHAR(30), c_middle CHAR(2), c_last CHAR(25), c_street_1 CHAR(40), c_street_2 CHAR(40), c_city CHAR(40), c_state CHAR(4), c_zip CHAR(25), c_phone CHAR(20), c_since datetime, c_credit CHAR(4), c_credit_lim INT, c_discount FLOAT, c_balance FLOAT, c_ytd_payment FLOAT, c_payment_cnt INT, c_delivery_cnt INT, c_data CHAR(100));
