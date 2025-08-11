@@ -1132,7 +1132,13 @@ void TransactionManager::GarbageCollection() {
                         if (undo_log.prev_version_.IsValid()) {
                             Rid rid{page_key.second, slot_no};
                             VersionUndoLink new_link{undo_log.prev_version_, version_link.in_progress_};
+                            // 注意：这里需要暂时释放锁来调用UpdateVersionLink
+                            page_guard.unlock();
+                            version_lock.unlock();
                             UpdateVersionLink(page_key.first, rid, new_link);
+                            version_lock.lock();
+                            page_guard.lock();
+                            break; // 重新开始遍历
                         } else {
                             chain_cleaned = true;
                             break;
@@ -1169,6 +1175,7 @@ void TransactionManager::GarbageCollection() {
     // 清理已提交事务映射表
     for (auto txn_id : txns_to_cleanup) {
         auto it = committed_map.find(txn_id);
+
         if (it != committed_map.end()) {
             committed_map.erase(it);
         }
@@ -1176,8 +1183,9 @@ void TransactionManager::GarbageCollection() {
         if (itor != txn_map.end()) {
             txn_map.erase(itor);
         }
-        if(it->second) {
-            delete it->second; // 删除事务对象
+        auto del_ptr = it->second;
+        if(del_ptr) {
+            delete del_ptr; // 删除事务对象
         }
     }
 }
