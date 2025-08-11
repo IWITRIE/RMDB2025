@@ -35,6 +35,12 @@ private:
     bool is_end_ = false; // 这里定义一个标记如果是恒假的条件需要额外的判断flo < 18815.829887 and flo >= 18824.323332
 
 public:
+    std::vector<Condition> conds() { return conds_; }
+
+    std::string tab_name()
+    {
+        return tab_name_;
+    }
     /**
      * HQZ: 这个是IndexScan的构造函数
      * @param {SmManager *} sm_manager是系统管理器
@@ -684,4 +690,6 @@ private:
         }
         return 0; // 全部相等
     }
+
+    
 };

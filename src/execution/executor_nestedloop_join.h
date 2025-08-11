@@ -36,6 +36,7 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
         right_executor_ = std::move(right);
         tuple_len_ = left_executor_->tupleLen() + right_executor_->tupleLen();
         cols_ = left_executor_->cols();
+        
         auto right_cols = right_executor_->cols();
         for (auto &col : right_cols) {
             col.offset += left_executor_->tupleLen();
@@ -66,6 +67,7 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
         is_end_=false;
         left_executor_->beginTuple();
         while(!left_executor_->is_end()){
+            // 这里是每次都重新扫描一次右表
             right_executor_->beginTuple();
             while(!right_executor_->is_end()){
                 auto rec_left = left_executor_->Next();

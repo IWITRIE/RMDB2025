@@ -41,6 +41,13 @@ private:
     SmManager *sm_manager_;
 
 public:
+    std::vector<Condition> conds() { return conds_; }
+
+    std::string tab_name()
+    {
+        return tab_name_;
+    }
+    
     SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context,bool is_parent_delete=false)
     {
         sm_manager_ = sm_manager;
@@ -143,4 +150,5 @@ public:
     };
 
     size_t tupleLen() const override { return len_; }
+    
 };
