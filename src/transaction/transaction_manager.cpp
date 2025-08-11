@@ -1175,15 +1175,17 @@ void TransactionManager::GarbageCollection() {
     // 清理已提交事务映射表
     for (auto txn_id : txns_to_cleanup) {
         auto it = committed_map.find(txn_id);
+        Transaction *del_ptr = nullptr;
 
         if (it != committed_map.end()) {
+            del_ptr = it->second; // 保存要删除的事务指针
             committed_map.erase(it);
         }
         auto itor = txn_map.find(txn_id);
         if (itor != txn_map.end()) {
             txn_map.erase(itor);
         }
-        auto del_ptr = it->second;
+        // auto del_ptr = it->second;
         if(del_ptr) {
             delete del_ptr; // 删除事务对象
         }
