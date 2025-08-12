@@ -24,9 +24,13 @@ See the Mulan PSL v2 for more details. */
  * 这个是顺序扫描的执行器
  * 这个执行器会扫描整个表，返回符合条件的记录
  */
+// 前置声明，让下面的 friend 生效
+class IndexScanExecutor;
 
 class SeqScanExecutor : public AbstractExecutor
 {
+friend class IndexScanExecutor; // 允许SeqIndexScanExecutor访问私有成员
+
 private:
     std::string tab_name_;             // 表的名称
     std::vector<Condition> conds_;     // scan的条件，原始条件
@@ -40,6 +44,12 @@ private:
     SmManager *sm_manager_;
 
 public:
+    std::vector<Condition> conds() { return conds_; }
+
+    std::string tab_name()
+    {
+        return tab_name_;
+    }
     SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context)
     {
         sm_manager_ = sm_manager;
@@ -141,4 +151,5 @@ public:
     };
 
     size_t tupleLen() const override { return len_; }
+    
 };

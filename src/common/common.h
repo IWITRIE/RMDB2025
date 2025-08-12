@@ -570,6 +570,38 @@ struct Condition : public Expr
         }
         return false; // 不应该到这
     }
+    
+    void reverse_op(){
+        switch (op)
+        {
+        case OP_EQ:
+            op = OP_EQ;
+            break;
+        case OP_NE:
+            op = OP_NE;
+            break;
+        case OP_LT:
+            op = OP_GT;
+            break;
+        case OP_GT:
+            op = OP_LT;
+            break;
+        case OP_LE:
+            op = OP_GE;
+            break;
+        case OP_GE:
+            op = OP_LE;
+            break;
+        default:
+            throw InternalError("Unknown comparison operator");
+        }
+    }
+
+    inline bool operator == (const Condition &other) const
+    {
+        return lhs_col == other.lhs_col && op == other.op && is_rhs_val == other.is_rhs_val &&
+               (is_rhs_val ? rhs_val == other.rhs_val : rhs_col == other.rhs_col);
+    }
 };
 
 // update 的set 值

@@ -8,6 +8,7 @@
 #include "execution_defs.h"
 #include "execution_manager.h"
 #include "executor_abstract.h"
+#include "executor_seq_scan.h"
 #include "common/condition.h"
 #include "index/ix.h"
 #include "system/sm.h"
@@ -35,6 +36,158 @@ private:
     bool is_end_ = false; // 这里定义一个标记如果是恒假的条件需要额外的判断flo < 18815.829887 and flo >= 18824.323332
 
 public:
+    std::vector<Condition> conds() { return conds_; }
+
+    std::string tab_name()
+    {
+        return tab_name_;
+    }
+    
+    /**
+     * HP: 实现一个scan到indexscan的升级函数
+     * 这里已经做了友元处理
+     * @param {SeqScanExecutor *} seq_scan_executor 是顺序扫描的执行器
+     * @param {std::vector<Condition>} conds 是IndexScan的条件,这里是原本的SeqScanExecutor的条件 加 join中的部分条件
+     */
+    IndexScanExecutor(SeqScanExecutor *seq_scan_executor, std::vector<Condition> conds, std::vector<std::string> index_col_names)
+    {
+        sm_manager_ = seq_scan_executor->sm_manager_;
+        tab_name_ = seq_scan_executor->tab_name_;
+        tab_meta_ = sm_manager_->db_.get_table(tab_name_);
+        index_col_names_ = index_col_names;
+        fh_ = seq_scan_executor->fh_;
+        cols_ = seq_scan_executor->cols_;
+        len_ = seq_scan_executor->len_;
+        context_ = seq_scan_executor->context_;
+
+        index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
+        conds_ = conds;
+
+        for (auto &cond : conds)
+        {
+            // 设置左列的元数据迭代器
+            auto lhs_pos = std::find_if(cols_.begin(), cols_.end(),
+                                        [&](const ColMeta &col)
+                                        { return col.name == cond.lhs_col.col_name; });
+            if (lhs_pos != cols_.end())
+            {
+                cond.lhs_colmeta_iter = lhs_pos;
+            }
+
+            // 如果右边也是列，设置右列的元数据迭代器
+            if (!cond.is_rhs_val)
+            {
+                auto rhs_pos = std::find_if(cols_.begin(), cols_.end(),
+                                            [&](const ColMeta &col)
+                                            { return col.name == cond.rhs_col.col_name; });
+                if (rhs_pos != cols_.end())
+                {
+                    cond.rhs_colmeta_iter = rhs_pos;
+                }
+            }
+        }
+        for (auto cond : conds)
+        {
+            // 如果在Index_col_names_说明需要使用索引调用
+            // 4. 实现列名到条件的映射
+            auto it = std::find(index_col_names_.begin(), index_col_names_.end(), cond.lhs_col.col_name);
+            if (it != index_col_names_.end() && cond.op != OP_NE)
+            {
+                // 就把这个cond放到use_index_conds_中
+                use_index_conds_.push_back(cond);
+                col2conds_[*it].push_back(cond); // 支持多条件
+                // 因为要确保大于和小于时不会返回等于的记录，所以需要将条件在不需要索引查找的添加
+                if (cond.op == OP_LT || cond.op == OP_GT)
+                {
+                    unuse_index_conds_.push_back(cond);
+                }
+            }
+            else
+            {
+                unuse_index_conds_.push_back(cond);
+            }
+        }
+        conds_ = conds;
+        // 在这里添加对恒假条件的判断
+        if (check_contradictory_conditions())
+        {
+            is_end_ = true;
+        }
+    }
+    
+    /**
+     * HP: 实现一个scan到indexscan的升级函数
+     * 这里已经做了友元处理
+     * @param {SeqScanExecutor *} seq_scan_executor 是顺序扫描的执行器
+     * @param {std::vector<Condition>} conds 是IndexScan的条件,这里是原本的SeqScanExecutor的条件 加 join中的部分条件
+     */
+    IndexScanExecutor(IndexScanExecutor *Index_scan_executor, std::vector<Condition> conds, std::vector<std::string> index_col_names)
+    {
+        sm_manager_ = Index_scan_executor->sm_manager_;
+        tab_name_ = Index_scan_executor->tab_name_;
+        tab_meta_ = sm_manager_->db_.get_table(tab_name_);
+        index_col_names_ = index_col_names;
+        fh_ = Index_scan_executor->fh_;
+        cols_ = Index_scan_executor->cols_;
+        len_ = Index_scan_executor->len_;
+        context_ = Index_scan_executor->context_;
+
+        index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
+        conds_ = conds;
+
+        for (auto &cond : conds)
+        {
+            // 设置左列的元数据迭代器
+            auto lhs_pos = std::find_if(cols_.begin(), cols_.end(),
+                                        [&](const ColMeta &col)
+                                        { return col.name == cond.lhs_col.col_name; });
+            if (lhs_pos != cols_.end())
+            {
+                cond.lhs_colmeta_iter = lhs_pos;
+            }
+
+            // 如果右边也是列，设置右列的元数据迭代器
+            if (!cond.is_rhs_val)
+            {
+                auto rhs_pos = std::find_if(cols_.begin(), cols_.end(),
+                                            [&](const ColMeta &col)
+                                            { return col.name == cond.rhs_col.col_name; });
+                if (rhs_pos != cols_.end())
+                {
+                    cond.rhs_colmeta_iter = rhs_pos;
+                }
+            }
+        }
+        for (auto cond : conds)
+        {
+            // 如果在Index_col_names_说明需要使用索引调用
+            // 4. 实现列名到条件的映射
+            auto it = std::find(index_col_names_.begin(), index_col_names_.end(), cond.lhs_col.col_name);
+            if (it != index_col_names_.end() && cond.op != OP_NE)
+            {
+                // 就把这个cond放到use_index_conds_中
+                use_index_conds_.push_back(cond);
+                col2conds_[*it].push_back(cond); // 支持多条件
+                // 因为要确保大于和小于时不会返回等于的记录，所以需要将条件在不需要索引查找的添加
+                if (cond.op == OP_LT || cond.op == OP_GT)
+                {
+                    unuse_index_conds_.push_back(cond);
+                }
+            }
+            else
+            {
+                unuse_index_conds_.push_back(cond);
+            }
+        }
+        conds_ = conds;
+        // 在这里添加对恒假条件的判断
+        if (check_contradictory_conditions())
+        {
+            is_end_ = true;
+        }
+    }
+    
+    
     /**
      * HQZ: 这个是IndexScan的构造函数
      * @param {SmManager *} sm_manager是系统管理器
@@ -684,4 +837,6 @@ private:
         }
         return 0; // 全部相等
     }
+
+    
 };

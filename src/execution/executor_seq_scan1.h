@@ -19,9 +19,7 @@ See the Mulan PSL v2 for more details. */
 #include "common/condition.h"
 
 /**
- * HP小帅
- * 这个是顺序扫描的执行器
- * 这个执行器会扫描整个表，返回符合条件的记录
+ * 这个文件没有用到
  */
 
 class IndexScanExecutor : public AbstractExecutor
