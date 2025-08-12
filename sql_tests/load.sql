@@ -1,3 +1,13 @@
+DROP TABLE  warehouse;
+DROP TABLE  customer;
+DROP TABLE  history;
+DROP TABLE  stock;
+DROP TABLE  district;
+DROP TABLE  item;
+DROP TABLE  new_orders;
+DROP TABLE  order_line;
+DROP TABLE  orders;
+
 CREATE TABLE warehouse (w_id INT, w_name CHAR(50), w_street_1 CHAR(50), w_street_2 CHAR(50), w_city CHAR(50), w_state CHAR(50), w_zip CHAR(20), w_tax FLOAT, w_ytd FLOAT);
 CREATE TABLE customer (c_id INT, c_d_id INT, c_w_id INT, c_first CHAR(30), c_middle CHAR(2), c_last CHAR(25), c_street_1 CHAR(40), c_street_2 CHAR(40), c_city CHAR(40), c_state CHAR(4), c_zip CHAR(25), c_phone CHAR(20), c_since datetime, c_credit CHAR(4), c_credit_lim INT, c_discount FLOAT, c_balance FLOAT, c_ytd_payment FLOAT, c_payment_cnt INT, c_delivery_cnt INT, c_data CHAR(100));
 CREATE TABLE history (h_c_id INT, h_c_d_id INT, h_c_w_id INT, h_d_id INT, h_w_id INT, h_date datetime, h_amount FLOAT, h_data CHAR(100));
@@ -79,7 +89,7 @@ update customer set c_balance=11.5 where c_w_id=1 and c_d_id=1 and c_id=1;
 
 insert into history values(3002, 1, 1, 1, 1, '2025-08-01 17:40:59', 11.5,'XwT8nSbFmr4n5Mel0l54co0p');
 
-
+-- 时间相对长
 select min(no_o_id) as min_o_id from new_orders where no_d_id=1 and no_w_id=1;
 
 delete from new_orders where no_o_id=2101 and no_d_id=1 and no_w_id=1;
@@ -94,13 +104,16 @@ select sum(ol_amount) as sum_amount from order_line where ol_o_id=3001 and ol_d_
 
 update customer set c_balance=10.7, c_delivery_cnt=c_delivery_cnt+1 where c_id=1 and c_d_id=1 and c_w_id=1;
 
-
+-- 时间相对较长
 select count(c_id) as count_c_id from customer where c_w_id=1 and c_d_id=1 and c_last='BARRBARRBARR';
 
 select c_balance, c_first, c_middle, c_last from customer where c_w_id=1 and c_d_id=1 and c_last='BARRBARRBARR' order by c_first;
 
+-- ----------------
+-- select c_balance, c_first, c_middle, c_last from customer where c_w_id=1 and c_d_id=1;
 
-select c_balance, c_first, c_middle, c_last from customer where c_w_id=1 and c_d_id=1 and c_id=1;
+-- select c_balance, c_first, c_middle, c_last from customer where c_w_id=1 and c_d_id=1 order by c_id;
+-- -----------------
 
 select o_id, o_entry_d, o_carrier_id from orders where o_w_id=1 and o_d_id=1 and o_c_id=1 and o_id=3001;
 
