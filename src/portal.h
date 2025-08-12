@@ -100,7 +100,7 @@ public:
 
             case T_Update:
             {
-                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context,true);
+                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context);
                 std::vector<Rid> rids;
                 for (scan->beginTuple(); !scan->is_end(); scan->nextTuple())
                 {
@@ -113,7 +113,7 @@ public:
             }
             case T_Delete:
             {
-                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context,true);
+                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context);
                 std::vector<Rid> rids;
                 for (scan->beginTuple(); !scan->is_end(); scan->nextTuple())
                 {
@@ -369,7 +369,7 @@ public:
     }
 
     // 计划转执行器
-    std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context,bool is_parent_delete=false)
+    std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context)
     {
         if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan))
         {
@@ -430,7 +430,7 @@ public:
         {
             if (x->tag == T_SeqScan)
             {
-                return std::make_unique<SeqScanExecutor>(sm_manager_, x->tab_name_, x->conds_, context, is_parent_delete);
+                return std::make_unique<SeqScanExecutor>(sm_manager_, x->tab_name_, x->conds_, context);
             }
             else
             {

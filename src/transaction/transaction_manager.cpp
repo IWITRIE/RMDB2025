@@ -117,13 +117,13 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     // }
 
     // 检查写入冲突
-    if (concurrency_mode_ == ConcurrencyMode::MVCC)
-    {
-        if (CheckCommitConflict(txn))
-        {
-            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
-        }
-    }
+    // if (concurrency_mode_ == ConcurrencyMode::MVCC)
+    // {
+    //     if (CheckCommitConflict(txn))
+    //     {
+    //         throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+    //     }
+    // }
     CommitLogRecord log_record(txn->get_transaction_id());
     log_record.prev_lsn_ = txn->get_prev_lsn();
     auto curr_lsn = log_manager->add_log_to_buffer(&log_record);
@@ -172,14 +172,37 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                 fh->update_file_cnt_ts(commit_ts);
             }
         }
+        auto lock_set = txn->get_lock_set();
+        while (!lock_set->empty()) {
+            auto it = lock_set->begin();
+            LockDataId lock_id = *it;
+            
+            // 先从集合中移除，避免unlock函数内部修改集合
+            lock_set->erase(it);
+            
+            try {
+                lock_manager_->unlock(txn, lock_id);
+            } catch (const std::exception& e) {
+                std::cerr << "Failed to unlock: " << e.what() << std::endl;
+            }
+        }
     }
     else
     {
         // 2PL: 释放所有锁
-        for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
-        {
-            lock_manager_->unlock(txn, *itor);
-            itor = txn->get_lock_set()->erase(itor);
+        auto lock_set = txn->get_lock_set();
+        while (!lock_set->empty()) {
+            auto it = lock_set->begin();
+            LockDataId lock_id = *it;
+            
+            // 先从集合中移除，避免unlock函数内部修改集合
+            lock_set->erase(it);
+            
+            try {
+                lock_manager_->unlock(txn, lock_id);
+            } catch (const std::exception& e) {
+                std::cerr << "Failed to unlock: " << e.what() << std::endl;
+            }
         }
     }
 
@@ -421,6 +444,21 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
             delete *itor;
             itor = txn->get_write_set()->erase(itor);
         }
+                // 2PL: 释放所有锁
+        auto lock_set = txn->get_lock_set();
+        while (!lock_set->empty()) {
+            auto it = lock_set->begin();
+            LockDataId lock_id = *it;
+            
+            // 先从集合中移除，避免unlock函数内部修改集合
+            lock_set->erase(it);
+            
+            try {
+                lock_manager_->unlock(txn, lock_id);
+            } catch (const std::exception& e) {
+                std::cerr << "Failed to unlock: " << e.what() << std::endl;
+            }
+        }
     }
     else
     {
@@ -445,10 +483,19 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         }
 
         // 释放所有锁
-        for (auto it = txn->get_lock_set()->begin(); it != txn->get_lock_set()->end();)
-        {
-            lock_manager_->unlock(txn, *it);
-            it = txn->get_lock_set()->erase(it);
+        auto lock_set = txn->get_lock_set();
+        while (!lock_set->empty()) {
+            auto it = lock_set->begin();
+            LockDataId lock_id = *it;
+            
+            // 先从集合中移除，避免unlock函数内部修改集合
+            lock_set->erase(it);
+            
+            try {
+                lock_manager_->unlock(txn, lock_id);
+            } catch (const std::exception& e) {
+                std::cerr << "Failed to unlock: " << e.what() << std::endl;
+            }
         }
     }
 
@@ -1172,7 +1219,22 @@ void TransactionManager::GarbageCollection() {
     // 查找可以清理的已提交事务
     for (auto& [txn_id, txn] : committed_map) {
         if (txn->get_commit_ts() < watermark && txn->get_commit_ts() != INVALID_TS) {
-            txns_to_cleanup.push_back(txn_id);
+            bool in_use = false;
+            for (auto& [thread_id, txn_stack] : thread_txn_stacks_) {
+                std::stack<txn_id_t> temp_stack = txn_stack;
+                while (!temp_stack.empty()) {
+                    if (temp_stack.top() == txn_id) {
+                        in_use = true;
+                        break;
+                    }
+                    temp_stack.pop();
+                }
+                if (in_use) break;
+            }
+            
+            if (!in_use) {
+                txns_to_cleanup.push_back(txn_id);
+            }
         }
     }
     
