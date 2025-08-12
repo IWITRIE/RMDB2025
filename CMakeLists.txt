@@ -14,7 +14,7 @@ set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O0 -g")
 
 # # 指定 Homebrew 安装的 bison 路径
 #wym
-set(BISON_EXECUTABLE "/opt/homebrew/opt/bison/bin/bison")
+# set(BISON_EXECUTABLE "/opt/homebrew/opt/bison/bin/bison")
 #小帅HP
 # set(BISON_EXECUTABLE "/usr/local/Cellar/bison/3.8.2/bin/bison")
 
