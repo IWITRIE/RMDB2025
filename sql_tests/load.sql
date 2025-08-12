@@ -15,7 +15,7 @@ CREATE TABLE stock (s_i_id INT, s_w_id INT, s_quantity INT, s_dist_01 CHAR(30), 
 CREATE TABLE district (d_id INT, d_w_id INT, d_name CHAR(30), d_street_1 CHAR(30), d_street_2 CHAR(30), d_city CHAR(30), d_state CHAR(2), d_zip CHAR(15), d_tax FLOAT, d_ytd FLOAT, d_next_o_id INT);
 CREATE TABLE item (i_id INT, i_im_id INT, i_name CHAR(30), i_price FLOAT, i_data CHAR(50));
 CREATE TABLE new_orders (no_o_id INT, no_d_id INT, no_w_id INT);
-CREATE TABLE order_line (ol_o_id INT, ol_d_id INT, ol_w_id INT, ol_number INT, ol_i_id INT, ol_supply_W_id INT, ol_delivery_d datetime, ol_quantity INT, ol_amount FLOAT, ol_dist_info CHAR(50));
+CREATE TABLE order_line (ol_o_id INT, ol_d_id INT, ol_w_id INT, ol_number INT, ol_i_id INT, ol_supply_W_id INT, ol_delivery_d datetime, ol_quantity INT, ol_amount FLOAT, ol_dist_info CHAR(30));
 CREATE TABLE orders (o_id INT, o_d_id INT, o_w_id INT, o_c_id INT, o_entry_d datetime, o_carrier_id INT, o_ol_cnt INT, o_all_local INT);
 
 load ../../src/test/performance_test/table_data/warehouse.csv into warehouse;
@@ -35,7 +35,7 @@ create index stock (s_i_id, s_w_id);
 create index item (i_id);
 create index new_orders (no_o_id, no_d_id, no_w_id);
 create index orders (o_id, o_d_id, o_w_id);
-create index order_line (ol_o_id, ol_d_id, ol_w_id, ol_number);
+create index order_line (ol_o_id, ol_d_id, ol_w_id);
 create index history (h_c_id, h_c_d_id, h_c_w_id,h_d_id, h_w_id);
 
 
@@ -67,7 +67,7 @@ select s_quantity, s_data, s_dist_01, s_dist_02, s_dist_03, s_dist_04, s_dist_05
 
 UPDATE stock SET s_quantity=44 where s_i_id = 1 and s_w_id = 1;
 
-insert into order_line values (3001,1,1,1,1, 1, '2025-08-01 17:41:07', 5, 0.5, '9sdBcaMUmFtTDgsWOOu53Jjk');
+insert into order_line values (3001,1, 1, 1,1, 1, '2025-08-01 17:41:07', 5, 0.5, '9sdBcaMUmFtTDgsWOOu53Jjk');
 
 -- h_amount = 0.5
 
@@ -99,7 +99,7 @@ select c_first, c_middle, c_last, c_street_1, c_street_2, c_city, c_state, c_zip
 
 update customer set c_balance=11.5 where c_w_id=1 and c_d_id=1 and c_id=1;
 
-insert into history values(3002, 1, 1, 1, 1, '2025-08-01 17:40:59', 11.5,'XwT8nSbFmr4n5Mel0l54co0p');
+insert into history values(3002, 1, 1, 1, 1, 1, 11.5,'XwT8nSbFmr4n5Mel0l54co0p');
 
 -- 发货
 
