@@ -50,8 +50,6 @@ public:
     {
         return tab_name_;
     }
-    
-    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context,bool is_parent_delete=false)
     SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context)
     {
         sm_manager_ = sm_manager;
