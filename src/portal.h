@@ -26,6 +26,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_delete.h"
 #include "execution/execution_sort.h"
 #include "execution/executor_semi_join.h"
+#include "execution/executor_index_join.h"
 #include "execution/executor_aggregation.h"
 #include "common/common.h"
 
@@ -212,6 +213,161 @@ public:
         return true;
     }
 
+    /**
+     * HP：仿照韩哥的函数，做一个包含join中条件的某一边表的索引
+     * 
+     * tab_name：某一边节点的表名
+     * table_conds：当前join节点的所有条件 + 该边节点的where条件
+     * join_conds：当前join节点的所有条件
+     * 
+     * index_col_names：输出参数，返回该表的索引列名
+     */
+    bool get_index_join_cols(std::string tab_name, std::vector<Condition> table_conds, std::vector<Condition> join_conds, std::vector<std::string> &index_col_names)
+    {
+        index_col_names.clear();
+
+        // 收集所有可用的查询条件列
+        std::set<std::string> available_cols;
+        std::set<std::string> available_join_cols;
+        
+        std::vector<Condition> curr_conds;
+        curr_conds.insert(curr_conds.end(), table_conds.begin(), table_conds.end());
+        curr_conds.insert(curr_conds.end(), join_conds.begin(), join_conds.end());
+        for (auto &cond : table_conds)
+        {
+            if (cond.is_rhs_val && cond.op != OP_NE && cond.lhs_col.tab_name.compare(tab_name) == 0)
+            {
+                available_cols.insert(cond.lhs_col.col_name);
+            }
+        }
+        
+        for(auto &cond : join_conds) {
+            // 如果一边是列一边是值，就已经被下推了
+            if(!cond.is_rhs_val && cond.op != OP_NE) {
+                // 右边不是值，而是这个表的列
+                if(cond.rhs_col.tab_name == tab_name) {
+                    available_cols.insert(cond.rhs_col.col_name);
+                    available_join_cols.insert(cond.rhs_col.col_name);
+                }
+            }
+            else if (cond.op != OP_NE && cond.lhs_col.tab_name.compare(tab_name) == 0)
+            {
+                available_cols.insert(cond.lhs_col.col_name);
+                available_join_cols.insert(cond.lhs_col.col_name);
+            }
+        }
+
+        if (available_cols.empty())
+        {
+            return false;
+        }
+
+        TabMeta &tab = sm_manager_->db_.get_table(tab_name);
+
+        // 寻找最佳匹配的索引
+        std::vector<std::string> best_match_cols;
+        int best_match_score = 0;
+
+        for (const auto &index : tab.indexes)
+        {
+            std::vector<std::string> current_match;
+            int match_score = 0;
+
+            // 检查这个索引能匹配多少查询条件
+            for (const auto &index_col : index.cols)
+            {
+                if (available_cols.find(index_col.name) != available_cols.end())
+                {
+                    current_match.push_back(index_col.name);
+                    match_score++;
+                }
+                else
+                {
+                    // 如果是连续匹配，遇到不匹配的就停止
+                    break;
+                }
+            }
+
+            // 如果这个索引的匹配度更好，更新最佳匹配
+            if (match_score > best_match_score && !current_match.empty())
+            {
+                //当包含连接条件的列时，才能使用索引连接，才更新
+                for(auto &col : available_join_cols){
+                    if(std::find(current_match.begin(), current_match.end(), col) != current_match.end()) {
+                        best_match_score = match_score;
+                        best_match_cols = current_match;
+                        break;
+                    }
+                }
+                
+            }
+        }
+
+        if (best_match_score > 0)
+        {
+            index_col_names = best_match_cols;
+            return true;
+        }
+
+        return false;
+    }
+
+    // 判断是否可以使用嵌套循环 优化为 索引连接
+    std::vector<std::string> can_NestedLoop2IndexJoin(std::unique_ptr<AbstractExecutor> &left, std::unique_ptr<AbstractExecutor> &right, std::vector<Condition> &join_conds)
+    {
+        // 检查两边执行器是不是扫描执行器
+        if(dynamic_cast<SeqScanExecutor *>(left.get()) == nullptr && dynamic_cast<IndexScanExecutor *>(left.get()) == nullptr
+            && dynamic_cast<SeqScanExecutor *>(right.get()) == nullptr && dynamic_cast<IndexScanExecutor *>(right.get()) == nullptr) {
+            return std::vector<std::string>();
+        }
+        
+        // 如果左边是扫描执行器，先强转，获取表名和条件
+        if(auto left_ececutor = dynamic_cast<SeqScanExecutor *>(left.get())){
+            std::string tab_name = left_ececutor->tab_name();
+            std::vector<Condition> table_conds = left_ececutor->conds();
+            // 获取索引列名
+            std::vector<std::string> index_col_names;
+            if(get_index_join_cols(tab_name, table_conds, join_conds, index_col_names)) {
+                std::swap(left, right);
+                return index_col_names;
+            }
+        }
+        else if(auto left_ececutor = dynamic_cast<IndexScanExecutor *>(left.get())){
+            std::string tab_name = left_ececutor->tab_name();
+            std::vector<Condition> table_conds = left_ececutor->conds();
+            // 获取索引列名
+            std::vector<std::string> index_col_names;
+            if(get_index_join_cols(tab_name, table_conds, join_conds, index_col_names)) {
+                // 交换左右边的执行器，左变右，右变左
+                // 保证右表用索引来join
+                std::swap(left, right);
+                return index_col_names;
+            }
+        }
+        
+        //如果右边是扫描执行器
+        if(auto right_ececutor = dynamic_cast<SeqScanExecutor *>(right.get())){
+            std::string tab_name = right_ececutor->tab_name();
+            std::vector<Condition> table_conds = right_ececutor->conds();
+            // 获取索引列名
+            std::vector<std::string> index_col_names;
+            if(get_index_join_cols(tab_name, table_conds, join_conds, index_col_names)) {
+                return index_col_names;
+            }
+        }
+        else if(auto right_ececutor = dynamic_cast<IndexScanExecutor *>(right.get())){
+            std::string tab_name = right_ececutor->tab_name();
+            std::vector<Condition> table_conds = right_ececutor->conds();
+            // 获取索引列名
+            std::vector<std::string> index_col_names;
+            if(get_index_join_cols(tab_name, table_conds, join_conds, index_col_names)) {
+                return index_col_names;
+            }
+        }
+        // 如果没有找到可用索引，返回空
+        return std::vector<std::string>();
+    }
+
     // 计划转执行器
     std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context,bool is_parent_delete=false)
     {
@@ -274,7 +430,7 @@ public:
         {
             if (x->tag == T_SeqScan)
             {
-                return std::make_unique<SeqScanExecutor>(sm_manager_, x->tab_name_, x->conds_, context,is_parent_delete);
+                return std::make_unique<SeqScanExecutor>(sm_manager_, x->tab_name_, x->conds_, context, is_parent_delete);
             }
             else
             {
@@ -292,10 +448,20 @@ public:
             switch (x->type)
             {
             case INNER_JOIN:
-                join = std::make_unique<NestedLoopJoinExecutor>(
-                std::move(left),
-                std::move(right), std::move(x->conds_));
+            {
+                std::vector<std::string> right_index_col = can_NestedLoop2IndexJoin(left, right, x->conds_);
+                if (right_index_col .size() > 0)
+                {
+                    join = std::make_unique<IndexJoinExecutor>(
+                        std::move(left), std::move(right), std::move(x->conds_), right_index_col);
+                }
+                else
+                {
+                    join = std::make_unique<NestedLoopJoinExecutor>(
+                        std::move(left), std::move(right), std::move(x->conds_));
+                }
                 break;
+            }
             case SEMI_JOIN:
                 join = std::make_unique<SemiJoinExecutor>(
                 std::move(left),

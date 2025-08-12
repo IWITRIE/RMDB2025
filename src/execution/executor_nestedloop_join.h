@@ -64,35 +64,38 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
         HQZ：这个是进行初始化，是为了找到第一个满足条件连接的组合   
     */
     void beginTuple() override {
-        is_end_=false;
+        is_end_ = false;
         left_executor_->beginTuple();
-        while(!left_executor_->is_end()){
+        while (!left_executor_->is_end())
+        {
+            auto rec_left = left_executor_->Next();
+            std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
+            memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
             // 这里是每次都重新扫描一次右表
             right_executor_->beginTuple();
-            while(!right_executor_->is_end()){
-                auto rec_left = left_executor_->Next();
+            while (!right_executor_->is_end())
+            {
                 auto rec_right = right_executor_->Next();
-                std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
-                memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
                 memcpy(new_rec->data + left_executor_->tupleLen(), rec_right->data, right_executor_->tupleLen());
-                if(check_Conditions(conditions_, new_rec)) {
+                if (check_Conditions(conditions_, new_rec))
+                {
                     return;
                 }
                 right_executor_->nextTuple();
             }
             left_executor_->nextTuple();
         }
-        is_end_=true;
+        is_end_ = true;
     }
 
     void nextTuple() override {
         right_executor_->nextTuple();
         while(!left_executor_->is_end()){
+            auto rec_left = left_executor_->Next();
+            std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
+            memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
             while(!right_executor_->is_end()){
-                auto rec_left = left_executor_->Next();
                 auto rec_right = right_executor_->Next();
-                std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
-                memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
                 memcpy(new_rec->data + left_executor_->tupleLen(), rec_right->data, right_executor_->tupleLen());
                 if(check_Conditions(conditions_, new_rec)) {
                     return;
@@ -108,7 +111,7 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
     
 
     std::unique_ptr<RmRecord> Next() override {
-      
+        // TODO:这里是不是可以直接在nextTuple中记录好数据？
         // 直接获取当前位置的记录
         auto left_rec = left_executor_->Next();
         auto right_rec = right_executor_->Next();

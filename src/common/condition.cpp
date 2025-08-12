@@ -15,7 +15,7 @@
  * @param rec 记录指针
  * @param len 数据的长度
  */
-static Value build_value(ColType col_type, int offset, const std::unique_ptr<RmRecord> &rec, int len)
+Value build_value(ColType col_type, int offset, const std::unique_ptr<RmRecord> &rec, int len)
 {
     Value val;
     switch (col_type)
