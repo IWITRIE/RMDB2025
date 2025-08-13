@@ -92,6 +92,8 @@ class RmFileHandle {
     std::unique_ptr<RmRecord> get_record(const Rid &rid, Context *context,bool is_parent_delete=false) const;
 
     Rid insert_record(char *buf, Context *context);
+    
+    std::vector<Rid> batch_insert_record(char *buf_array[], size_t count, Context *context);
 
     void insert_record(const Rid &rid, char *buf, Context *context = nullptr);
 

@@ -12,6 +12,7 @@ See the Mulan PSL v2 for more details. */
 
 #include <cinttypes>
 #include <cstring>
+#include <vector>
 
 static constexpr int BITMAP_WIDTH = 8;
 static constexpr unsigned BITMAP_HIGHEST_BIT = 0x80u;  // 128 (2^7)
@@ -45,6 +46,27 @@ class Bitmap {
             }
         }
         return max_n;
+    }
+
+    /**
+     * @brief 找下num个为0 or 1的位
+     * @param bit false表示要找下一个为0的位，true表示要找下一个为1的位
+     * @param bm 要找的起始地址为bm
+     * @param max_n 最大偏移位置
+     * @param curr 要找的从起始地址开始的偏移为[curr+1,max_n)
+     * @return 找到了就返回若干个偏移位置
+     */
+    static std::vector<int> next_multi_bit(bool bit, const char *bm, int max_n, int num, int curr=-1)
+    {
+        std::vector<int> result;
+        result.clear();
+        result.reserve(num);
+        for (int i = curr + 1; i < max_n && result.size() < num; i++) {
+            if (is_set(bm, i) == bit) {
+                result.push_back(i);
+            }
+        }
+        return result;
     }
 
     // 找第一个为0 or 1的位

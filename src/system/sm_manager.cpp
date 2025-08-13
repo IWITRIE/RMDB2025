@@ -674,6 +674,11 @@ void SmManager::flush_database()
 void SmManager::load_table(const std::string &file_name,
                            const std::string &tab_name, Context* context)
 {
+    int BATCH = 1000; // 每次读取的行数
+    // std::vector<char *> buf_array; // 存放每条记录的缓冲指针
+    // buf_array.reserve(BATCH);      // 用于存储读取的行数据
+    char *buf_array[1000]; // 用于存储读取的行数据
+    int count = 0; // 当前读取的行数
     /**************** 0. 基本校验 ****************/
     if (!db_.is_table(tab_name))
         throw TableNotFoundError(tab_name);
@@ -684,11 +689,20 @@ void SmManager::load_table(const std::string &file_name,
     /**************** 1. LineReader 构造 ****************/
     io::LineReader lr(file_name.c_str()); // 文件打不开将抛 io::error::can_not_open_file
     char *header = lr.next_line();        // 跳过首行 (列名)
-    if (!header)
+    if (!header){
+        for(int i = 0; i < BATCH; ++i)
+            delete[] buf_array[i]; // 释放缓冲区
         return; // 空文件直接返回
+    }
+        
 
     /**************** 2. 预创建缓冲 ****************/
-    RmRecord rec(fh->get_file_hdr().record_size);
+    int rec_size = fh->get_file_hdr().record_size;
+    for(int i = 0; i < BATCH; ++i)
+    {
+        buf_array[i] = new char[rec_size]; // 每条记录的缓冲区
+    }
+    RmRecord rec(rec_size);
 
     // 按表最大索引键长度申请一次性缓冲
     std::unique_ptr<char[]> key(new char[tab.get_col_total_len()]);
@@ -700,6 +714,7 @@ void SmManager::load_table(const std::string &file_name,
     for (auto &idx : indexes)
         ihs.push_back(
             ihs_.at(ix_manager_->get_index_name(tab_name, idx.cols)).get());
+    
 
     /**************** 3. 主循环：逐行读取 ****************/
     while (char *line = lr.next_line())
@@ -770,9 +785,63 @@ void SmManager::load_table(const std::string &file_name,
         }
 
         /* -------- 3.2 写入表文件 -------- */
-        Rid rid = fh->insert_record(rec.data, nullptr);
+        std::memcpy(buf_array[count], rec.data, rec_size);
+        
+        count++; // 增加计数器
 
-        /* -------- 3.3 在线更新索引 -------- */
+        if (count == BATCH) // 达到缓冲区大小
+        {
+            std::vector<Rid> rid_array(count);
+            
+            // 批量插入记录
+
+            rid_array = fh->batch_insert_record(buf_array, count, nullptr);
+
+            /* -------- 更新索引 -------- */
+            for (int k = 0; k < count; ++k)
+            {
+                Rid rid = rid_array[k];
+                // 对每个索引进行更新
+                for (size_t i = 0; i < indexes.size(); ++i)
+                {
+                    const auto &idx = indexes[i];
+                    size_t off = 0;
+                    for (size_t j = 0; j < idx.col_num; ++j)
+                    {
+                        const auto &c = idx.cols[j];
+                        std::memcpy(key.get() + off,
+                                    buf_array[k] + c.offset,
+                                    c.len);
+                        off += c.len;
+                    }
+                    ihs[i]->insert_entry(key.get(), rid, nullptr);
+                }
+
+            }
+
+            count = 0; // 重置计数器
+        }
+
+    }
+    
+    // 处理剩余的记录
+    if(count == 0){
+        auto fh_file_hdr = fh->get_file_hdr();
+        disk_manager_->write_page(fh->GetFd(), RM_FILE_HDR_PAGE, (char *)&fh_file_hdr, sizeof(fh_file_hdr));
+        for(int i = 0; i < BATCH; ++i)
+            delete[] buf_array[i]; // 释放缓冲区
+        return;
+    }
+
+
+    std::vector<Rid> rid_array(count);
+    rid_array = fh->batch_insert_record(buf_array, count, nullptr);
+
+    /* -------- 更新索引 -------- */
+    for (int k = 0; k < count; ++k)
+    {
+        Rid rid = rid_array[k];
+        // 对每个索引进行更新
         for (size_t i = 0; i < indexes.size(); ++i)
         {
             const auto &idx = indexes[i];
@@ -781,14 +850,17 @@ void SmManager::load_table(const std::string &file_name,
             {
                 const auto &c = idx.cols[j];
                 std::memcpy(key.get() + off,
-                            rec.data + c.offset,
+                            buf_array[k] + c.offset,
                             c.len);
                 off += c.len;
             }
             ihs[i]->insert_entry(key.get(), rid, nullptr);
         }
     }
-
+    
+    for (int i = 0; i < BATCH; ++i)
+        delete[] buf_array[i]; // 释放其他缓冲区
+    
     auto fh_file_hdr=fh->get_file_hdr();
     disk_manager_->write_page(fh->GetFd(), RM_FILE_HDR_PAGE, (char*)&fh_file_hdr, sizeof(fh_file_hdr));
 }
