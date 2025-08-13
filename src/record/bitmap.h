@@ -40,11 +40,48 @@ class Bitmap {
      * @return 找到了就返回偏移位置，没找到就返回max_n
      */
     static int next_bit(bool bit, const char *bm, int max_n, int curr) {
-        for (int i = curr + 1; i < max_n; i++) {
-            if (is_set(bm, i) == bit) {
-                return i;
+        int start = curr + 1;
+        if (start >= max_n) return max_n;
+        
+        // 计算起始字节和位置
+        int start_byte = start / BITMAP_WIDTH;
+        int start_bit = start % BITMAP_WIDTH;
+        int max_byte = (max_n - 1) / BITMAP_WIDTH;
+        
+        // 处理第一个不完整的字节
+        if (start_bit != 0) {
+            unsigned char byte_val = static_cast<unsigned char>(bm[start_byte]);
+            for (int i = start_bit; i < BITMAP_WIDTH && start_byte * BITMAP_WIDTH + i < max_n; i++) {
+                bool is_bit_set = (byte_val & (BITMAP_HIGHEST_BIT >> i)) != 0;
+                if (is_bit_set == bit) {
+                    return start_byte * BITMAP_WIDTH + i;
+                }
+            }
+            start_byte++;
+        }
+        
+        // 按字节批量处理完整字节
+        unsigned char target_byte = bit ? 0xFF : 0x00;
+        for (int byte_idx = start_byte; byte_idx <= max_byte; byte_idx++) {
+            unsigned char byte_val = static_cast<unsigned char>(bm[byte_idx]);
+            
+            // 快速跳过全0或全1的字节
+            if ((bit && byte_val == 0) || (!bit && byte_val == 0xFF)) {
+                continue;
+            }
+            
+            // 在当前字节中查找目标位
+            int end_bit = (byte_idx == max_byte) ? 
+                        ((max_n - 1) % BITMAP_WIDTH + 1) : BITMAP_WIDTH;
+            
+            for (int i = 0; i < end_bit; i++) {
+                bool is_bit_set = (byte_val & (BITMAP_HIGHEST_BIT >> i)) != 0;
+                if (is_bit_set == bit) {
+                    return byte_idx * BITMAP_WIDTH + i;
+                }
             }
         }
+        
         return max_n;
     }
 
