@@ -95,8 +95,8 @@ stop_server() {
 }
 
 _date_cmd() {
-  command -v gdate >/dev/null 2>&1 && echo gdate \
-    || echo "$(brew --prefix coreutils)/libexec/gnubin/gdate"
+  command -v date >/dev/null 2>&1 && echo date \
+    || echo "$(brew --prefix coreutils)/libexec/gnubin/date"
 }
 
 timestamp_ms() {
