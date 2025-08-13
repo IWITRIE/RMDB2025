@@ -98,9 +98,12 @@ class Bitmap {
         std::vector<int> result;
         result.clear();
         result.reserve(num);
-        for (int i = curr + 1; i < max_n && result.size() < num; i++) {
-            if (is_set(bm, i) == bit) {
-                result.push_back(i);
+        for (int i = 0; curr < max_n && i < num; i++)
+        {
+            curr = next_bit(bit, bm, max_n, curr);
+            if( curr < max_n)
+            {
+                result.push_back(curr);
             }
         }
         return result;
