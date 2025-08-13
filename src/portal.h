@@ -449,6 +449,10 @@ public:
             {
             case INNER_JOIN:
             {
+                join = std::make_unique<NestedLoopJoinExecutor>(
+                    std::move(left), std::move(right), std::move(x->conds_));
+                    break;
+
                 std::vector<std::string> right_index_col = can_NestedLoop2IndexJoin(left, right, x->conds_);
                 if (right_index_col .size() > 0)
                 {

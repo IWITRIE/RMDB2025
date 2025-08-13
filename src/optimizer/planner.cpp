@@ -1099,7 +1099,9 @@ std::shared_ptr<Plan> Planner::apply_projection_pushdown(std::shared_ptr<Plan> p
     else if (auto sort_plan = std::dynamic_pointer_cast<SortPlan>(plan)) {
         // 对于排序节点，向下传递排序列
         auto sort_columns = get_columns_from_tabcols(sort_plan->sort_cols_);
-        
+        sort_columns.insert(required_columns.begin(), required_columns.end());
+
+        // 下面安排一个投影节点
         sort_plan->subplan_ = apply_projection_pushdown(sort_plan->subplan_, sort_columns);
         return plan;
     }

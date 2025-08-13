@@ -117,6 +117,9 @@ void RecoveryManager::analyze()
                 // CLR日志在analyze阶段需要处理
                 clr_log->deserialize(buffer_.buffer_ + processed_offset);
                 std::string table_name(clr_log->table_name_, clr_log->table_name_size_);
+                if(table_name == ""){
+                    break; // 如果表名为空，跳过处理
+                }
                 int fd = disk_manager_->get_file_fd(table_name);
                 PageId page_id{fd, clr_log->rid_.page_no};
                 analyze_process(log_record, page_id);
@@ -1087,6 +1090,10 @@ void RecoveryManager::write_clr_and_update_lsn(LogRecord *original_log, const Ri
     att_[original_log->log_tid_] = clr_lsn;
     
     // 更新页头LSN映射
+    if(table_name == "")
+    {
+        return;
+    }
     auto fh = sm_manager_->fhs_.at(table_name).get();
     fh->set_page_lsn(rid.page_no, clr_lsn);
 }
