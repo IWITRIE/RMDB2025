@@ -433,12 +433,12 @@ public:
                         }
                     }
                 }
-                else if(x->group_cols_.size() ==0&&is_fast_min_index(x->sel_cols_)){
-                    if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)){
-                        return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_),
-                                                        x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                    }
-                }
+                // else if(x->group_cols_.size() ==0&&is_fast_min_index(x->sel_cols_)){
+                //     if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)){
+                //         return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_),
+                //                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                //     }
+                // }
 
                 // 如果有聚合函数或者分组列
                 return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
