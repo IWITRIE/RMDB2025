@@ -122,8 +122,6 @@ public:
         scan_ = std::make_unique<RmScan>(fh_);
         
         // 批量获取rids&recs
-        
-        
         std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
         std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
         for (int i = 0; i < tmp_batch_recs_.size(); ++i)
@@ -149,7 +147,7 @@ public:
             return;
         } else if (!scan_->is_end()) {
             // 如果批量已经结束，但扫描器还有记录，则继续扫描
-            batch_index_ = 0; // 重置批量索引
+            batch_index_ = -1; // 重置批量索引
             batch_recs_.clear(); // 清空批量记录
             batch_rids_.clear(); // 清空批量记录号
 
@@ -211,7 +209,7 @@ public:
 
     bool is_end() const override
     {
-        return scan_->is_end() && batch_index_ >= batch_recs_.size() - 1;
+        return scan_->is_end() && rid_.slot_no == -1; // 如果扫描器结束且rid的slot_no为-1，则表示结束
     };
 
     size_t tupleLen() const override { return len_; }
