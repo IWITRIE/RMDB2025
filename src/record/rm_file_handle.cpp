@@ -840,7 +840,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
             // 如果没有版本链，直接创建记录对象
             records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
             is_found = true;
-            break;
+            continue;
         }
         auto version_link = version_link_opt.value();
         UndoLink current_link = version_link.prev_;
