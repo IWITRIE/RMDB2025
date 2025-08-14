@@ -17,10 +17,14 @@ class RmFileHandle;
 class RmScan : public RecScan {
     const RmFileHandle *file_handle_;
     Rid rid_;
+    std::vector<Rid> rids_; // 用于存储批量扫描的记录号
+    int current_index_ = -1; // 当前批量扫描的索引
 public:
     RmScan(const RmFileHandle *file_handle);
 
     void next() override;
+    
+    void next_batch();
 
     bool is_end() const override;
 
