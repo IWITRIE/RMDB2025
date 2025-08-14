@@ -802,3 +802,108 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
     return records;
 }
+
+std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<Rid> rids, Context *context)
+{
+    std::vector<int> slot_nos;
+    slot_nos.reserve(rids.size());
+    for(int i = 0; i < rids.size(); ++i)
+    {
+        if (rids[i].page_no != page_no)
+        {
+            throw InternalError("Rid does not belong to the specified page: " + std::to_string(rids[i].page_no));
+        }
+        slot_nos.push_back(rids[i].slot_no);
+    }
+    if(slot_nos.empty())
+    {
+        return {}; // 如果没有slot_nos，直接返回空的记录列表
+    }
+    
+    std::vector<std::unique_ptr<RmRecord>> records;
+    auto page_handle = fetch_page_handle(page_no);
+    for (auto &slot_no : slot_nos)
+    {
+        bool is_found = false;
+        if (slot_no < 0 || slot_no >= file_hdr_.num_records_per_page)
+        {
+            throw InternalError("Invalid slot number: " + std::to_string(slot_no));
+        }
+        char *slot = page_handle.get_slot(slot_no);
+        if (!slot)
+        {
+            throw InternalError("Invalid slot pointer for slot: " + std::to_string(slot_no));
+        }
+        auto version_link_opt = context->txn_mgr_->GetVersionLink(fd_, {page_no, slot_no});
+        if (!version_link_opt.has_value())
+        {
+            // 如果没有版本链，直接创建记录对象
+            records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+            is_found = true;
+            break;
+        }
+        auto version_link = version_link_opt.value();
+        UndoLink current_link = version_link.prev_;
+        RmRecord *lastest_record = nullptr;
+        while (true)
+        {
+            auto undo_log_opt = context->txn_mgr_->GetUndoLogOptional(current_link);
+            if (!undo_log_opt.has_value())
+            {
+                records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                is_found = true;
+                break;
+            }
+            auto undo_log = undo_log_opt.value();
+            bool is_visible = false;
+            if (current_link.prev_txn_ == context->txn_->get_transaction_id())
+            {
+                is_visible = true;
+            }
+            else if (undo_log.ts_ != INVALID_TS && undo_log.ts_ <= context->txn_->get_read_ts())
+            {
+                // 如果是其他事务已提交的版本，且提交时间戳小于等于当前事务的读时间戳，则可见
+                is_visible = true;
+            }
+            if (is_visible)
+            {
+                if (undo_log.is_deleted_)
+                {
+                    // 分批的话是不是不用管这个事了
+                    is_found = true;
+                    break;
+                }
+                if (lastest_record)
+                {
+                    records.push_back(std::make_unique<RmRecord>(*lastest_record));
+                    is_found = true;
+                    break;
+                }
+                else
+                {
+                    records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                    is_found = true;
+                    break;
+                }
+            }
+            lastest_record = undo_log.tuple_test_;
+            if (undo_log.prev_version_.prev_txn_ == INVALID_TXN_ID)
+            {
+                // 没有更早的版本了
+                if (undo_log.is_inserted_)
+                {
+                    records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                    is_found = true;
+                }
+                break;
+            }
+            current_link = undo_log.prev_version_;
+        }
+        if (!is_found)
+        {
+            records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+        }
+    }
+    buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+    return records;
+}

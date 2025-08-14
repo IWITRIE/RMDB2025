@@ -12,6 +12,7 @@ See the Mulan PSL v2 for more details. */
 
 #include <iostream>
 #include <map>
+#include <vector>
 
 // 此处重载了<<操作符，在ColMeta中进行了调用
 template <typename T, typename = typename std::enable_if<std::is_enum<T>::value, T>::type>
@@ -101,4 +102,6 @@ public:
     virtual bool is_end() const = 0;
 
     virtual Rid rid() const = 0;
+    
+    virtual std::vector<Rid> get_batch_rids() { return {}; } // 默认实现返回空的rids
 };

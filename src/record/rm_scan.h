@@ -24,7 +24,9 @@ public:
 
     void next() override;
     
-    void next_batch();
+    // void next_batch();
+
+    std::vector<Rid> get_batch_rids() override;
 
     bool is_end() const override;
 
