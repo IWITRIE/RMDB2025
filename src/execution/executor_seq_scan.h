@@ -120,6 +120,9 @@ public:
     {
         // 创建扫描迭代器
         scan_ = std::make_unique<RmScan>(fh_);
+        batch_recs_.clear(); // 清空批量记录
+        batch_rids_.clear(); // 清空批量记录号
+        batch_index_ = 0; // 重置批量索引
         
         // 批量获取rids&recs
         while (!scan_->is_end() && batch_recs_.empty())
@@ -215,7 +218,12 @@ public:
     {
         // std::this_thread::sleep_for(std::chrono::milliseconds(10));
         // return fh_->get_record(rid_, context_);
-        return std::move(rec);
+        if (!rec)
+        {
+            return nullptr;
+        }
+        // 返回当前 rec 的拷贝，保留成员 rec 不被 move 掉
+        return std::make_unique<RmRecord>(*rec);
     }
 
     Rid &rid() override { return rid_; }

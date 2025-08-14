@@ -354,7 +354,12 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
-        return std::move(rec); // 返回当前记录并清空rec
+        if (!rec)
+        {
+            return nullptr;
+        }
+        // 返回当前 rec 的拷贝，保留成员 rec 不被 move 掉
+        return std::make_unique<RmRecord>(*rec); // 返回当前记录并清空rec
     }
 
     bool is_end() const override { return is_end_ || (scan_ && scan_->is_end()); }
