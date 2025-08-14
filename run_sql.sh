@@ -100,7 +100,7 @@ _date_cmd() {
 }
 
 timestamp_ms() {
-  $(_date_cmd) +%s%3N
+  python3 -c 'import time; print(int(time.time() * 1000))'
 }
 
 # 执行单个SQL文件
