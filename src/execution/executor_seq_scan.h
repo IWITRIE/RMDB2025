@@ -43,6 +43,13 @@ private:
     std::unique_ptr<RecScan> scan_; // table_iterator迭代器
     SmManager *sm_manager_;
 
+    std::unique_ptr<RmRecord> rec; // 当前迭代器所指的记录
+    
+    std::vector<std::unique_ptr<RmRecord>> batch_recs_; // 批量获取的记录
+    std::vector<Rid> batch_rids_;
+    size_t batch_index_ = 0; // 当前批量记录的索引
+    int BATCH_SIZE = 1000; // 批量获取的记录数
+
 public:
     std::vector<Condition> conds() { return conds_; }
 
@@ -79,63 +86,118 @@ public:
         }
     }
 
+    // void beginTuple() override
+    // {
+    //     // 创建扫描迭代器
+    //     scan_ = std::make_unique<RmScan>(fh_);
+
+    //     // std::unique_ptr<RmRecord> rec;
+
+    //     // Done: 这里需要加上条件的判断，判断是否符合条件
+    //     // 现在是没条件过滤的版本
+
+    //     // 找到符合过滤条件的第一个记录
+    //     while (!scan_->is_end())
+    //     {
+    //         // 获取第一个记录
+    //         rec = fh_->get_record(scan_->rid(), context_);
+    //         if (!rec)
+    //         {
+    //             scan_->next();
+    //             continue;
+    //         }
+    //         // 检查记录是否符合条件
+    //         if (check_Conditions(fed_conds_, rec))
+    //             break;
+    //         scan_->next();
+    //     }
+
+    //     rid_ = scan_->rid();
+    // }
+    
     void beginTuple() override
     {
         // 创建扫描迭代器
         scan_ = std::make_unique<RmScan>(fh_);
-
-        std::unique_ptr<RmRecord> rec;
-
-        // Done: 这里需要加上条件的判断，判断是否符合条件
-        // 现在是没条件过滤的版本
-
-        // 找到符合过滤条件的第一个记录
-        while (!scan_->is_end())
-        {
-            // 获取第一个记录
-            rec = fh_->get_record(scan_->rid(), context_);
-            if (!rec)
-            {
-                scan_->next();
-                continue;
+        
+        // 批量获取rids&recs
+        batch_recs_.clear();
+        for(int i = 0; i < BATCH_SIZE && !scan_->is_end(); ++i) {
+            auto current_rid = scan_->rid();
+            //这里想改成批量get_record
+            auto record = fh_->get_record(current_rid, context_);
+            if (record && check_Conditions(fed_conds_, record)) {
+                batch_recs_.push_back(std::move(record));
+                batch_rids_.push_back(current_rid);
             }
-            // 检查记录是否符合条件
-            if (check_Conditions(fed_conds_, rec))
-                break;
             scan_->next();
         }
-
-        rid_ = scan_->rid();
+        batch_index_ = 0; // 重置批量索引
+        rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
+        rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0]; // 如果批量为空，则rid为默认值
     }
 
     void nextTuple() override
     {
-        scan_->next();
+        if(batch_index_ < batch_recs_.size() - 1) {
+            // 如果还有记录，直接返回下一个记录
+            batch_index_++;
+            rec = std::move(batch_recs_[batch_index_]);
+            rid_ = batch_rids_[batch_index_];
+            return;
+        } else if (!scan_->is_end()) {
+            // 如果批量已经结束，但扫描器还有记录，则继续扫描
+            batch_index_ = 0; // 重置批量索引
+            batch_recs_.clear(); // 清空批量记录
+            batch_rids_.clear(); // 清空批量记录号
 
-        std::unique_ptr<RmRecord> rec;
-        while (!scan_->is_end())
-        {
-            // 获取第一个记录
-            rec = fh_->get_record(scan_->rid(), context_);
-            if (!rec)
-            {
+            // 批量获取下一批记录
+            for(int i = 0; i < BATCH_SIZE && !scan_->is_end(); ++i) {
+                auto current_rid = scan_->rid();
+                auto record = fh_->get_record(current_rid, context_);
+                if (record && check_Conditions(fed_conds_, record)) {
+                    batch_recs_.push_back(std::move(record));
+                    batch_rids_.push_back(current_rid);
+                }
                 scan_->next();
-                continue;
             }
-            // 检查记录是否符合条件
-            if (check_Conditions(fed_conds_, rec))
-                break;
-            scan_->next();
+            rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
+            rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
+            
+        } else {
+            // 如果没有更多记录了，设置rec为nullptr
+            rec.reset();
+            rid_ = scan_->rid(); // 设置为无效rid
         }
-
-        rid_ = scan_->rid();
     }
+    // void nextTuple() override
+    // {
+    //     scan_->next();
+
+    //     // std::unique_ptr<RmRecord> rec;
+    //     while (!scan_->is_end())
+    //     {
+    //         // 获取第一个记录
+    //         rec = fh_->get_record(scan_->rid(), context_);
+    //         if (!rec)
+    //         {
+    //             scan_->next();
+    //             continue;
+    //         }
+    //         // 检查记录是否符合条件
+    //         if (check_Conditions(fed_conds_, rec))
+    //             break;
+    //         scan_->next();
+    //     }
+
+    //     rid_ = scan_->rid();
+    // }
 
     std::unique_ptr<RmRecord> Next() override
     {
         // std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        return fh_->get_record(rid_, context_);
-        // return nullptr;
+        // return fh_->get_record(rid_, context_);
+        return std::move(rec);
     }
 
     Rid &rid() override { return rid_; }
@@ -147,7 +209,7 @@ public:
 
     bool is_end() const override
     {
-        return scan_->is_end();
+        return scan_->is_end() && batch_index_ >= batch_recs_.size() - 1;
     };
 
     size_t tupleLen() const override { return len_; }
