@@ -32,6 +32,7 @@ std::unique_ptr<RmRecord> RmFileHandle::get_record(const Rid &rid, Context *cont
         buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
         return record;
     }
+    // MVCC
     // 1. 获取当前的记录
     auto txn = context->txn_;
     auto txn_mgr = context->txn_mgr_;
