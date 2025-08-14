@@ -35,8 +35,8 @@
    especially those whose name start with YY_ or yy_.  They are
    private implementation details that can be changed or removed.  */
 
-#ifndef YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
-# define YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+#ifndef YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
+# define YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED
 /* Debug traces.  */
 #ifndef YYDEBUG
 # define YYDEBUG 0
@@ -130,7 +130,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 22 "/Users/linshangjin/db/src/parser/yacc.y"
+#line 22 "/Users/wangyumeng/db/src/parser/yacc.y"
 
     std::string* sv_str;
     int sv_int;
@@ -165,7 +165,7 @@ union YYSTYPE
     int sv_orderby_dir;
     int sv_setKnobType;
 
-#line 169 "/Users/linshangjin/db/src/parser/yacc.tab.h"
+#line 169 "/Users/wangyumeng/db/src/parser/yacc.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -193,4 +193,4 @@ struct YYLTYPE
 int yyparse (void);
 
 
-#endif /* !YY_YY_USERS_LINSHANGJIN_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */
+#endif /* !YY_YY_USERS_WANGYUMENG_DB_SRC_PARSER_YACC_TAB_H_INCLUDED  */
