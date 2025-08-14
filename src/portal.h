@@ -28,6 +28,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_semi_join.h"
 #include "execution/executor_index_join.h"
 #include "execution/executor_aggregation.h"
+#include "execution/executor_index_min.h"
 #include "common/common.h"
 
 typedef enum portalTag
@@ -211,6 +212,20 @@ public:
             }
         }
         return true;
+    }
+
+    bool is_fast_min_index(std::vector<TabCol>sel_cols){
+        TabMeta &tab = sm_manager_->db_.get_table(sel_cols[0].tab_name);
+        if(sel_cols.size()==1){
+            auto col=sel_cols[0];
+            if(col.aggr == ast::AGGR_TYPE_MIN) {
+                std::vector<std::string> col_names = {col.col_name};
+                if(tab.is_index(col_names)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -416,6 +431,12 @@ public:
                                                                              x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
                             }
                         }
+                    }
+                }
+                else if(x->group_cols_.size() ==0&&is_fast_min_index(x->sel_cols_)){
+                    if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)){
+                        return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_, x->conds_),
+                                                        x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
                     }
                 }
 
