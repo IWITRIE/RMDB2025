@@ -35,6 +35,8 @@ private:
     std::unique_ptr<RecScan> scan_;
     bool is_end_ = false; // 这里定义一个标记如果是恒假的条件需要额外的判断flo < 18815.829887 and flo >= 18824.323332
 
+    std::unique_ptr<RmRecord> rec; // 当前迭代器所指的记录
+
 public:
     std::vector<Condition> conds() { return conds_; }
 
@@ -307,7 +309,7 @@ public:
         scan_ = std::make_unique<IxScan>(ih, lower_search_key, upper_search_key, sm_manager_->get_bpm());
         // 4. 根据不使用索引的条件判断是否符合要求
 
-        std::unique_ptr<RmRecord> rec;
+
         while (!scan_->is_end())
         {
             rid_ = scan_->rid();
@@ -331,7 +333,6 @@ public:
     {
         if (is_end_ || !scan_)
             return;
-        std::unique_ptr<RmRecord> rec;
         if (scan_->is_end())
             return;
         while (true)
@@ -353,7 +354,7 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
-        return fh_->get_record(rid_, context_);
+        return std::move(rec); // 返回当前记录并清空rec
     }
 
     bool is_end() const override { return is_end_ || (scan_ && scan_->is_end()); }

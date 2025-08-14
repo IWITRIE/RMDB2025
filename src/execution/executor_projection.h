@@ -105,6 +105,9 @@ public:
         {
             return rec;
         }
+        if(rec == nullptr ){
+            throw InternalError("std::unique_ptr<RmRecord> Next()::record == nullptr");
+        }
         auto &prev_cols = prev_->cols();
         std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(len_);
         int curr_offset = 0;
