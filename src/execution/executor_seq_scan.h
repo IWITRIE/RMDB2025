@@ -66,6 +66,7 @@ public:
         fh_ = sm_manager_->fhs_.at(tab_name_).get();
         cols_ = tab.cols;
         len_ = cols_.back().offset + cols_.back().len;
+        batch_recs_.clear();
 
         context_ = context;
         // TODO：HP：这里应该是对条件进行处理，减少一些死条件
@@ -121,16 +122,17 @@ public:
         scan_ = std::make_unique<RmScan>(fh_);
         
         // 批量获取rids&recs
-        batch_recs_.clear();
-        for(int i = 0; i < BATCH_SIZE && !scan_->is_end(); ++i) {
-            auto current_rid = scan_->rid();
-            //这里想改成批量get_record
-            auto record = fh_->get_record(current_rid, context_);
-            if (record && check_Conditions(fed_conds_, record)) {
-                batch_recs_.push_back(std::move(record));
-                batch_rids_.push_back(current_rid);
+        
+        
+        std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+        std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+        for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+        {
+            if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
+            {
+                batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+                batch_rids_.push_back(tmp_batch_rids_[i]);
             }
-            scan_->next();
         }
         batch_index_ = 0; // 重置批量索引
         rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
