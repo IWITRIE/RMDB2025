@@ -209,7 +209,7 @@ public:
 
     bool is_end() const override
     {
-        return scan_->is_end();
+        return scan_->is_end() && batch_index_ >= batch_recs_.size() - 1;
     };
 
     size_t tupleLen() const override { return len_; }
