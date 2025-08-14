@@ -421,7 +421,7 @@ public:
 
                 // 如果有聚合函数或者分组列
                 return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
-                                                                x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
             }
             return std::make_unique<ProjectionExecutor>(convert_plan_executor(x->subplan_, context),
                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_,x->limit_);
