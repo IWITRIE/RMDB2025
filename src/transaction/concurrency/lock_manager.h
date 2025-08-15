@@ -74,7 +74,6 @@ public:
 private:
     std::mutex latch_;      // 用于锁表的并发
     std::unordered_map<LockDataId, LockRequestQueue> lock_table_;   // 全局锁表
-    
 
     /**
      * HQZ: 添加的辅助函数 用来判断加锁和解锁的两段锁协议

@@ -129,12 +129,12 @@ void RmFileHandle::set_page_lsn(int page_no, lsn_t lsn)
 Rid RmFileHandle::insert_record(char *buf, Context *context)
 {
     // 检查MVCC模式下的冲突
-    // if(context && context->txn_ && context->txn_mgr_ &&
+    // if(context && context->txn_ && context->txn_mgr_ && 
     //    context->txn_mgr_->get_concurrency_mode() == ConcurrencyMode::MVCC) {
-
+        
     //     // 创建记录对象用于冲突检测
     //     RmRecord new_record(file_hdr_.record_size, buf);
-
+        
     //     // 检查是否与任何事务的undo日志中的删除记录冲突
     //     std::string table_name = std::string(fd_ == -1 ? "unknown" : std::to_string(fd_));
     //     if (context->txn_mgr_->CheckInsertConflictWithUndoLogs(context->txn_, table_name, new_record)) {
@@ -162,8 +162,7 @@ Rid RmFileHandle::insert_record(char *buf, Context *context)
     {
         throw InternalError("Invalid slot pointer");
     }
-    // if(context&&context->lock_mgr_)
-    //     context->lock_mgr_->lock_exclusive_on_record(context->txn_, {page_handle.page->get_page_id().page_no, slot_no}, fd_);
+    
     // 3. 将buf复制到空闲slot位置
     // if(strlen(buf) > file_hdr_.record_size){
     //     throw InternalError("Record size exceeds the maximum size.");
@@ -451,13 +450,14 @@ void RmFileHandle::delete_record(const Rid &rid, Context *context, std::vector<C
         return;
     }
     // MVCC模式下的处理
+    // MVCC模式下的处理
     auto txn = context->txn_;
     auto txn_mgr = context->txn_mgr_;
     // 检查写入冲突
     // if(txn_mgr->CheckWriteConflict(txn, fd_, rid)) {
     //     throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
     // }
-    if (context && context->lock_mgr_)
+    if(context&&context->lock_mgr_)
         context->lock_mgr_->lock_exclusive_on_record(context->txn_, rid, fd_);
     // 获取当前记录
     
@@ -538,7 +538,7 @@ void RmFileHandle::update_record(const Rid &rid, char *buf, Context *context)
     // if(txn_mgr->CheckWriteConflict(txn, fd_, rid)) {
     //     throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
     // }
-    if (context && context->lock_mgr_)
+    if(context&&context->lock_mgr_)
         context->lock_mgr_->lock_exclusive_on_record(context->txn_, rid, fd_);
     // 获取当前记录
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
