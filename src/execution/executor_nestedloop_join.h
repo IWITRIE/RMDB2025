@@ -69,6 +69,9 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
         while (!left_executor_->is_end())
         {
             auto rec_left = left_executor_->Next();
+            if(rec_left == nullptr) {
+                throw InternalError("NestedLoopJoinExecutor::beginTuple()::left record == nullptr");
+            }
             std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
             memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
             // 这里是每次都重新扫描一次右表
@@ -96,6 +99,9 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
             memcpy(new_rec->data, rec_left->data, left_executor_->tupleLen());
             while(!right_executor_->is_end()){
                 auto rec_right = right_executor_->Next();
+                if(rec_right == nullptr) {
+                    throw InternalError("NestedLoopJoinExecutor::nextTuple()::right record == nullptr");
+                }
                 memcpy(new_rec->data + left_executor_->tupleLen(), rec_right->data, right_executor_->tupleLen());
                 if(check_Conditions(conditions_, new_rec)) {
                     return;
@@ -115,6 +121,10 @@ class NestedLoopJoinExecutor : public AbstractExecutor {
         // 直接获取当前位置的记录
         auto left_rec = left_executor_->Next();
         auto right_rec = right_executor_->Next();
+        
+        if(left_rec == nullptr || right_rec == nullptr) {
+            throw InternalError("NestedLoopJoinExecutor::Next()::record == nullptr");
+        }
         
         std::unique_ptr<RmRecord> new_rec = std::make_unique<RmRecord>(tuple_len_);
         memcpy(new_rec->data, left_rec->data, left_executor_->tupleLen());

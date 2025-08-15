@@ -160,9 +160,10 @@ std::vector<Rid> RmScan::get_batch_rids() {
     //     return_rids[i - current_index_] = rids_[i];
     // }
     std::vector<Rid> return_rids;
+    return_rids.clear();
     if (current_index_ >= 0 && current_index_ < static_cast<int>(rids_.size()))
     {
-        return_rids.assign(rids_.begin() + current_index_, rids_.end());
+        return_rids.insert(return_rids.begin(), rids_.begin() + current_index_, rids_.end());
     }
     
     // HP小帅：返回当前批量的记录号

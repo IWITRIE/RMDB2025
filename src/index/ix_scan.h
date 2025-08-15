@@ -33,6 +33,8 @@ class IxScan : public RecScan {
     bool is_end() const override { return iid_ == end_; }
 
     Rid rid() const override;
+    
+    std::vector<Rid> get_batch_rids() override;
 
     const Iid &iid() const { return iid_; }
 };

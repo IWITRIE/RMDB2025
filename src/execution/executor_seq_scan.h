@@ -48,7 +48,7 @@ private:
     std::vector<std::unique_ptr<RmRecord>> batch_recs_; // 批量获取的记录
     std::vector<Rid> batch_rids_;
     size_t batch_index_ = 0; // 当前批量记录的索引
-    int BATCH_SIZE = 1000; // 批量获取的记录数
+    // int BATCH_SIZE = 1000; // 批量获取的记录数
 
 public:
     std::vector<Condition> conds() { return conds_; }
@@ -120,16 +120,22 @@ public:
     {
         // 创建扫描迭代器
         scan_ = std::make_unique<RmScan>(fh_);
+        batch_recs_.clear(); // 清空批量记录
+        batch_rids_.clear(); // 清空批量记录号
+        batch_index_ = 0; // 重置批量索引
         
         // 批量获取rids&recs
-        std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
-        std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
-        for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+        while (!scan_->is_end() && batch_recs_.empty())
         {
-            if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
+            std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+            std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+            for (int i = 0; i < tmp_batch_recs_.size(); ++i)
             {
-                batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
-                batch_rids_.push_back(tmp_batch_rids_[i]);
+                if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
+                {
+                    batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+                    batch_rids_.push_back(tmp_batch_rids_[i]);
+                }
             }
         }
         batch_index_ = 0; // 重置批量索引
@@ -147,21 +153,35 @@ public:
             return;
         } else if (!scan_->is_end()) {
             // 如果批量已经结束，但扫描器还有记录，则继续扫描
-            batch_index_ = 0; // 重置批量索引
             batch_recs_.clear(); // 清空批量记录
             batch_rids_.clear(); // 清空批量记录号
 
-            // 批量获取下一批记录
-            std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
-            std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
-            for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+            // // 批量获取下一批记录
+            // std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+            // std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+            // for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+            // {
+            //     if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
+            //     {
+            //         batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+            //         batch_rids_.push_back(tmp_batch_rids_[i]);
+            //     }
+            // }
+                    // 批量获取rids&recs
+            while (!scan_->is_end() && batch_recs_.empty())
             {
-                if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
+                std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+                std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+                for (int i = 0; i < tmp_batch_recs_.size(); ++i)
                 {
-                    batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
-                    batch_rids_.push_back(tmp_batch_rids_[i]);
+                    if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
+                    {
+                        batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+                        batch_rids_.push_back(tmp_batch_rids_[i]);
+                    }
                 }
             }
+            batch_index_ = 0;                                                // 重置批量索引
             rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
             rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
             
@@ -198,7 +218,12 @@ public:
     {
         // std::this_thread::sleep_for(std::chrono::milliseconds(10));
         // return fh_->get_record(rid_, context_);
-        return std::move(rec);
+        if (!rec)
+        {
+            return nullptr;
+        }
+        // 返回当前 rec 的拷贝，保留成员 rec 不被 move 掉
+        return std::make_unique<RmRecord>(*rec);
     }
 
     Rid &rid() override { return rid_; }

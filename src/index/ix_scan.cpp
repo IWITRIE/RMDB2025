@@ -29,6 +29,12 @@ void IxScan::next() {
     bpm_->unpin_page(node->get_page_id(), false);
 }
 
+std::vector<Rid> IxScan::get_batch_rids()
+{
+    assert(!is_end());
+    return {};
+}
+
 Rid IxScan::rid() const {
     return ih_->get_rid(iid_);
 }
