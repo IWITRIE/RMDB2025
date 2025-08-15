@@ -94,11 +94,12 @@ private:
     std::vector<size_t> set_idxs_;
 };
 
-/* 多粒度锁，加锁对象的类型，包括记录和表 */
+/* 多粒度锁，加锁对象的类型，包括记录、页和表 */
 enum class LockDataType
 {
     TABLE = 0,
-    RECORD = 1
+    PAGEDATA = 1,
+    RECORD = 2
 };
 
 /**
@@ -113,6 +114,18 @@ public:
         assert(type == LockDataType::TABLE);
         fd_ = fd;
         type_ = type;
+        page_no_ = -1;
+        rid_.page_no = -1;
+        rid_.slot_no = -1;
+    }
+
+    /* 页级锁 */
+    LockDataId(int fd, int page_no, LockDataType type)
+    {
+        assert(type == LockDataType::PAGEDATA);
+        fd_ = fd;
+        page_no_ = page_no;
+        type_ = type;
         rid_.page_no = -1;
         rid_.slot_no = -1;
     }
@@ -124,19 +137,26 @@ public:
         fd_ = fd;
         rid_ = rid;
         type_ = type;
+        page_no_ = -1;
     }
 
     inline int64_t Get() const
     {
         if (type_ == LockDataType::TABLE)
         {
-            // fd_
-            return static_cast<int64_t>(fd_);
+            // type_ | fd_
+            return ((static_cast<int64_t>(type_)) << 32) | static_cast<int64_t>(fd_);
+        }
+        else if (type_ == LockDataType::PAGEDATA)
+        {
+            // type_ | fd_ | page_no_
+            return ((static_cast<int64_t>(type_)) << 48) | ((static_cast<int64_t>(fd_)) << 32) | 
+                   static_cast<int64_t>(page_no_);
         }
         else
         {
-            // fd_, rid_.page_no, rid.slot_no
-            return ((static_cast<int64_t>(type_)) << 63) | ((static_cast<int64_t>(fd_)) << 31) |
+            // type_ | fd_ | rid_.page_no | rid.slot_no
+            return ((static_cast<int64_t>(type_)) << 48) | ((static_cast<int64_t>(fd_)) << 32) |
                    ((static_cast<int64_t>(rid_.page_no)) << 16) | rid_.slot_no;
         }
     }
@@ -147,9 +167,13 @@ public:
             return false;
         if (fd_ != other.fd_)
             return false;
+        if (type_ == LockDataType::PAGEDATA)
+            return page_no_ == other.page_no_;
         return rid_ == other.rid_;
     }
+    
     int fd_;
+    int page_no_ = -1;  // 页级锁使用
     Rid rid_;
     LockDataType type_;
 };

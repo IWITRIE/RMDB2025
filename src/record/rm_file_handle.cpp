@@ -162,8 +162,8 @@ Rid RmFileHandle::insert_record(char *buf, Context *context)
     {
         throw InternalError("Invalid slot pointer");
     }
-    // if(context&&context->lock_mgr_)
-    //     context->lock_mgr_->lock_exclusive_on_record(context->txn_, {page_handle.page->get_page_id().page_no, slot_no}, fd_);
+    if(context&&context->lock_mgr_)
+        context->lock_mgr_->lock_exclusive_on_record(context->txn_, {page_handle.page->get_page_id().page_no, slot_no}, fd_);
     // 3. 将buf复制到空闲slot位置
     // if(strlen(buf) > file_hdr_.record_size){
     //     throw InternalError("Record size exceeds the maximum size.");
