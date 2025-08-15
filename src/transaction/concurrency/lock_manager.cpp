@@ -376,6 +376,129 @@ bool LockManager::lock_IX_on_table(Transaction* txn, int tab_fd) {
 }
 
 /**
+ * @description: 申请页级排他锁
+ * @return {bool} 返回加锁是否成功
+ * @param {Transaction*} txn 要申请锁的事务对象指针
+ * @param {int} page_no 目标页的页号
+ * @param {int} tab_fd 目标表的fd
+ */
+bool LockManager::lock_exclusive_on_page(Transaction* txn, const int page_no, int tab_fd) {
+    if(!check_txn_ss2pl_lock(txn))
+        return false;
+    LockDataId lock_data_id(tab_fd, page_no, LockDataType::PAGEDATA);
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        lock_table_.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(lock_data_id),
+            std::forward_as_tuple()
+        );
+        it = lock_table_.find(lock_data_id);
+    }
+    auto &request_queue = it->second;
+    
+    // 检查是否已持有锁
+    for(auto& request : request_queue.request_queue_){
+        if(request.txn_id_ == txn->get_transaction_id()){
+            if(request.lock_mode_ == LockMode::EXLUCSIVE){
+                return true;
+            }
+            // 锁升级
+            if(request_queue.request_queue_.size() == 1){
+                request.lock_mode_ = LockMode::EXLUCSIVE;
+                request_queue.group_lock_mode_ = GroupLockMode::X;
+                return true;
+            } else {
+                wait_to_die(txn, request, request_queue, lock, [&](){
+                    return request_queue.request_queue_.size() == 1 &&
+                           request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id();
+                });
+                request.lock_mode_ = LockMode::EXLUCSIVE;
+                request_queue.group_lock_mode_ = GroupLockMode::X;
+                return true;
+            }
+        }
+    }
+    
+    // 检查冲突：页级排他锁与所有锁冲突
+    if(request_queue.group_lock_mode_ != GroupLockMode::NON_LOCK){
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            return request_queue.request_queue_.size() == 1 &&
+                   request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id();
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
+    }
+    
+    request_queue.group_lock_mode_ = GroupLockMode::X;
+    txn->get_lock_set()->insert(lock_data_id);
+    return true;
+}
+
+/**
+ * @description: 申请页级意向排他锁
+ * @return {bool} 返回加锁是否成功
+ * @param {Transaction*} txn 要申请锁的事务对象指针
+ * @param {int} page_no 目标页的页号
+ * @param {int} tab_fd 目标表的fd
+ */
+bool LockManager::lock_IX_on_page(Transaction* txn, const int page_no, int tab_fd) {
+    if(!check_txn_ss2pl_lock(txn))
+        return false;
+    LockDataId lock_data_id(tab_fd, page_no, LockDataType::PAGEDATA);
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        lock_table_.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(lock_data_id),
+            std::forward_as_tuple()
+        );
+        it = lock_table_.find(lock_data_id);
+    }
+    auto &request_queue = it->second;
+    
+    // 检查是否已持有锁
+    for(auto& request : request_queue.request_queue_){
+        if(request.txn_id_ == txn->get_transaction_id()){
+            return true;
+        }
+    }
+    
+    // IX锁与S锁和X锁冲突
+    if(request_queue.group_lock_mode_ == GroupLockMode::S || 
+       request_queue.group_lock_mode_ == GroupLockMode::X){
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::INTENTION_EXCLUSIVE);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            return request_queue.group_lock_mode_ != GroupLockMode::S &&
+                   request_queue.group_lock_mode_ != GroupLockMode::X;
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::INTENTION_EXCLUSIVE);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
+    }
+    
+    if(request_queue.group_lock_mode_ == GroupLockMode::NON_LOCK){
+        request_queue.group_lock_mode_ = GroupLockMode::IX;
+    } else if(request_queue.group_lock_mode_ == GroupLockMode::IS){
+        request_queue.group_lock_mode_ = GroupLockMode::SIX;
+    }
+    txn->get_lock_set()->insert(lock_data_id);
+    return true;
+}
+
+/**
  * @description: 释放锁
  * @return {bool} 返回解锁是否成功
  * @param {Transaction*} txn 要释放锁的事务对象指针
