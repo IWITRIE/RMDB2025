@@ -62,7 +62,7 @@ public:
     std::unique_ptr<RmRecord> Next() override
     {
         // 获取表级排它锁
-        // context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
+        context_->lock_mgr_->lock_exclusive_on_table(context_->txn_, fh_->GetFd());
 
         for (auto &rid : rids_)
         {
