@@ -186,7 +186,7 @@ std::vector<Rid> RmScan::get_batch_rids() {
     }
     // 如果找到了存放了记录的页面，则获取该页面的所有非空闲位置
     std::vector<int> slots;
-    slots = Bitmap::next_multi_bit(true, page_handle.bitmap, file_handle_->file_hdr_.num_records_per_page, page_handle.get_num_records());
+    slots = Bitmap::next_multi_bit(true, page_handle.bitmap, file_handle_->file_hdr_.num_records_per_page, file_handle_->file_hdr_.num_records_per_page);
 
     
     rids_.reserve(file_handle_->file_hdr_.num_records_per_page);
