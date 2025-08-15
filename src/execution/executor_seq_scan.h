@@ -127,7 +127,15 @@ public:
         // 批量获取rids&recs
         while (!scan_->is_end() && batch_recs_.empty())
         {
-            std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+            // std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+            std::vector<Rid> tmp_batch_rids_;
+            int batch_size = scan_->get_batch_num(); // 获取批量大小
+            for (int i = 0; i < batch_size; ++i)
+            {
+                tmp_batch_rids_.push_back(scan_->rid()); // 获取当前批量的记录号
+                scan_->next(); // 移动到下一个记录
+            }
+
             std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
             for (int i = 0; i < tmp_batch_recs_.size(); ++i)
             {
@@ -170,7 +178,14 @@ public:
                     // 批量获取rids&recs
             while (!scan_->is_end() && batch_recs_.empty())
             {
-                std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+                // std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+                std::vector<Rid> tmp_batch_rids_;
+                int batch_size = scan_->get_batch_num(); // 获取批量大小
+                for (int i = 0; i < batch_size; ++i)
+                {
+                    tmp_batch_rids_.push_back(scan_->rid()); // 获取当前批量的记录号
+                    scan_->next();                           // 移动到下一个记录
+                }
                 std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
                 for (int i = 0; i < tmp_batch_recs_.size(); ++i)
                 {

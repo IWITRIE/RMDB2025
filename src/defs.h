@@ -104,4 +104,6 @@ public:
     virtual Rid rid() const = 0;
     
     virtual std::vector<Rid> get_batch_rids() { return {}; } // 默认实现返回空的rids
+    
+    virtual int get_batch_num() const { return 0;} 
 };
