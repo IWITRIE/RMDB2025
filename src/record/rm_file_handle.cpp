@@ -459,10 +459,23 @@ void RmFileHandle::delete_record(const Rid &rid, Context *context, std::vector<C
     if (context && context->lock_mgr_)
         context->lock_mgr_->lock_exclusive_on_record(context->txn_, rid, fd_);
     // 获取当前记录
+    
     RmPageHandle page_handle = fetch_page_handle(rid.page_no);
     char *slot = page_handle.get_slot(rid.slot_no);
     int record_size = file_hdr_.record_size;
     file_hdr_.last_modify_ts = INVALID_TIMESTAMP;
+    page_handle.page_hdr->num_records--; // 更新当前页面的记录数
+    file_hdr_.num_records--;
+    if (context)
+    {
+        page_handle.update_timestamp(INVALID_TIMESTAMP);
+        file_hdr_.last_modify_ts = INVALID_TIMESTAMP;
+        if (file_hdr_.num_records % 1000 == 0)
+        {
+            disk_manager_->write_page(fd_, RM_FILE_HDR_PAGE,
+                                      (char *)&file_hdr_, sizeof(file_hdr_));
+        }
+    }
     // 创建撤销日志，保存原始记录
     UndoLog undo_log;
     undo_log.is_deleted_ = true; // 标记为删除操作

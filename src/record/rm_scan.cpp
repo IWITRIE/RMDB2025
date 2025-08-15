@@ -160,9 +160,10 @@ std::vector<Rid> RmScan::get_batch_rids() {
     //     return_rids[i - current_index_] = rids_[i];
     // }
     std::vector<Rid> return_rids;
+    return_rids.clear();
     if (current_index_ >= 0 && current_index_ < static_cast<int>(rids_.size()))
     {
-        return_rids.assign(rids_.begin() + current_index_, rids_.end());
+        return_rids.insert(return_rids.begin(), rids_.begin() + current_index_, rids_.end());
     }
     
     // HP小帅：返回当前批量的记录号
@@ -185,7 +186,7 @@ std::vector<Rid> RmScan::get_batch_rids() {
     }
     // 如果找到了存放了记录的页面，则获取该页面的所有非空闲位置
     std::vector<int> slots;
-    slots = Bitmap::next_multi_bit(true, page_handle.bitmap, file_handle_->file_hdr_.num_records_per_page, page_handle.get_num_records());
+    slots = Bitmap::next_multi_bit(true, page_handle.bitmap, file_handle_->file_hdr_.num_records_per_page, file_handle_->file_hdr_.num_records_per_page);
 
     
     rids_.reserve(file_handle_->file_hdr_.num_records_per_page);

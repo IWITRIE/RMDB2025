@@ -48,7 +48,7 @@ private:
     std::vector<std::unique_ptr<RmRecord>> batch_recs_; // 批量获取的记录
     std::vector<Rid> batch_rids_;
     size_t batch_index_ = 0; // 当前批量记录的索引
-    int BATCH_SIZE = 1000; // 批量获取的记录数
+    // int BATCH_SIZE = 1000; // 批量获取的记录数
 
 public:
     std::vector<Condition> conds() { return conds_; }
