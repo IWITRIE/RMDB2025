@@ -69,6 +69,10 @@ public:
 
     bool lock_IX_on_table(Transaction* txn, int tab_fd);//对表构建意向排他锁
 
+    bool lock_exclusive_on_page(Transaction* txn, const int page_no,int tab_fd);
+
+    bool lock_IX_on_page(Transaction* txn, const int page_no,int tab_fd);
+
     bool unlock(Transaction* txn, LockDataId lock_data_id);
 
 private:

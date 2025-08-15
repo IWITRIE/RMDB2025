@@ -121,7 +121,7 @@ public:
         for (auto &rid : rids_)
         {
 
-            auto rec = fh_->get_record(rid, context_);
+            auto rec = fh_->get_record(rid, nullptr);
             if (!rec)
                 continue;
 
