@@ -159,18 +159,20 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                 }
             }
         }
-        for (auto &write_record : *txn->get_write_set())
-        {
-            if (write_record->GetWriteType() == WType::INSERT_TUPLE)
-            {
-                auto table_name = write_record->GetTableName();
-                auto fh = sm_manager_->fhs_.at(table_name).get();
-                auto page_handle = fh->fetch_page_handle(write_record->GetRid().page_no);
-                // 更新提交时间戳和未提交记录计数
+        std::unordered_map<std::string, std::unordered_map<int, std::vector<WriteRecord*>>> grouped_records;
+        for (auto &write_record : *txn->get_write_set()) {
+            if (write_record->GetWriteType() == WType::INSERT_TUPLE) {
+                grouped_records[write_record->GetTableName()][write_record->GetRid().page_no].push_back(write_record);
+            }
+        }
+        for (auto &[table_name, page_map] : grouped_records) {
+            auto fh = sm_manager_->fhs_.at(table_name).get();
+            for (auto &[page_no, records] : page_map) {
+                auto page_handle = fh->fetch_page_handle(page_no);
                 page_handle.update_timestamp(commit_ts);
                 fh->unpin_page_handle(page_handle.page->get_page_id());
-                fh->update_file_cnt_ts(commit_ts);
             }
+            fh->update_file_cnt_ts(commit_ts);
         }
         auto lock_set = txn->get_lock_set();
         while (!lock_set->empty()) {
@@ -1182,6 +1184,9 @@ void TransactionManager::GarbageCollection() {
                         auto tabname = dm->fd2filename(undo_log.fd_);
                         auto fh = sm_manager_->fhs_.at(tabname).get();
                         fh->delete_record(undo_log.rid_, nullptr);
+                        auto page_handle = fh->fetch_page_handle(undo_log.rid_.page_no);
+                        page_handle.update_timestamp(next_timestamp_.load());
+                        fh->unpin_page_handle(page_handle.page->get_page_id());
                     } catch (...) {
                         // 忽略删除错误，继续处理
                     }

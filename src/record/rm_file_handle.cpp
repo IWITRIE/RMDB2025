@@ -438,6 +438,7 @@ void RmFileHandle::delete_record(const Rid &rid, Context *context, std::vector<C
             Bitmap::reset(page_handle.bitmap, rid.slot_no);
             page_handle.page_hdr->num_records--;
             file_hdr_.num_records--;
+            
         }
 
         // 注意考虑删除一条记录后页面未满的情况，需要调用release_page_handle()
@@ -464,8 +465,8 @@ void RmFileHandle::delete_record(const Rid &rid, Context *context, std::vector<C
     char *slot = page_handle.get_slot(rid.slot_no);
     int record_size = file_hdr_.record_size;
     file_hdr_.last_modify_ts = INVALID_TIMESTAMP;
-    page_handle.page_hdr->num_records--; // 更新当前页面的记录数
-    file_hdr_.num_records--;
+    // page_handle.page_hdr->num_records--; // HQZ: 不能再这个理修改，要在最后修改
+    // file_hdr_.num_records--;
     if (context)
     {
         page_handle.update_timestamp(INVALID_TIMESTAMP);
