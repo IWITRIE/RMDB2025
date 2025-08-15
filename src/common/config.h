@@ -54,6 +54,6 @@ static const std::string LOG_FILE_NAME = "db.log";
 static const std::string RESTART_FILE_NAME = "db.restart";
 
 // replacer
-static const std::string REPLACER_TYPE = "ARC_Hash"; // LRU,  LRU-K, HashLRU, ARC_Hash
+static const std::string REPLACER_TYPE = "LRU"; // LRU,  LRU-K, HashLRU, ARC_Hash
 
 static const std::string DB_META_NAME = "db.meta";
