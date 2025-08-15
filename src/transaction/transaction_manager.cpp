@@ -174,37 +174,20 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
             }
             fh->update_file_cnt_ts(commit_ts);
         }
-        auto lock_set = txn->get_lock_set();
-        while (!lock_set->empty()) {
-            auto it = lock_set->begin();
-            LockDataId lock_id = *it;
-            
-            // 先从集合中移除，避免unlock函数内部修改集合
-            lock_set->erase(it);
-            
-            try {
-                lock_manager_->unlock(txn, lock_id);
-            } catch (const std::exception& e) {
-                std::cerr << "Failed to unlock: " << e.what() << std::endl;
-            }
+                // 2PL: 释放所有锁
+        for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
+        {
+            lock_manager_->unlock(txn, *itor);
+            itor = txn->get_lock_set()->erase(itor);
         }
     }
     else
     {
         // 2PL: 释放所有锁
-        auto lock_set = txn->get_lock_set();
-        while (!lock_set->empty()) {
-            auto it = lock_set->begin();
-            LockDataId lock_id = *it;
-            
-            // 先从集合中移除，避免unlock函数内部修改集合
-            lock_set->erase(it);
-            
-            try {
-                lock_manager_->unlock(txn, lock_id);
-            } catch (const std::exception& e) {
-                std::cerr << "Failed to unlock: " << e.what() << std::endl;
-            }
+        for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
+        {
+            lock_manager_->unlock(txn, *itor);
+            itor = txn->get_lock_set()->erase(itor);
         }
     }
 
@@ -447,19 +430,10 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
             itor = txn->get_write_set()->erase(itor);
         }
                 // 2PL: 释放所有锁
-        auto lock_set = txn->get_lock_set();
-        while (!lock_set->empty()) {
-            auto it = lock_set->begin();
-            LockDataId lock_id = *it;
-            
-            // 先从集合中移除，避免unlock函数内部修改集合
-            lock_set->erase(it);
-            
-            try {
-                lock_manager_->unlock(txn, lock_id);
-            } catch (const std::exception& e) {
-                std::cerr << "Failed to unlock: " << e.what() << std::endl;
-            }
+        for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
+        {
+            lock_manager_->unlock(txn, *itor);
+            itor = txn->get_lock_set()->erase(itor);
         }
     }
     else
@@ -485,19 +459,10 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         }
 
         // 释放所有锁
-        auto lock_set = txn->get_lock_set();
-        while (!lock_set->empty()) {
-            auto it = lock_set->begin();
-            LockDataId lock_id = *it;
-            
-            // 先从集合中移除，避免unlock函数内部修改集合
-            lock_set->erase(it);
-            
-            try {
-                lock_manager_->unlock(txn, lock_id);
-            } catch (const std::exception& e) {
-                std::cerr << "Failed to unlock: " << e.what() << std::endl;
-            }
+        for (auto it = txn->get_lock_set()->begin(); it != txn->get_lock_set()->end();)
+        {
+            lock_manager_->unlock(txn, *it);
+            it = txn->get_lock_set()->erase(it);
         }
     }
 
