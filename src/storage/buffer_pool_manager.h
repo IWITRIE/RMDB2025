@@ -23,7 +23,7 @@ See the Mulan PSL v2 for more details. */
 #include "replacer/lru_replacer.h"
 #include "replacer/lruk_replacer.h"
 #include "replacer/HashLRU.h"
-#include "replacer/ARC_Hash.h"
+#include "replacer/ARC_hash.h"
 #include "replacer/replacer.h"
 
 class BufferPoolManager
