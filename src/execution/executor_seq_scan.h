@@ -41,7 +41,6 @@ private:
 
     Rid rid_;                       // 当前迭代器所指记录的rid
     std::unique_ptr<RecScan> scan_; // table_iterator迭代器
-    bool is_parent_delete_;
     SmManager *sm_manager_;
 
     std::unique_ptr<RmRecord> rec; // 当前迭代器所指的记录
@@ -70,7 +69,6 @@ public:
         batch_recs_.clear();
 
         context_ = context;
-        is_parent_delete_=is_parent_delete;
         // TODO：HP：这里应该是对条件进行处理，减少一些死条件
         fed_conds_ = conds_;
 

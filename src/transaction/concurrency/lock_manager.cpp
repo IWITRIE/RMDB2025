@@ -26,45 +26,51 @@ See the Mulan PSL v2 for more details. */
  * 6. 更新加锁队列的group lock mode为S，并将锁加入事务的锁集合。
  * 7. 返回true表示加锁成功。
  */
+
 bool LockManager::lock_shared_on_record(Transaction* txn, const Rid& rid, int tab_fd) {
-    //1. 检查事务状态是否允许加锁（两段锁协议SS2PL），不允许则直接返回false。
     if(!check_txn_ss2pl_lock(txn))
         return false;
-    //2. 构造锁的唯一标识LockDataId，并加锁保护全局锁表，查找或创建对应的加锁队列。
     LockDataId load_data_id(tab_fd, rid, LockDataType::RECORD);
     std::unique_lock<std::mutex> lock(latch_);
     auto it = lock_table_.find(load_data_id);
     if(it==lock_table_.end()){
-        // HQZ:这里不能直接赋值，因为不能使用copy construct 函数
         lock_table_.emplace(
             std::piecewise_construct,
             std::forward_as_tuple(load_data_id),
             std::forward_as_tuple()
         );
-        it = lock_table_.find(load_data_id); // 插入后需要重新获取迭代器
+        it = lock_table_.find(load_data_id);
     }
     auto &request_queue = it->second;
-    //3. 检查当前事务是否已经持有该锁，若已持有直接返回true。
     for(auto& request:request_queue.request_queue_){
         if(request.txn_id_ == txn->get_transaction_id()){
             return true;
         }
     }
-    //4. 检查加锁队列当前的group lock mode，如果存在冲突（如已有排他锁X），则根据wait-die等策略等待或处理死锁。
+    // 冲突检测：已有排他锁
     if(request_queue.group_lock_mode_ == GroupLockMode::X){
-        // HQZ: 这里需要实现wait-die算法
-        // TODO:
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::SHARED);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        // wait-die策略
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            // 唤醒条件：没有排他锁或只有自己
+            return request_queue.group_lock_mode_ != GroupLockMode::X ||
+                   (request_queue.request_queue_.size() == 1 &&
+                    request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id());
+        });
+        // 唤醒后加锁
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::SHARED);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
     }
-    //5. 若无冲突，则创建共享锁请求，设置为已授予，并加入加锁队列。
-    LockRequest lock_request(txn->get_transaction_id(), LockMode::SHARED);
-    lock_request.granted_ = true;
-    request_queue.request_queue_.push_back(lock_request);
-    //6. 更新加锁队列的group lock mode为S，并将锁加入事务的锁集合。
     request_queue.group_lock_mode_ = GroupLockMode::S;
     txn->get_lock_set()->insert(load_data_id);
-    //7. 返回true 表示加锁成功
     return true;
 }
+
 
 /**
  * @description: 申请行级排他锁
@@ -85,46 +91,38 @@ bool LockManager::lock_shared_on_record(Transaction* txn, const Rid& rid, int ta
  * 7. 返回true表示加锁成功。
  */
 bool LockManager::lock_exclusive_on_record(Transaction* txn, const Rid& rid, int tab_fd) {
-    //1. 检查事务状态是否允许加锁（两段锁协议SS2PL），不允许则直接返回false。
     if(!check_txn_ss2pl_lock(txn))
         return false;
-    //2. 构造锁的唯一标识LockDataId，并加锁保护全局锁表，查找或创建对应的加锁队列。
     LockDataId load_data_id(tab_fd, rid, LockDataType::RECORD);
     std::unique_lock<std::mutex> lock(latch_);
     auto it = lock_table_.find(load_data_id);
     if(it==lock_table_.end()){
-        // HQZ:这里不能直接赋值，因为不能使用copy construct 函数
         lock_table_.emplace(
             std::piecewise_construct,
             std::forward_as_tuple(load_data_id),
             std::forward_as_tuple()
         );
-        it = lock_table_.find(load_data_id); // 插入后需要重新获取迭代器
+        it = lock_table_.find(load_data_id);
     }
     auto &request_queue = it->second;
-    //3. 检查当前事务是否已经持有该锁：
     for(auto& request:request_queue.request_queue_){
         if(request.txn_id_ == txn->get_transaction_id()){
             if(request.lock_mode_ == LockMode::EXLUCSIVE){
                 return true;
             }
             else if(request.lock_mode_ == LockMode::SHARED){
-                // HQZ: 这里需要实现锁的升级
-                // 只有当前事务持有锁，可以直接升级
+                // 锁升级
                 if (request_queue.request_queue_.size() == 1) {
                     request.lock_mode_ = LockMode::EXLUCSIVE;
                     request_queue.group_lock_mode_ = GroupLockMode::X;
                     return true;
                 } else {
-                    // 存在其他事务，需等待或死锁处理
-                    //TODO wait die
-                    // for (auto& r : request_queue.request_queue_) {
-                    //     if (r.txn_id_ != txn->get_transaction_id()) {
-                    //         wait_die(txn, r, request_queue, lock, upgrade);
-                    //         break;
-                    //     }
-                    // }
-                    // 唤醒后再次判断
+                    // wait-die策略
+                    wait_to_die(txn, request, request_queue, lock, [&](){
+                        // 唤醒条件：只有自己
+                        return request_queue.request_queue_.size() == 1 &&
+                               request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id();
+                    });
                     request.lock_mode_ = LockMode::EXLUCSIVE;
                     request_queue.group_lock_mode_ = GroupLockMode::X;
                     return true;
@@ -132,18 +130,24 @@ bool LockManager::lock_exclusive_on_record(Transaction* txn, const Rid& rid, int
             }
         }
     }
-    //4. 检查加锁队列当前的group lock mode，如果存在冲突（如已有其他锁），则根据wait-die等策略等待或处理死锁。
+    // 冲突检测：已有锁
     if (request_queue.group_lock_mode_ != GroupLockMode::NON_LOCK){
-        //TODO wait diee
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            // 唤醒条件：只有自己
+            return request_queue.request_queue_.size() == 1 &&
+                   request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id();
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
     }
-    //5. 若无冲突，则创建排他锁请求，设置为已授予，并加入加锁队列。
-    LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
-    lock_request.granted_ = true;
-    request_queue.request_queue_.push_back(lock_request);
-    //6. 更新加锁队列的group lock mode为X，并将锁加入事务的锁集合。
     request_queue.group_lock_mode_ = GroupLockMode::X;
     txn->get_lock_set()->insert(load_data_id);  
-    //7. 创建成功
     return true;
 }
 
@@ -154,18 +158,114 @@ bool LockManager::lock_exclusive_on_record(Transaction* txn, const Rid& rid, int
  * @param {int} tab_fd 目标表的fd
  */
 bool LockManager::lock_shared_on_table(Transaction* txn, int tab_fd) {
+    if(!check_txn_ss2pl_lock(txn))
+        return false;
+    LockDataId lock_data_id(tab_fd, LockDataType::TABLE);
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        lock_table_.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(lock_data_id),
+            std::forward_as_tuple()
+        );
+        it = lock_table_.find(lock_data_id);
+    }
+    auto &request_queue = it->second;
     
+    // 检查是否已持有锁
+    for(auto& request : request_queue.request_queue_){
+        if(request.txn_id_ == txn->get_transaction_id()){
+            return true;
+        }
+    }
+    
+    // 检查冲突：表级读锁与排他锁冲突
+    if(request_queue.group_lock_mode_ == GroupLockMode::X){
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::SHARED);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            return request_queue.group_lock_mode_ != GroupLockMode::X;
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::SHARED);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
+    }
+    
+    if(request_queue.group_lock_mode_ == GroupLockMode::NON_LOCK){
+        request_queue.group_lock_mode_ = GroupLockMode::S;
+    }
+    txn->get_lock_set()->insert(lock_data_id);
     return true;
 }
 
 /**
+ * 
  * @description: 申请表级写锁
  * @return {bool} 返回加锁是否成功
  * @param {Transaction*} txn 要申请锁的事务对象指针
  * @param {int} tab_fd 目标表的fd
  */
 bool LockManager::lock_exclusive_on_table(Transaction* txn, int tab_fd) {
+    if(!check_txn_ss2pl_lock(txn))
+        return false;
+    LockDataId lock_data_id(tab_fd, LockDataType::TABLE);
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        lock_table_.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(lock_data_id),
+            std::forward_as_tuple()
+        );
+        it = lock_table_.find(lock_data_id);
+    }
+    auto &request_queue = it->second;
     
+    // 检查是否已持有锁
+    for(auto& request : request_queue.request_queue_){
+        if(request.txn_id_ == txn->get_transaction_id()){
+            if(request.lock_mode_ == LockMode::EXLUCSIVE){
+                return true;
+            }
+            // 锁升级
+            if(request_queue.request_queue_.size() == 1){
+                request.lock_mode_ = LockMode::EXLUCSIVE;
+                request_queue.group_lock_mode_ = GroupLockMode::X;
+                return true;
+            } else {
+                wait_to_die(txn, request, request_queue, lock, [&](){
+                    return request_queue.request_queue_.size() == 1 &&
+                           request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id();
+                });
+                request.lock_mode_ = LockMode::EXLUCSIVE;
+                request_queue.group_lock_mode_ = GroupLockMode::X;
+                return true;
+            }
+        }
+    }
+    
+    // 检查冲突：表级排他锁与所有锁冲突
+    if(request_queue.group_lock_mode_ != GroupLockMode::NON_LOCK){
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            return request_queue.request_queue_.size() == 1 &&
+                   request_queue.request_queue_.front().txn_id_ == txn->get_transaction_id();
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::EXLUCSIVE);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
+    }
+    
+    request_queue.group_lock_mode_ = GroupLockMode::X;
+    txn->get_lock_set()->insert(lock_data_id);
     return true;
 }
 
@@ -176,7 +276,47 @@ bool LockManager::lock_exclusive_on_table(Transaction* txn, int tab_fd) {
  * @param {int} tab_fd 目标表的fd
  */
 bool LockManager::lock_IS_on_table(Transaction* txn, int tab_fd) {
+    if(!check_txn_ss2pl_lock(txn))
+        return false;
+    LockDataId lock_data_id(tab_fd, LockDataType::TABLE);
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        lock_table_.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(lock_data_id),
+            std::forward_as_tuple()
+        );
+        it = lock_table_.find(lock_data_id);
+    }
+    auto &request_queue = it->second;
     
+    // 检查是否已持有锁
+    for(auto& request : request_queue.request_queue_){
+        if(request.txn_id_ == txn->get_transaction_id()){
+            return true;
+        }
+    }
+    
+    // IS锁与X锁冲突
+    if(request_queue.group_lock_mode_ == GroupLockMode::X){
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::INTENTION_SHARED);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            return request_queue.group_lock_mode_ != GroupLockMode::X;
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::INTENTION_SHARED);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
+    }
+    
+    if(request_queue.group_lock_mode_ == GroupLockMode::NON_LOCK){
+        request_queue.group_lock_mode_ = GroupLockMode::IS;
+    }
+    txn->get_lock_set()->insert(lock_data_id);
     return true;
 }
 
@@ -187,7 +327,51 @@ bool LockManager::lock_IS_on_table(Transaction* txn, int tab_fd) {
  * @param {int} tab_fd 目标表的fd
  */
 bool LockManager::lock_IX_on_table(Transaction* txn, int tab_fd) {
+    if(!check_txn_ss2pl_lock(txn))
+        return false;
+    LockDataId lock_data_id(tab_fd, LockDataType::TABLE);
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        lock_table_.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(lock_data_id),
+            std::forward_as_tuple()
+        );
+        it = lock_table_.find(lock_data_id);
+    }
+    auto &request_queue = it->second;
     
+    // 检查是否已持有锁
+    for(auto& request : request_queue.request_queue_){
+        if(request.txn_id_ == txn->get_transaction_id()){
+            return true;
+        }
+    }
+    
+    // IX锁与S锁和X锁冲突
+    if(request_queue.group_lock_mode_ == GroupLockMode::S || 
+       request_queue.group_lock_mode_ == GroupLockMode::X){
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::INTENTION_EXCLUSIVE);
+        lock_request.granted_ = false;
+        request_queue.request_queue_.push_back(lock_request);
+        wait_to_die(txn, lock_request, request_queue, lock, [&](){
+            return request_queue.group_lock_mode_ != GroupLockMode::S &&
+                   request_queue.group_lock_mode_ != GroupLockMode::X;
+        });
+        lock_request.granted_ = true;
+    } else {
+        LockRequest lock_request(txn->get_transaction_id(), LockMode::INTENTION_EXCLUSIVE);
+        lock_request.granted_ = true;
+        request_queue.request_queue_.push_back(lock_request);
+    }
+    
+    if(request_queue.group_lock_mode_ == GroupLockMode::NON_LOCK){
+        request_queue.group_lock_mode_ = GroupLockMode::IX;
+    } else if(request_queue.group_lock_mode_ == GroupLockMode::IS){
+        request_queue.group_lock_mode_ = GroupLockMode::SIX;
+    }
+    txn->get_lock_set()->insert(lock_data_id);
     return true;
 }
 
@@ -198,7 +382,72 @@ bool LockManager::lock_IX_on_table(Transaction* txn, int tab_fd) {
  * @param {LockDataId} lock_data_id 要释放的锁ID
  */
 bool LockManager::unlock(Transaction* txn, LockDataId lock_data_id) {
-   
+    if(!check_txn_ss2pl_unlock(txn))
+        return false;
+        
+    std::unique_lock<std::mutex> lock(latch_);
+    auto it = lock_table_.find(lock_data_id);
+    if(it == lock_table_.end()){
+        return false;
+    }
+    
+    auto &request_queue = it->second;
+    auto txn_id = txn->get_transaction_id();
+    
+    // 查找并移除锁请求
+    auto req_it = std::find_if(request_queue.request_queue_.begin(),
+                              request_queue.request_queue_.end(),
+                              [txn_id](const LockRequest& req){
+                                  return req.txn_id_ == txn_id;
+                              });
+    
+    if(req_it == request_queue.request_queue_.end()){
+        return false;
+    }
+    
+    request_queue.request_queue_.erase(req_it);
+    txn->get_lock_set()->erase(lock_data_id);
+    
+    // 更新group lock mode
+    if(request_queue.request_queue_.empty()){
+        request_queue.group_lock_mode_ = GroupLockMode::NON_LOCK;
+        lock_table_.erase(it);
+    } else {
+        // 重新计算group lock mode
+        GroupLockMode new_mode = GroupLockMode::NON_LOCK;
+        for(const auto& req : request_queue.request_queue_){
+            if(req.granted_){
+                switch(req.lock_mode_){
+                    case LockMode::SHARED:
+                        if(new_mode == GroupLockMode::NON_LOCK){
+                            new_mode = GroupLockMode::S;
+                        }
+                        break;
+                    case LockMode::EXLUCSIVE:
+                        new_mode = GroupLockMode::X;
+                        break;
+                    case LockMode::INTENTION_SHARED:
+                        if(new_mode == GroupLockMode::NON_LOCK){
+                            new_mode = GroupLockMode::IS;
+                        } else if(new_mode == GroupLockMode::IX){
+                            new_mode = GroupLockMode::SIX;
+                        }
+                        break;
+                    case LockMode::INTENTION_EXCLUSIVE:
+                        if(new_mode == GroupLockMode::NON_LOCK){
+                            new_mode = GroupLockMode::IX;
+                        } else if(new_mode == GroupLockMode::IS){
+                            new_mode = GroupLockMode::SIX;
+                        }
+                        break;
+                }
+            }
+        }
+        request_queue.group_lock_mode_ = new_mode;
+    }
+    
+    // 唤醒等待的事务
+    request_queue.cv_.notify_all();
     return true;
 }
 
@@ -215,7 +464,8 @@ bool LockManager::unlock(Transaction* txn, LockDataId lock_data_id) {
  * 4. 如果事务已处于SHRINKING阶段，加锁违反2PL协议，抛出异常。
  * 5. 其他未知状态，抛出内部错误异常。
  */
-bool LockManager::check_txn_ss2pl_lock(Transaction* txn) {
+bool LockManager::
+check_txn_ss2pl_lock(Transaction* txn) {
     switch (txn->get_state())
     {
     case TransactionState::COMMITTED:
@@ -267,7 +517,21 @@ bool LockManager::check_txn_ss2pl_unlock(Transaction* txn) {
 }
 
 
- void LockManager::wait_to_die(Transaction* txn, LockRequest& lock_req, LockRequestQueue& LRqueue,
-                                  std::unique_lock<std::mutex>& lock, std::function<bool()> wake){
-
+void LockManager::wait_to_die(Transaction* txn, LockRequest& lock_req, LockRequestQueue& LRqueue,
+                             std::unique_lock<std::mutex>& lock, std::function<bool()> wake) {
+    // wait-die策略：年轻事务遇到老事务则回滚，老事务可以等待
+    txn_id_t txn_id = txn->get_transaction_id();
+    bool should_wait = true;
+    for (const auto& req : LRqueue.request_queue_) {
+        if (req.txn_id_ != txn_id) {
+            if (txn_id > req.txn_id_) {
+                // 年轻事务遇到老事务，直接回滚
+                throw TransactionAbortException(txn_id, AbortReason::DEADLOCK_PREVENTION);
+            }
+        }
+    }
+    // 老事务可以等待
+    while (!wake()) {
+        LRqueue.cv_.wait(lock);
+    }
 }

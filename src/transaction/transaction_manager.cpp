@@ -117,13 +117,13 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
     // }
 
     // 检查写入冲突
-    if (concurrency_mode_ == ConcurrencyMode::MVCC)
-    {
-        if (CheckCommitConflict(txn))
-        {
-            throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
-        }
-    }
+    // if (concurrency_mode_ == ConcurrencyMode::MVCC)
+    // {
+    //     if (CheckCommitConflict(txn))
+    //     {
+    //         throw TransactionAbortException(txn->get_transaction_id(), AbortReason::WRITE_CONFLICT);
+    //     }
+    // }
     CommitLogRecord log_record(txn->get_transaction_id());
     log_record.prev_lsn_ = txn->get_prev_lsn();
     auto curr_lsn = log_manager->add_log_to_buffer(&log_record);
@@ -173,6 +173,12 @@ void TransactionManager::commit(Transaction *txn, LogManager *log_manager)
                 fh->unpin_page_handle(page_handle.page->get_page_id());
             }
             fh->update_file_cnt_ts(commit_ts);
+        }
+                // 2PL: 释放所有锁
+        for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
+        {
+            lock_manager_->unlock(txn, *itor);
+            itor = txn->get_lock_set()->erase(itor);
         }
     }
     else
@@ -422,6 +428,12 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
         {
             delete *itor;
             itor = txn->get_write_set()->erase(itor);
+        }
+                // 2PL: 释放所有锁
+        for (auto itor = txn->get_lock_set()->begin(); itor != txn->get_lock_set()->end();)
+        {
+            lock_manager_->unlock(txn, *itor);
+            itor = txn->get_lock_set()->erase(itor);
         }
     }
     else
