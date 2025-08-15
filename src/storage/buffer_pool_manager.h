@@ -22,6 +22,7 @@ See the Mulan PSL v2 for more details. */
 #include "page.h"
 #include "replacer/lru_replacer.h"
 #include "replacer/lruk_replacer.h"
+#include "replacer/HashLRU.h"
 #include "replacer/replacer.h"
 
 class BufferPoolManager
@@ -48,6 +49,10 @@ public:
             replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("LRU-K"))
             replacer_ = new LRUKReplacer(pool_size_);
+        else if (REPLACER_TYPE.compare("HashLRU"))
+        {
+            replacer_ = new HashLRUReplacer(pool_size_);
+        }
         else
         {
             replacer_ = new LRUReplacer(pool_size_);

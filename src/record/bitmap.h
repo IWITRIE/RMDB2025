@@ -101,7 +101,7 @@ class Bitmap {
         for (int i = 0; curr < max_n && i < num; i++)
         {
             curr = next_bit(bit, bm, max_n, curr);
-            if( curr < max_n)
+            if( curr < max_n )
             {
                 result.push_back(curr);
             }

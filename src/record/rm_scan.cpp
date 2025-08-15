@@ -63,7 +63,7 @@ RmScan::RmScan(const RmFileHandle *file_handle) : file_handle_(file_handle) {
     std::vector<int> slots;
     slots = Bitmap::next_multi_bit(true, page_handle.bitmap, file_handle_->file_hdr_.num_records_per_page, page_handle.get_num_records());
     rids_.clear();
-    rids_.reserve(file_handle_->file_hdr_.num_records_per_page);
+    rids_.reserve(slots.size());
     for (int slot : slots) {
         rids_.emplace_back(page_no, slot);
     }
