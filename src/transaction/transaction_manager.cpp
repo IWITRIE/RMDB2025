@@ -1183,6 +1183,28 @@ void TransactionManager::GarbageCollection() {
                         auto dm = sm_manager_->get_disk_manager();
                         auto tabname = dm->fd2filename(undo_log.fd_);
                         auto fh = sm_manager_->fhs_.at(tabname).get();
+                        
+                        auto ih = sm_manager_->ihs_.at(tabname).get();
+                        auto tab = sm_manager_->db_.get_table(tabname);
+                        for (auto&index:tab.indexes){
+                            auto &index_handle = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tabname, index.cols));
+                            char *key = new char[index.col_tot_len];
+                            int offset = 0;
+                            for (int j = 0; j < index.col_num; j++)
+                            {
+                                int len = index.cols.at(j).len;
+                                memcpy(key + offset, undo_log.tuple_test_ + index.cols.at(j).offset, len);
+                                offset += len;
+                            }
+                            bool success = index_handle->delete_entry(key, nullptr);
+                            delete[] key;
+                            if (!success)
+                            {
+                                // TODO:这里以后要考虑如果不成功的话数据一致性的问题
+                                throw ExecutionException("DeleteExecutor: Failed to delete entry from index ");
+                            }
+
+                        }
                         fh->delete_record(undo_log.rid_, nullptr);
                         auto page_handle = fh->fetch_page_handle(undo_log.rid_.page_no);
                         page_handle.update_timestamp(next_timestamp_.load());
