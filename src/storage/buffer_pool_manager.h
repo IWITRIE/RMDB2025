@@ -45,15 +45,15 @@ public:
         pages_ = new Page[pool_size_];
         // 可以被Replacer改变
         if (REPLACER_TYPE.compare("LRU"))
-            replacer_ = new ARC_HashReplacer(pool_size_);
+            replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("CLOCK"))
             replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("LRU-K"))
-            replacer_ = new LRUKReplacer(pool_size_);
+            replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("HashLRU"))
-            replacer_ = new HashLRUReplacer(pool_size_);
+            replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("ARC_Hash"))
-            replacer_ = new ARC_HashReplacer(pool_size_);
+            replacer_ = new LRUReplacer(pool_size_);
         else
             replacer_ = new LRUReplacer(pool_size_);
 
