@@ -44,7 +44,7 @@ public:
         pages_ = new Page[pool_size_];
         // 可以被Replacer改变
         if (REPLACER_TYPE.compare("LRU"))
-            replacer_ = new HashLRUReplacer(pool_size_);
+            replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("CLOCK"))
             replacer_ = new LRUReplacer(pool_size_);
         else if (REPLACER_TYPE.compare("LRU-K"))
