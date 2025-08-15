@@ -735,11 +735,17 @@ int64_t RmFileHandle::fast_count(Context *context)
     return total_count;
 }
 
-std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<int> slot_nos, Context *context)
+/**
+ * 
+ */
+std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<int> &slot_nos, Context *context)
 {
     std::vector<std::unique_ptr<RmRecord>> records;
+    std::vector<int> tmp_slot_nos = slot_nos;
+    slot_nos.clear(); // 清空slot_nos，后面的记录将会重新填充
     auto page_handle = fetch_page_handle(page_no);
-    for(auto &slot_no:slot_nos){
+    for (auto &slot_no : tmp_slot_nos)
+    {
         bool is_found = false;
         if (slot_no < 0 || slot_no >= file_hdr_.num_records_per_page)
         {
@@ -754,6 +760,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
         if (!version_link_opt.has_value()){
             // 如果没有版本链，直接创建记录对象
             records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+            slot_nos.push_back(slot_no); // 添加到slot_nos中
             is_found=true;
             break;
         }
@@ -765,6 +772,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
             if (!undo_log_opt.has_value())
             {
                 records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                slot_nos.push_back(slot_no); // 添加到slot_nos中
                 is_found=true;
                 break;
             }
@@ -788,10 +796,12 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
                 }
                 if(lastest_record){
                     records.push_back(std::make_unique<RmRecord>(*lastest_record));
+                    slot_nos.push_back(slot_no); // 添加到slot_nos中
                     is_found=true;
                     break;
                 }else{
                     records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                    slot_nos.push_back(slot_no); // 添加到slot_nos中
                     is_found=true;
                     break;
                 }
@@ -803,6 +813,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
                 if (undo_log.is_inserted_)
                 {
                     records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                    slot_nos.push_back(slot_no); // 添加到slot_nos中
                     is_found=true;
                 }
                 break;
@@ -811,13 +822,14 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
         }
         if(!is_found){
             records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+            slot_nos.push_back(slot_no); // 添加到slot_nos中
         }
     }
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
     return records;
 }
 
-std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<Rid> rids, Context *context)
+std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<Rid> &rids, Context *context)
 {
     std::vector<int> slot_nos;
     slot_nos.reserve(rids.size());
@@ -833,6 +845,9 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
     {
         return {}; // 如果没有slot_nos，直接返回空的记录列表
     }
+    
+    //HP
+    rids.clear(); // 清空rids，后面的记录将会重新填充
     
     std::vector<std::unique_ptr<RmRecord>> records;
     auto page_handle = fetch_page_handle(page_no);
@@ -853,6 +868,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
         {
             // 如果没有版本链，直接创建记录对象
             records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+            rids.push_back({page_no, slot_no}); // 添加到rids中
             is_found = true;
             continue;
         }
@@ -865,6 +881,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
             if (!undo_log_opt.has_value())
             {
                 records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                rids.push_back({page_no, slot_no}); // 添加到rids中
                 is_found = true;
                 break;
             }
@@ -890,12 +907,14 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
                 if (lastest_record)
                 {
                     records.push_back(std::make_unique<RmRecord>(*lastest_record));
+                    rids.push_back({page_no, slot_no}); // 添加到rids中
                     is_found = true;
                     break;
                 }
                 else
                 {
                     records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                    rids.push_back({page_no, slot_no}); // 添加到rids中
                     is_found = true;
                     break;
                 }
@@ -907,6 +926,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
                 if (undo_log.is_inserted_)
                 {
                     records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+                    rids.push_back({page_no, slot_no}); // 添加到rids中
                     is_found = true;
                 }
                 break;
@@ -916,6 +936,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
         if (!is_found)
         {
             records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+            rids.push_back({page_no, slot_no}); // 添加到rids中
         }
     }
     buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);

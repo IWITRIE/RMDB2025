@@ -98,7 +98,11 @@ class Bitmap {
         std::vector<int> result;
         result.clear();
         // result.reserve(num);
-        for (int i = 0; curr < max_n ; i++)
+        if(num < 0){
+            // throw InternalError("Bitmap::next_multi_bit: num must be non-negative");
+            return result; // 如果num小于0，直接返回空结果
+        }
+        for (int i = 0; curr < max_n && i < num; i++)
         {
             curr = next_bit(bit, bm, max_n, curr);
             if( curr < max_n )

@@ -137,6 +137,9 @@ public:
             }
 
             std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+            if (tmp_batch_recs_.size() != tmp_batch_rids_.size()){
+                throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
+            }
             for (int i = 0; i < tmp_batch_recs_.size(); ++i)
             {
                 if (check_Conditions(fed_conds_, tmp_batch_recs_[i]))
