@@ -41,7 +41,7 @@ private:
     std::vector<Rid> batch_rids_ = {};                         // 批量获取的记录的rid
     size_t batch_index_ = 0;                                   // 当前批量记录的索引
     std::unordered_map<int, std::vector<Rid>> batch_rids_map_; // 批量获取的记录的rid映射，key为page_no
-    int batch_size = 1000;
+    int batch_size = 100;
 
 public:
     std::vector<Condition> conds() { return conds_; }
