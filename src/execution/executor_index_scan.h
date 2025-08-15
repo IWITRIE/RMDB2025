@@ -339,7 +339,7 @@ public:
                     tmp_batch_recs_.insert(tmp_batch_recs_.end(),
                                            std::make_move_iterator(page_recs.begin()),
                                            std::make_move_iterator(page_recs.end()));
-                    tmp_batch_rids_.insert(batch_rids_.end(), rids.begin(), rids.end());
+                    tmp_batch_rids_.insert(tmp_batch_rids_.end(), rids.begin(), rids.end());
                     rids.clear(); // 清空当前批量的记录号
                     has_found = true; // 标记找到符合条件的记录
                     break;
@@ -449,7 +449,7 @@ public:
             // 如果批量已经结束，但扫描器还有记录，则继续扫描
             batch_recs_.clear();     // 清空批量记录
             batch_rids_.clear();     // 清空批量记录号
-            batch_rids_map_.clear(); // 清空批量记录映射
+            // batch_rids_map_.clear(); // 清空批量记录映射
 
             // 批量获取recs
             while (batch_recs_.empty() && !batch_rids_map_.empty())
@@ -469,7 +469,7 @@ public:
                         tmp_batch_recs_.insert(tmp_batch_recs_.end(),
                                                std::make_move_iterator(page_recs.begin()),
                                                std::make_move_iterator(page_recs.end()));
-                        tmp_batch_rids_.insert(batch_rids_.end(), rids.begin(), rids.end());
+                        tmp_batch_rids_.insert(tmp_batch_rids_.end(), rids.begin(), rids.end());
                         rids.clear();     // 清空当前批量的记录号
                         has_found = true; // 标记找到符合条件的记录
                         break;
