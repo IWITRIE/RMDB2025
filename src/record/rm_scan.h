@@ -18,7 +18,7 @@ class RmScan : public RecScan {
     const RmFileHandle *file_handle_;
     Rid rid_;
     std::vector<Rid> rids_; // 用于存储批量扫描的记录号
-    int current_index_ = -1; // 当前批量扫描的索引
+    int current_index_ = 0; // 当前批量扫描的索引
 public:
     RmScan(const RmFileHandle *file_handle);
 
@@ -31,4 +31,6 @@ public:
     bool is_end() const override;
 
     Rid rid() const override;
+    
+    int get_batch_num() const override { return rids_.size()-current_index_;} 
 };
