@@ -92,37 +92,40 @@ Value build_value(ColType col_type, int offset, const std::unique_ptr<RmRecord> 
     return val;
 }
 
-bool check_Condition(Condition cond, std::unique_ptr<RmRecord> &record)
+bool check_Condition(Condition &cond, std::unique_ptr<RmRecord> &record)
 {
     // TODO
     auto &lhs_colmeta_iter = cond.lhs_colmeta_iter;
     Value lhs_val = build_value(lhs_colmeta_iter->type, lhs_colmeta_iter->offset, record, lhs_colmeta_iter->len);
 
-    Value rhs_val;
+    // Value rhs_val;
     // 如果右边是常量值
     if (cond.is_rhs_val)
     {
-        rhs_val = cond.rhs_val;
+        // rhs_val = cond.rhs_val;
         // 强制转换
-        if (rhs_val.type != lhs_colmeta_iter->type)
+        if (cond.rhs_val.type != lhs_colmeta_iter->type)
         {
-            rhs_val.tocast(lhs_colmeta_iter->type);
-            rhs_val.init_raw(lhs_colmeta_iter->len);
+            cond.rhs_val.tocast(lhs_colmeta_iter->type);
+            cond.rhs_val.init_raw(lhs_colmeta_iter->len);
         }
+        return cond.check(lhs_val, cond.rhs_val);
     }
     // 如果右边是属性列
     else
     {
+        
         auto &rhs_colmeta_iter = cond.rhs_colmeta_iter;
-        rhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset, record, rhs_colmeta_iter->len);
+        Value rhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset, record, rhs_colmeta_iter->len);
+        return cond.check(lhs_val, rhs_val);
     }
-
-    return cond.check(lhs_val, rhs_val);
+    return false;
+    // return cond.check(lhs_val, rhs_val);
 }
 
-bool check_Conditions(const std::vector<Condition> &conds, std::unique_ptr<RmRecord> &record)
+bool check_Conditions(std::vector<Condition> &conds, std::unique_ptr<RmRecord> &record)
 {
-    for (const auto &cond : conds)
+    for (auto &cond : conds)
     {
         if (!check_Condition(cond, record))
         {
@@ -134,15 +137,15 @@ bool check_Conditions(const std::vector<Condition> &conds, std::unique_ptr<RmRec
 
 bool check_Having_Condition(Condition cond, Value lhs_val)
 {
-    Value rhs_val;
+    // Value rhs_val;
     // 如果右边是常量值
     if (cond.is_rhs_val)
     {
-        rhs_val = cond.rhs_val;
+        // rhs_val = cond.rhs_val;
         // 强制转换
-        if (rhs_val.type != lhs_val.type)
+        if (cond.rhs_val.type != lhs_val.type)
         {
-            rhs_val.tocast(lhs_val.type);
+            cond.rhs_val.tocast(lhs_val.type);
         }
     }
     // 如果右边是属性列
@@ -151,5 +154,5 @@ bool check_Having_Condition(Condition cond, Value lhs_val)
         throw InternalError("Right-hand side of HAVING condition must be a value, not a column.");
     }
 
-    return cond.check(lhs_val, rhs_val);
+    return cond.check(lhs_val, cond.rhs_val);
 }
