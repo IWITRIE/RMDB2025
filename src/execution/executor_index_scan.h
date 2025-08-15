@@ -37,6 +37,12 @@ private:
 
     std::unique_ptr<RmRecord> rec; // 当前迭代器所指的记录
 
+    std::vector<std::unique_ptr<RmRecord>> batch_recs_ = {};   // 批量获取的记录
+    std::vector<Rid> batch_rids_ = {};                         // 批量获取的记录的rid
+    size_t batch_index_ = 0;                                   // 当前批量记录的索引
+    std::unordered_map<int, std::vector<Rid>> batch_rids_map_; // 批量获取的记录的rid映射，key为page_no
+    int batch_size = 1000;
+
 public:
     std::vector<Condition> conds() { return conds_; }
 
@@ -44,7 +50,7 @@ public:
     {
         return tab_name_;
     }
-    
+
     /**
      * HP: 实现一个scan到indexscan的升级函数
      * 这里已经做了友元处理
@@ -116,7 +122,7 @@ public:
             is_end_ = true;
         }
     }
-    
+
     /**
      * HP: 实现一个scan到indexscan的升级函数
      * 这里已经做了友元处理
@@ -188,8 +194,7 @@ public:
             is_end_ = true;
         }
     }
-    
-    
+
     /**
      * HQZ: 这个是IndexScan的构造函数
      * @param {SmManager *} sm_manager是系统管理器
@@ -307,23 +312,69 @@ public:
         auto lower_search_key = ih->lower_bound(lower_key);
         auto upper_search_key = ih->upper_bound(upper_key);
         scan_ = std::make_unique<IxScan>(ih, lower_search_key, upper_search_key, sm_manager_->get_bpm());
-        // 4. 根据不使用索引的条件判断是否符合要求
 
+        // HP:批量扫描
+        batch_recs_.clear(); // 清空批量记录
+        batch_rids_.clear(); // 清空批量记录号
+        batch_index_ = 0;    // 重置批量索引
 
-        while (!scan_->is_end())
+        // 批量获取rids&recs
+        while (!scan_->is_end() && batch_recs_.empty())
         {
-            rid_ = scan_->rid();
-            rec = fh_->get_record(rid_, context_);
-            if (!rec)
+            // std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+            std::vector<Rid> tmp_batch_rids_;
+            // int batch_size = scan_->get_batch_num(); // 获取批量大小
+            for (int i = 0; i < batch_size && !scan_->is_end(); ++i)
             {
-                scan_->next();
-                continue; // 如果记录不存在，继续扫描
+                batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+                // tmp_batch_rids_.push_back(scan_->rid()); // 获取当前批量的记录号
+                scan_->next(); // 移动到下一个记录
             }
-            // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(conds_, rec))
-                break;
-            scan_->next();
+
+            std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
+            tmp_batch_recs_.clear();
+            for (auto &[page_no, tmp_rids_] : batch_rids_map_)
+            {
+                std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, tmp_rids_, context_);
+                tmp_batch_recs_.insert(tmp_batch_recs_.end(),
+                                       std::make_move_iterator(page_recs.begin()),
+                                       std::make_move_iterator(page_recs.end()));
+                tmp_batch_rids_.insert(tmp_batch_rids_.end(), tmp_rids_.begin(), tmp_rids_.end());
+            }
+
+            // std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+            if (tmp_batch_recs_.size() != tmp_batch_rids_.size())
+            {
+                throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
+            }
+            for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+            {
+                if (check_Conditions(conds_, tmp_batch_recs_[i]))
+                {
+                    batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+                    batch_rids_.push_back(tmp_batch_rids_[i]);
+                }
+            }
         }
+        batch_index_ = 0;                                                // 重置批量索引
+        rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
+        rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
+
+        // // 4. 根据不使用索引的条件判断是否符合要求
+        // while (!scan_->is_end())
+        // {
+        //     rid_ = scan_->rid();
+        //     rec = fh_->get_record(rid_, context_);
+        //     if (!rec)
+        //     {
+        //         scan_->next();
+        //         continue; // 如果记录不存在，继续扫描
+        //     }
+        //     // 如果找到第一个符合条件的记录我们就跳出
+        //     if (check_Conditions(conds_, rec))
+        //         break;
+        //     scan_->next();
+        // }
 
         delete[] lower_key;
         delete[] upper_key;
@@ -333,22 +384,66 @@ public:
     {
         if (is_end_ || !scan_)
             return;
-        if (scan_->is_end())
-            return;
-        while (true)
+
+        if (batch_index_ < batch_recs_.size() - 1)
         {
-            scan_->next();
-            if (scan_->is_end())
-                break;
-            rid_ = scan_->rid();
-            rec = fh_->get_record(rid_, context_);
-            if (!rec)
+            // 如果还有记录，直接返回下一个记录
+            batch_index_++;
+            rec = std::move(batch_recs_[batch_index_]);
+            rid_ = batch_rids_[batch_index_];
+            return;
+        }
+        else if (!scan_->is_end())
+        {
+            // 如果批量已经结束，但扫描器还有记录，则继续扫描
+            batch_recs_.clear();     // 清空批量记录
+            batch_rids_.clear();     // 清空批量记录号
+            batch_rids_map_.clear(); // 清空批量记录映射
+
+            // 批量获取rids&recs
+            while (!scan_->is_end() && batch_recs_.empty())
             {
-                continue; // 如果记录不存在，继续扫描
+                std::vector<Rid> tmp_batch_rids_;
+                // int batch_size = scan_->get_batch_num(); // 获取批量大小
+                for (int i = 0; i < batch_size && !scan_->is_end(); ++i)
+                {
+                    batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+                    scan_->next();                                                 // 移动到下一个记录
+                }
+
+                std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
+                tmp_batch_recs_.clear();
+                for (auto &[page_no, tmp_rids_] : batch_rids_map_)
+                {
+                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, tmp_rids_, context_);
+                    tmp_batch_recs_.insert(tmp_batch_recs_.end(),
+                                           std::make_move_iterator(page_recs.begin()),
+                                           std::make_move_iterator(page_recs.end()));
+                    tmp_batch_rids_.insert(tmp_batch_rids_.end(), tmp_rids_.begin(), tmp_rids_.end());
+                }
+
+                if (tmp_batch_recs_.size() != tmp_batch_rids_.size())
+                {
+                    throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
+                }
+                for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+                {
+                    if (check_Conditions(conds_, tmp_batch_recs_[i]))
+                    {
+                        batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+                        batch_rids_.push_back(tmp_batch_rids_[i]);
+                    }
+                }
             }
-            // 如果找到第一个符合条件的记录我们就跳出
-            if (check_Conditions(conds_, rec))
-                break;
+            batch_index_ = 0;                                                // 重置批量索引
+            rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
+            rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
+        }
+        else
+        {
+            // 如果没有更多记录了，设置rec为nullptr
+            rec.reset();
+            rid_ = {-1, -1}; // 设置rid为无效值
         }
     }
 
@@ -362,7 +457,7 @@ public:
         return std::make_unique<RmRecord>(*rec); // 返回当前记录并清空rec
     }
 
-    bool is_end() const override { return is_end_ || (scan_ && scan_->is_end()); }
+    bool is_end() const override { return is_end_ || (scan_ && scan_->is_end() && rid_.slot_no == -1); }
 
     size_t tupleLen() const override { return len_; }
 
@@ -812,14 +907,15 @@ private:
             const auto &col = meta.cols[i];
 
             int cmp = 0;
-            if(col.type == TYPE_INT){
+            if (col.type == TYPE_INT)
+            {
                 int32_t a, b;
                 memcpy(&a, lhs + offset, 4);
                 memcpy(&b, rhs + offset, 4);
                 cmp = (a < b) ? -1 : (a > b);
                 break;
             }
-            else if(col.type == TYPE_FLOAT)
+            else if (col.type == TYPE_FLOAT)
             {
                 float a, b;
                 memcpy(&a, lhs + offset, 4);
@@ -832,10 +928,10 @@ private:
                 cmp = strncmp(lhs + offset, rhs + offset, col.len);
                 break;
             }
-            else{
-                /* 其他类型 … */   
+            else
+            {
+                /* 其他类型 … */
             }
-    
 
             if (cmp != 0)
                 return cmp;    // 有差异，立即返回
@@ -843,6 +939,4 @@ private:
         }
         return 0; // 全部相等
     }
-
-    
 };

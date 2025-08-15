@@ -255,6 +255,8 @@ public:
     // for index test
     Rid get_rid(const Iid &iid) const;
     
+    std::vector<Rid> get_rids(const Iid &iid) const;
+    
     float get_min_value(){
         page_id_t page_no = file_hdr_->first_leaf_;
         if (page_no == IX_NO_PAGE){

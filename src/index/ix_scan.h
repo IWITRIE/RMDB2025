@@ -23,10 +23,19 @@ class IxScan : public RecScan {
     Iid iid_;  // 初始为lower（用于遍历的指针）
     Iid end_;  // 初始为upper
     BufferPoolManager *bpm_;
+    
+    int node_size_ = 0; // 当前批量扫描的索引
 
    public:
     IxScan(const IxIndexHandle *ih, const Iid &lower, const Iid &upper, BufferPoolManager *bpm)
-        : ih_(ih), iid_(lower), end_(upper), bpm_(bpm) {}
+        : ih_(ih), iid_(lower), end_(upper), bpm_(bpm) {
+        // 初始化batch_iids_，用于批量扫描
+        auto node = ih_->fetch_node(iid_.page_no);
+        assert(node->is_leaf_page());
+        assert(iid_.slot_no < node->get_size());
+        node_size_ = node->get_size();
+        bpm_->unpin_page(node->get_page_id(), false);
+    }
 
     void next() override;
 

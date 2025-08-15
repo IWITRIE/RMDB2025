@@ -130,7 +130,7 @@ public:
                 else
                 {
                     auto &rhs_colmeta_iter = cond.rhs_colmeta_iter;
-                    Value lhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset - left_executor_->tupleLen(), rec, rhs_colmeta_iter->len);
+                    Value lhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset, rec, rhs_colmeta_iter->len);
                     lhs_val.init_raw(rhs_colmeta_iter->len);
                     new_cond.rhs_val = lhs_val;
                     new_cond.is_rhs_val = true;              // 变成常量
@@ -147,7 +147,7 @@ public:
                 new_cond.reverse_op();
                 // 如果是列，则需要从左表的记录中获取值
                 auto &rhs_colmeta_iter = cond.rhs_colmeta_iter;
-                Value rhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset - left_executor_->tupleLen(), rec, rhs_colmeta_iter->len);
+                Value rhs_val = build_value(rhs_colmeta_iter->type, rhs_colmeta_iter->offset, rec, rhs_colmeta_iter->len);
                 rhs_val.init_raw(rhs_colmeta_iter->len);
                 new_cond.rhs_val = rhs_val;
                 new_cond.is_rhs_val = true;              // 变成常量
@@ -173,7 +173,7 @@ public:
 
             if (is_right_index_scan_)
             {
-                new_conds.insert(new_conds.end(), seq_scan_executor_->conds().begin(), seq_scan_executor_->conds().end()); // 保留原有的过滤条件
+                new_conds.insert(new_conds.end(), index_scan_executor_->conds().begin(), index_scan_executor_->conds().end()); // 保留原有的过滤条件
                 index_scan_executor.reset(new IndexScanExecutor(index_scan_executor_, new_conds, index_col_names_));
             }
             else
@@ -232,7 +232,7 @@ public:
             // 这里需要重新构造索引扫描器
             if (is_right_index_scan_)
             {
-                new_conds.insert(new_conds.end(), seq_scan_executor_->conds().begin(), seq_scan_executor_->conds().end()); // 保留原有的过滤条件
+                new_conds.insert(new_conds.end(), index_scan_executor_->conds().begin(), index_scan_executor_->conds().end()); // 保留原有的过滤条件
                 index_scan_executor.reset(new IndexScanExecutor(index_scan_executor_, new_conds, index_col_names_));
             }
             else
@@ -247,6 +247,8 @@ public:
 
     std::unique_ptr<RmRecord> Next() override
     {
+        if (is_end_)
+            return nullptr;
         // 直接获取当前位置的记录
         auto left_rec = left_executor_->Next();
         auto right_rec = index_scan_executor->Next();

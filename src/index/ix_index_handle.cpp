@@ -627,6 +627,27 @@ Rid IxIndexHandle::get_rid(const Iid &iid) const
 }
 
 /**
+ * 获取iid所在节点的所有rids
+ */
+std::vector<Rid> IxIndexHandle::get_rids(const Iid &iid) const
+{
+    auto node = fetch_node(iid.page_no);
+    if (iid.slot_no >= node->get_size())
+    {
+        delete node;
+        throw IndexEntryNotFoundError();
+    }
+    std::vector<Rid> rids;
+    for(int i = iid.slot_no; i < node->get_size(); ++i)
+    {
+        rids.push_back(*node->get_rid(i));
+    }
+    buffer_pool_manager_->unpin_page(node->get_page_id(), false);
+    delete node;
+    return rids;
+}
+
+/**
  * @brief FindLeafPage + lower_bound
  *
  * @param key
