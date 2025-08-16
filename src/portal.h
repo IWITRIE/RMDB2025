@@ -101,7 +101,7 @@ public:
 
             case T_Update:
             {
-                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context);
+                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context,true);
                 std::vector<Rid> rids;
                 for (scan->beginTuple(); !scan->is_end(); scan->nextTuple())
                 {
@@ -114,7 +114,7 @@ public:
             }
             case T_Delete:
             {
-                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context);
+                std::unique_ptr<AbstractExecutor> scan = convert_plan_executor(x->subplan_, context,true);
                 std::vector<Rid> rids;
                 for (scan->beginTuple(); !scan->is_end(); scan->nextTuple())
                 {
@@ -384,33 +384,33 @@ public:
     }
  
     // 计划转执行器
-    std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context)
+    std::unique_ptr<AbstractExecutor> convert_plan_executor(std::shared_ptr<Plan> plan, Context *context, bool is_parent=false)
     {
         if (auto x = std::dynamic_pointer_cast<ProjectionPlan>(plan))
         {
             if(x->has_agg_ || x->group_cols_.size() > 0) {
                 // 如果是简单count(*),sel_col里面只有count
-                // if (x->group_cols_.size() == 0 && is_fast_count(x->sel_cols_))
-                // {
-                //     if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)) {
-                //         if(tmp->conds_.size() == 0){
-                //             return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_.size()),
-                //                                                          x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                //         }
-                //     }
-                //     else if (auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_))
-                //     {
-                //         if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(tmp->subplan_))
-                //         {
-                //             if (tmptmp->conds_.size() == 0)
-                //             {
-                //                 // 如果是fast count,sel_col里面只有count
-                //                 return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmptmp->tab_name_, context, x->sel_cols_.size()),
-                //                                                              x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                //             }
-                //         }
-                //     }
-                // }
+                if (x->group_cols_.size() == 0 && is_fast_count(x->sel_cols_))
+                {
+                    if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)) {
+                        if(tmp->conds_.size() == 0){
+                            return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_.size()),
+                                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                        }
+                    }
+                    else if (auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_))
+                    {
+                        if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(tmp->subplan_))
+                        {
+                            if (tmptmp->conds_.size() == 0)
+                            {
+                                // 如果是fast count,sel_col里面只有count
+                                return std::make_unique<AggregationExecutor>(std::make_unique<FastCountExecutor>(sm_manager_, tmptmp->tab_name_, context, x->sel_cols_.size()),
+                                                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                            }
+                        }
+                    }
+                }
                 // else if (x->group_cols_.size() == 0 && is_fast_aggr(x->sel_cols_))
                 // {
                 //     // if(x->group_cols_.size() ==0&&is_fast_min_index(x->sel_cols_)){
@@ -454,27 +454,27 @@ public:
                 
 
                 // 如果有聚合函数或者分组列
-                return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context),
+                return std::make_unique<AggregationExecutor>(convert_plan_executor(x->subplan_, context,is_parent),
                 x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
             }
-            return std::make_unique<ProjectionExecutor>(convert_plan_executor(x->subplan_, context),
+            return std::make_unique<ProjectionExecutor>(convert_plan_executor(x->subplan_, context,is_parent),
                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_,x->limit_);
         }
         else if (auto x = std::dynamic_pointer_cast<ScanPlan>(plan))
         {
             if (x->tag == T_SeqScan)
             {
-                return std::make_unique<SeqScanExecutor>(sm_manager_, x->tab_name_, x->conds_, context);
+                return std::make_unique<SeqScanExecutor>(sm_manager_, x->tab_name_, x->conds_, context,is_parent);
             }
             else
             {
-                return std::make_unique<IndexScanExecutor>(sm_manager_, x->tab_name_, x->conds_, x->index_col_names_, context);
+                return std::make_unique<IndexScanExecutor>(sm_manager_, x->tab_name_, x->conds_, x->index_col_names_, context,is_parent);
             }
         }
         else if (auto x = std::dynamic_pointer_cast<JoinPlan>(plan))
         {
-            std::unique_ptr<AbstractExecutor> left = convert_plan_executor(x->left_, context);
-            std::unique_ptr<AbstractExecutor> right = convert_plan_executor(x->right_, context);
+            std::unique_ptr<AbstractExecutor> left = convert_plan_executor(x->left_, context,is_parent);
+            std::unique_ptr<AbstractExecutor> right = convert_plan_executor(x->right_, context,is_parent);
             /**
              * HQZ: 这里根据调用JOIn type 的不同，构造不同的执行器
              */
@@ -483,9 +483,9 @@ public:
             {
             case INNER_JOIN:
             {
-                join = std::make_unique<NestedLoopJoinExecutor>(
-                    std::move(left), std::move(right), std::move(x->conds_));
-                    break;
+                // join = std::make_unique<NestedLoopJoinExecutor>(
+                //     std::move(left), std::move(right), std::move(x->conds_));
+                //     break;
 
                 std::vector<std::string> right_index_col = can_NestedLoop2IndexJoin(left, right, x->conds_);
                 if (right_index_col .size() > 0)

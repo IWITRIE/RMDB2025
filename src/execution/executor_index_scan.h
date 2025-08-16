@@ -41,6 +41,8 @@ private:
     std::vector<Rid> batch_rids_ = {};                         // 批量获取的记录的rid
     size_t batch_index_ = 0;                                   // 当前批量记录的索引
     std::unordered_map<int, std::vector<Rid>> batch_rids_map_;      // 批量获取的记录的rid映射，key为page_no
+
+    bool is_parent=false;
     // int batch_size = 100;
 
 public:
@@ -70,7 +72,7 @@ public:
 
         index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
         conds_ = conds;
-
+        
         for (auto &cond : conds)
         {
             // 设置左列的元数据迭代器
@@ -211,7 +213,7 @@ public:
      * 5. 同时在区分时也要区分大于和小于的处理，要在过滤条件中添加
      */
     IndexScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, std::vector<std::string> index_col_names,
-                      Context *context)
+                      Context *context, bool is_parent=false)
     {
         // 1. 初始化基础部分的成员变量
         sm_manager_ = sm_manager;
@@ -222,7 +224,7 @@ public:
         len_ = tab_meta_.get_col_total_len();
         context_ = context;
         cols_ = tab_meta_.cols;
-
+        is_parent=is_parent;
         // 2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
         index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
         // 3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
@@ -320,7 +322,8 @@ public:
 
         // 批量获取rids
         while (!scan_->is_end()){
-            batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+            Rid r = scan_->rid(); // 获取当前记录的RID
+            batch_rids_map_[r.page_no].push_back(r); // 将当前批量的记录号存入映射
             scan_->next(); // 移动到下一个记录
         }
         // 批量获取recs
@@ -329,26 +332,28 @@ public:
             std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
             std::vector<Rid> tmp_batch_rids_;
             bool has_found = false; // 标记是否找到符合条件的记录
-            for (auto &[page_no, rids]: batch_rids_map_)
+            for (auto b_rids : batch_rids_map_)
             {
+                std::vector<Rid> rids = std::move(b_rids.second); // 获取当前页的记录号
+                int page_no = b_rids.first;                             // 获取当前页号
                 if(rids.empty()){
                     continue; // 如果rids为空，跳过
                 }
                 else{
-                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, rids, context_);
+                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, rids, context_, is_parent);
                     tmp_batch_recs_.insert(tmp_batch_recs_.end(),
                                            std::make_move_iterator(page_recs.begin()),
                                            std::make_move_iterator(page_recs.end()));
                     tmp_batch_rids_.insert(tmp_batch_rids_.end(), rids.begin(), rids.end());
-                    rids.clear(); // 清空当前批量的记录号
-                    has_found = true; // 标记找到符合条件的记录
+                    batch_rids_map_.erase(b_rids.first); // 删除已经处理过的记录
+                    has_found = true; // 标记找到记录
                     break;
                 }
             }
             
             if(!has_found)
             {
-                break; // 如果没有找到符合条件的记录，退出循环
+                break; // 如果没有记录，退出循环
             }
             
             if(tmp_batch_rids_.size() != tmp_batch_recs_.size())
@@ -449,8 +454,6 @@ public:
             // 如果批量已经结束，但扫描器还有记录，则继续扫描
             batch_recs_.clear();     // 清空批量记录
             batch_rids_.clear();     // 清空批量记录号
-            // batch_rids_map_.clear(); // 清空批量记录映射
-
             // 批量获取recs
             while (batch_recs_.empty() && !batch_rids_map_.empty())
             {
@@ -478,6 +481,9 @@ public:
 
                 if (!has_found)
                 {
+                    batch_index_ = 0;                                                // 重置批量索引
+                    rec = nullptr; // 如果批量为空，则rec为nullptr
+                    rid_ = Rid();             // 如果批量为空，则rid为默认值
                     break; // 如果没有找到符合条件的记录，退出循环
                 }
 

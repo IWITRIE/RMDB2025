@@ -20,7 +20,7 @@ void IxScan::next() {
         iid_.slot_no++;
         return;
     }
-    else if (!is_end() && iid_.slot_no == node_size_ && iid_.page_no != ih_->file_hdr_->last_leaf_)
+    else if (!is_end() && iid_.page_no != ih_->file_hdr_->last_leaf_)
     {
         // 如果当前是最后一个slot_no，且page_no不是最后一个叶子结点，则需要跳转到下一个叶子结点
         auto node = ih_->fetch_node(iid_.page_no);
