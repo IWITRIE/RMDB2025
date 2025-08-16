@@ -310,19 +310,19 @@ void TransactionManager::abort(Transaction *txn, LogManager *log_manager)
                         txn->set_prev_lsn(clr_lsn);
 
                         // 如果是删除操作需要对删除进行恢复索引
-                        // for (auto &index : tab.indexes)
-                        // {
-                        //     auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
-                        //     char *key = new char[index.col_tot_len];
-                        //     int offset = 0;
-                        //     for (int j = 0; j < index.col_num; j++)
-                        //     {
-                        //         memcpy(key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
-                        //         offset += index.cols[j].len;
-                        //     }
-                        //     ih->insert_entry(key, rid, txn);
-                        //     delete[] key;
-                        // }
+                        for (auto &index : tab.indexes)
+                        {
+                            auto ih = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(table_name, index.cols)).get();
+                            char *key = new char[index.col_tot_len];
+                            int offset = 0;
+                            for (int j = 0; j < index.col_num; j++)
+                            {
+                                memcpy(key + offset, current_record->data + index.cols[j].offset, index.cols[j].len);
+                                offset += index.cols[j].len;
+                            }
+                            ih->insert_entry(key, rid, txn);
+                            delete[] key;
+                        }
                     }
                     else if (undo_log.is_inserted_)
                     {
