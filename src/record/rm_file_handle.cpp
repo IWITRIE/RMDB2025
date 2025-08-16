@@ -829,7 +829,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
     return records;
 }
 
-std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<Rid> &rids, Context *context)
+std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_no, std::vector<Rid> &rids, Context *context,bool is_parent)
 {
     std::vector<int> slot_nos;
     slot_nos.reserve(rids.size());
@@ -851,6 +851,22 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
     
     std::vector<std::unique_ptr<RmRecord>> records;
     auto page_handle = fetch_page_handle(page_no);
+    if(is_parent){
+        for (auto &slot_no : slot_nos){
+            if (slot_no < 0 || slot_no >= file_hdr_.num_records_per_page)
+            {
+                throw InternalError("Invalid slot number: " + std::to_string(slot_no));
+            }
+            char *slot = page_handle.get_slot(slot_no);
+            if (!slot)
+            {
+                throw InternalError("Invalid slot pointer for slot: " + std::to_string(slot_no));
+            }
+            records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+        }
+        buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
+        return records;
+    }
     for (auto &slot_no : slot_nos)
     {
         bool is_found = false;

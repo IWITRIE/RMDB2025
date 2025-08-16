@@ -41,6 +41,8 @@ private:
     std::vector<Rid> batch_rids_ = {};                         // 批量获取的记录的rid
     size_t batch_index_ = 0;                                   // 当前批量记录的索引
     std::unordered_map<int, std::vector<Rid>> batch_rids_map_;      // 批量获取的记录的rid映射，key为page_no
+
+    bool is_parent=false;
     // int batch_size = 100;
 
 public:
@@ -70,7 +72,7 @@ public:
 
         index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
         conds_ = conds;
-
+        
         for (auto &cond : conds)
         {
             // 设置左列的元数据迭代器
@@ -211,7 +213,7 @@ public:
      * 5. 同时在区分时也要区分大于和小于的处理，要在过滤条件中添加
      */
     IndexScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, std::vector<std::string> index_col_names,
-                      Context *context)
+                      Context *context, bool is_parent=false)
     {
         // 1. 初始化基础部分的成员变量
         sm_manager_ = sm_manager;
@@ -222,7 +224,7 @@ public:
         len_ = tab_meta_.get_col_total_len();
         context_ = context;
         cols_ = tab_meta_.cols;
-
+        is_parent=is_parent;
         // 2. 初始化Index_meta 即根据要查找的前缀索引的IndexMeta 找到正确的IndexMeta(最匹配的)
         index_meta_ = *(tab_meta_.get_index_meta(index_col_names_));
         // 3. 实现对Conditon的划分，将不能使用索引查找的列找出来，并且存放可以使用索引查找的条件
@@ -338,7 +340,7 @@ public:
                     continue; // 如果rids为空，跳过
                 }
                 else{
-                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, rids, context_);
+                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, rids, context_, is_parent);
                     tmp_batch_recs_.insert(tmp_batch_recs_.end(),
                                            std::make_move_iterator(page_recs.begin()),
                                            std::make_move_iterator(page_recs.end()));
