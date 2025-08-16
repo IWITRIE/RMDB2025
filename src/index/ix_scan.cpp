@@ -33,6 +33,7 @@ void IxScan::next() {
         node = ih_->fetch_node(iid_.page_no);
         assert(node->is_leaf_page()); 
         node_size_ = node->get_size();
+        batch_rids_ = ih_->get_rids(iid_); // 获取当前批量的记录号
         bpm_->unpin_page(node->get_page_id(), false);
     }
     else{
@@ -55,12 +56,13 @@ void IxScan::next() {
     // bpm_->unpin_page(node->get_page_id(), false);
 }
 
+//没用到
 std::vector<Rid> IxScan::get_batch_rids()
 {
     assert(!is_end());
-    return {};
+    return batch_rids_;
 }
 
 Rid IxScan::rid() const {
-    return ih_->get_rid(iid_);
+    return batch_rids_.empty() ? Rid() : batch_rids_[iid_.slot_no]; // 返回当前slot_no对应的记录号
 }

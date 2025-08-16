@@ -632,13 +632,13 @@ Rid IxIndexHandle::get_rid(const Iid &iid) const
 std::vector<Rid> IxIndexHandle::get_rids(const Iid &iid) const
 {
     auto node = fetch_node(iid.page_no);
-    if (iid.slot_no >= node->get_size())
+    if (iid.slot_no >= node->get_size() || iid.slot_no < 0)
     {
         delete node;
         throw IndexEntryNotFoundError();
     }
     std::vector<Rid> rids;
-    for(int i = iid.slot_no; i < node->get_size(); ++i)
+    for(int i = 0; i < node->get_size(); ++i)
     {
         rids.push_back(*node->get_rid(i));
     }
