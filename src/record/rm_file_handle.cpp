@@ -925,8 +925,6 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
                 // 没有更早的版本了
                 if (undo_log.is_inserted_)
                 {
-                    records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
-                    rids.push_back({page_no, slot_no}); // 添加到rids中
                     is_found = true;
                 }
                 break;
