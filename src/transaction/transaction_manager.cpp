@@ -43,15 +43,15 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
         timestamp_t read_ts = next_timestamp_.load();
-        txn->set_read_ts(read_ts);
-        txn->set_start_ts(read_ts);
+        new_txn->set_read_ts(read_ts);
+        new_txn->set_start_ts(read_ts);
         
         // 将事务加入水位线管理
         running_txns_.AddTxn(read_ts);
     }
     else
     {
-        new_txn->set_start_ts(next_timestamp_);
+        new_txn->set_start_ts(next_timestamp_.load());
     }
 
     // 将最新的事务压栈
