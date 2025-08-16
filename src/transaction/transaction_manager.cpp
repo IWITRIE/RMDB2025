@@ -42,16 +42,16 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     // MVCC: 设置读时间戳为最后一次提交的时间戳
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
-        new_txn->set_start_ts(next_timestamp_.load());
-        new_txn->set_read_ts(last_commit_ts_.load());
-        // 添加事务到水位线追踪
-        next_timestamp_.fetch_add(1);
-        running_txns_.AddTxn(new_txn->get_read_ts());
+        timestamp_t read_ts = next_timestamp_.load();
+        txn->set_read_ts(read_ts);
+        txn->set_start_ts(read_ts);
+        
+        // 将事务加入水位线管理
+        running_txns_.AddTxn(read_ts);
     }
     else
     {
         new_txn->set_start_ts(next_timestamp_);
-        next_timestamp_.fetch_add(1);
     }
 
     // 将最新的事务压栈
@@ -654,56 +654,49 @@ bool TransactionManager::UpdateUndoLink(int fd, Rid rid, std::optional<UndoLink>
 bool TransactionManager::UpdateVersionLink(int fd, Rid rid, std::optional<VersionUndoLink> prev_version,
                                            std::function<bool(std::optional<VersionUndoLink>)> &&check)
 {
-    if (concurrency_mode_ != ConcurrencyMode::MVCC)
-    {
+    if (concurrency_mode_ != ConcurrencyMode::MVCC) {
         return false;
     }
-    std::shared_lock<std::shared_mutex> guard(version_info_mutex_);
-    bool is_gurad_unlock = false;
-    auto it = version_info_.find({fd, rid.page_no});
-    if (it == version_info_.end())
-    {
-        guard.unlock();
-        std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-        version_info_[{fd, rid.page_no}] = std::make_shared<PageVersionInfo>();
-        it = version_info_.find({fd, rid.page_no});
-        is_gurad_unlock = true;
-    }
-    auto page_info = it->second;
-    if (!is_gurad_unlock)
-        guard.unlock();
-    std::unique_lock<std::shared_mutex> write_guard(version_info_mutex_);
-    auto slot_it = page_info->prev_version_.find(rid.slot_no);
-    if (slot_it == page_info->prev_version_.end())
-    {
-        // 如果槽位不存在版本链
-        if (check && !check(std::nullopt))
-        {
-            return false; // 检查不通过
-        }
 
-        if (prev_version.has_value())
-        {
-            // 插入新的版本链
-            page_info->prev_version_[rid.slot_no] = *prev_version;
+    std::shared_lock shared_lock(version_info_mutex_);
+    auto page_iter = version_info_.find({fd, rid.page_no});
+    
+    if (page_iter == version_info_.end()) {
+        shared_lock.unlock();
+        std::unique_lock unique_lock(version_info_mutex_);
+        // 双重检查
+        page_iter = version_info_.find({fd, rid.page_no});
+        if (page_iter == version_info_.end()) {
+            version_info_[{fd, rid.page_no}] = std::make_shared<PageVersionInfo>();
+            page_iter = version_info_.find({fd, rid.page_no});
         }
-        return true;
-    }
-    if (check && !check(std::make_optional(slot_it->second)))
-    {
-        return false; // 检查不通过
+        unique_lock.unlock();
+        shared_lock.lock();
     }
 
-    if (prev_version.has_value())
-    {
-        // 更新版本链
-        slot_it->second = *prev_version;
+    auto page_version_info = page_iter->second;
+    shared_lock.unlock();
+
+    // 对页面级别的版本信息加锁，确保原子性
+    std::unique_lock page_lock(page_version_info->mutex_);
+    
+    auto slot_iter = page_version_info->prev_version_.find(rid.slot_no);
+    std::optional<VersionUndoLink> current_version = std::nullopt;
+    if (slot_iter != page_version_info->prev_version_.end()) {
+        current_version = slot_iter->second;
     }
-    else
-    {
-        // 删除版本链
-        page_info->prev_version_.erase(slot_it);
+
+    // 原子地检查和更新
+    if (check && !check(current_version)) {
+        return false;
     }
+
+    if (prev_version.has_value()) {
+        page_version_info->prev_version_[rid.slot_no] = prev_version.value();
+    } else {
+        page_version_info->prev_version_.erase(rid.slot_no);
+    }
+
     return true;
 }
 
