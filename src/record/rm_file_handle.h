@@ -106,7 +106,7 @@ class RmFileHandle {
 
     std::vector<std::unique_ptr<RmRecord>> batch_get_records(int page_no,std::vector<int> &slots, Context *context);
     
-    std::vector<std::unique_ptr<RmRecord>> batch_get_records(int page_no, std::vector<Rid> &rids, Context *context);
+    std::vector<std::unique_ptr<RmRecord>> batch_get_records(int page_no, std::vector<Rid> &rids, Context *context, bool is_parent=false);
 
     RmPageHandle create_new_page_handle();
 

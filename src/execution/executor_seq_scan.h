@@ -49,6 +49,7 @@ private:
     std::vector<Rid> batch_rids_;
     size_t batch_index_ = 0; // 当前批量记录的索引
     // int BATCH_SIZE = 1000; // 批量获取的记录数
+    bool is_parent = false;
 
 public:
     std::vector<Condition> conds() { return conds_; }
@@ -57,7 +58,7 @@ public:
     {
         return tab_name_;
     }
-    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context)
+    SeqScanExecutor(SmManager *sm_manager, std::string tab_name, std::vector<Condition> conds, Context *context, bool is_parent=false)
     {
         sm_manager_ = sm_manager;
         tab_name_ = std::move(tab_name);
@@ -71,7 +72,7 @@ public:
         context_ = context;
         // TODO：HP：这里应该是对条件进行处理，减少一些死条件
         fed_conds_ = conds_;
-
+        this->is_parent = is_parent;
         // TODO：HP：小小优化可以做tabmeta的保存，防止多次获取同一个表的元数据，但是感觉优化力度很小
         //  遍历所有的条件，获取元数据的迭代器
         for (auto &cond : fed_conds_)
@@ -136,7 +137,7 @@ public:
                 scan_->next(); // 移动到下一个记录
             }
 
-            std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+            std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_, is_parent);
             if (tmp_batch_recs_.size() != tmp_batch_rids_.size()){
                 throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
             }
