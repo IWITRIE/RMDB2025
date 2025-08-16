@@ -43,9 +43,9 @@ Transaction *TransactionManager::begin(Transaction *txn, LogManager *log_manager
     if (concurrency_mode_ == ConcurrencyMode::MVCC)
     {
         timestamp_t read_ts = next_timestamp_.load();
-        new_txn->set_read_ts(read_ts);
+        new_txn->set_read_ts(last_commit_ts_.load());
         new_txn->set_start_ts(read_ts);
-        
+        next_timestamp_.fetch_add(1);
         // 将事务加入水位线管理
         running_txns_.AddTxn(read_ts);
     }
