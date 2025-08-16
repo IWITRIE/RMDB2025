@@ -863,6 +863,7 @@ std::vector<std::unique_ptr<RmRecord>> RmFileHandle::batch_get_records(int page_
                 throw InternalError("Invalid slot pointer for slot: " + std::to_string(slot_no));
             }
             records.push_back(std::make_unique<RmRecord>(file_hdr_.record_size, slot));
+            rids.push_back({page_no, slot_no}); // 添加到rids中
         }
         buffer_pool_manager_->unpin_page(page_handle.page->get_page_id(), false);
         return records;
