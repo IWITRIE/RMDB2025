@@ -411,46 +411,46 @@ public:
                         }
                     }
                 }
-                // else if (x->group_cols_.size() == 0 && is_fast_aggr(x->sel_cols_))
-                // {
-                //     // if(x->group_cols_.size() ==0&&is_fast_min_index(x->sel_cols_)){
-                //     //     if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)){
-                //     //         return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmp->tab_name_, tmp->conds_,std::vector<std::string>{x->sel_cols_[0].col_name},context),
-                //     //                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                //     //     }
-                //     //     else if(auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_)){
-                //     //         if(auto filter = std::dynamic_pointer_cast<FilterPlan>(tmp->subplan_)){
-                //     //             if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(filter->subplan_)){
-                //     //                 if (tmptmp->conds_.size() != 0)
-                //     //                 {
-                //     //                     return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmptmp->tab_name_, tmptmp->conds_,std::vector<std::string>{x->sel_cols_[0].col_name},context),
-                //     //                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                //     //                 }
-                //     //             }
-                //     //         }
+                else if (x->group_cols_.size() == 0 && is_fast_aggr(x->sel_cols_))
+                {
+                    // if(x->group_cols_.size() ==0&&is_fast_min_index(x->sel_cols_)){
+                    //     if(auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_)){
+                    //         return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmp->tab_name_, tmp->conds_,std::vector<std::string>{x->sel_cols_[0].col_name},context),
+                    //                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                    //     }
+                    //     else if(auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_)){
+                    //         if(auto filter = std::dynamic_pointer_cast<FilterPlan>(tmp->subplan_)){
+                    //             if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(filter->subplan_)){
+                    //                 if (tmptmp->conds_.size() != 0)
+                    //                 {
+                    //                     return std::make_unique<AggregationExecutor>(std::make_unique<FastIndexMinExecutor>(sm_manager_, tmptmp->tab_name_, tmptmp->conds_,std::vector<std::string>{x->sel_cols_[0].col_name},context),
+                    //                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                    //                 }
+                    //             }
+                    //         }
 
-                //     //     }
-                //     // }
-                //     if (auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_))
-                //     {
-                //         if (tmp->conds_.size() == 0)
-                //         {
-                //             // 如果是fast count,sel_col里面只有count
-                //             return std::make_unique<AggregationExecutor>(std::make_unique<FastAggrExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_),
-                //                                                          x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                //         }
-                //     }
-                //     else if (auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_)){
-                //         if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(tmp->subplan_)){
-                //             if (tmptmp->conds_.size() == 0)
-                //             {
-                //                 // 如果是fast count,sel_col里面只有count
-                //                 return std::make_unique<AggregationExecutor>(std::make_unique<FastAggrExecutor>(sm_manager_, tmptmp->tab_name_, context, x->sel_cols_),
-                //                                                              x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
-                //             }
-                //         }
-                //     }
-                // }
+                    //     }
+                    // }
+                    if (auto tmp = std::dynamic_pointer_cast<ScanPlan>(x->subplan_))
+                    {
+                        if (tmp->conds_.size() == 0)
+                        {
+                            // 如果是fast count,sel_col里面只有count
+                            return std::make_unique<AggregationExecutor>(std::make_unique<FastAggrExecutor>(sm_manager_, tmp->tab_name_, context, x->sel_cols_),
+                                                                         x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                        }
+                    }
+                    else if (auto tmp = std::dynamic_pointer_cast<ProjectionPlan>(x->subplan_)){
+                        if (auto tmptmp = std::dynamic_pointer_cast<ScanPlan>(tmp->subplan_)){
+                            if (tmptmp->conds_.size() == 0)
+                            {
+                                // 如果是fast count,sel_col里面只有count
+                                return std::make_unique<AggregationExecutor>(std::make_unique<FastAggrExecutor>(sm_manager_, tmptmp->tab_name_, context, x->sel_cols_),
+                                                                             x->sel_cols_, x->sel_col_alias_, x->tbName_, x->alias_, x->group_cols_, x->having_conds_, x->limit_);
+                            }
+                        }
+                    }
+                }
                 
 
                 // 如果有聚合函数或者分组列
@@ -483,9 +483,9 @@ public:
             {
             case INNER_JOIN:
             {
-                join = std::make_unique<NestedLoopJoinExecutor>(
-                    std::move(left), std::move(right), std::move(x->conds_));
-                    break;
+                // join = std::make_unique<NestedLoopJoinExecutor>(
+                //     std::move(left), std::move(right), std::move(x->conds_));
+                //     break;
 
                 std::vector<std::string> right_index_col = can_NestedLoop2IndexJoin(left, right, x->conds_);
                 if (right_index_col .size() > 0)
