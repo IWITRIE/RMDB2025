@@ -45,7 +45,7 @@ select d_next_o_id, d_tax from district where d_id=1 and d_w_id=1;
 
 update district set d_next_o_id=3002 where d_id=1 and d_w_id=1;
 
-insert into orders values(3001, 1, 1, 1, '2025-08-01 17:41:03', 3, 900, 1);
+insert into orders values(3001, 2, 2, 1, '2025-08-01 17:41:03', 3, 900, 1);
 
 insert into new_orders values(3001, 1, 1);
 
@@ -57,7 +57,7 @@ select s_quantity, s_data, s_dist_01, s_dist_02, s_dist_03, s_dist_04, s_dist_05
 
 UPDATE stock SET s_quantity=44 where s_i_id = 1 and s_w_id = 1;
 
-insert into order_line values (3001,1,1,1,1, 1, '2025-08-01 17:41:07', 5, 0.5, '9sdBcaMUmFtTDgsWOOu53Jjk');
+insert into order_line values (3001,2,2,1,1, 1, '2025-08-01 17:41:07', 5, 0.5, '9sdBcaMUmFtTDgsWOOu53Jjk');
 
 
 
