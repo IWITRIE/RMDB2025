@@ -88,7 +88,7 @@ public:
 
             // Delete related indices
             // 删除相关的索引
-            if(!context_ || !context_->txn_ || !context_->txn_mgr_ || context_->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
+            // if(!context_ || !context_->txn_ || !context_->txn_mgr_ || context_->txn_mgr_->get_concurrency_mode() != ConcurrencyMode::MVCC) {
                 for (auto &index : tab_.indexes)
                 {
                     auto &index_handle = sm_manager_->ihs_.at(sm_manager_->get_ix_manager()->get_index_name(tab_name_, index.cols));
@@ -108,7 +108,7 @@ public:
                         throw ExecutionException("DeleteExecutor: Failed to delete entry from index ");
                     }
                 }
-            }
+            // }
             // Delete record
             // 删除记录
             fh_->delete_record(rid, context_,&conds_);
