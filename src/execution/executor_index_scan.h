@@ -320,7 +320,8 @@ public:
 
         // 批量获取rids
         while (!scan_->is_end()){
-            batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+            Rid r = scan_->rid(); // 获取当前记录的RID
+            batch_rids_map_[r.page_no].push_back(r); // 将当前批量的记录号存入映射
             scan_->next(); // 移动到下一个记录
         }
         // 批量获取recs
@@ -329,8 +330,10 @@ public:
             std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
             std::vector<Rid> tmp_batch_rids_;
             bool has_found = false; // 标记是否找到符合条件的记录
-            for (auto &[page_no, rids]: batch_rids_map_)
+            for (auto b_rids : batch_rids_map_)
             {
+                std::vector<Rid> rids = std::move(b_rids.second); // 获取当前页的记录号
+                int page_no = b_rids.first;                             // 获取当前页号
                 if(rids.empty()){
                     continue; // 如果rids为空，跳过
                 }
@@ -340,15 +343,15 @@ public:
                                            std::make_move_iterator(page_recs.begin()),
                                            std::make_move_iterator(page_recs.end()));
                     tmp_batch_rids_.insert(tmp_batch_rids_.end(), rids.begin(), rids.end());
-                    rids.clear(); // 清空当前批量的记录号
-                    has_found = true; // 标记找到符合条件的记录
+                    batch_rids_map_.erase(b_rids.first); // 删除已经处理过的记录
+                    has_found = true; // 标记找到记录
                     break;
                 }
             }
             
             if(!has_found)
             {
-                break; // 如果没有找到符合条件的记录，退出循环
+                break; // 如果没有记录，退出循环
             }
             
             if(tmp_batch_rids_.size() != tmp_batch_recs_.size())
@@ -449,8 +452,6 @@ public:
             // 如果批量已经结束，但扫描器还有记录，则继续扫描
             batch_recs_.clear();     // 清空批量记录
             batch_rids_.clear();     // 清空批量记录号
-            // batch_rids_map_.clear(); // 清空批量记录映射
-
             // 批量获取recs
             while (batch_recs_.empty() && !batch_rids_map_.empty())
             {
@@ -478,6 +479,9 @@ public:
 
                 if (!has_found)
                 {
+                    batch_index_ = 0;                                                // 重置批量索引
+                    rec = nullptr; // 如果批量为空，则rec为nullptr
+                    rid_ = Rid();             // 如果批量为空，则rid为默认值
                     break; // 如果没有找到符合条件的记录，退出循环
                 }
 
