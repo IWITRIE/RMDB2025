@@ -67,7 +67,7 @@ public:
         for (auto &rid : rids_)
         {
             // 获取记录
-            auto pos = fh_->get_record(rid, context_,true);
+            auto pos = fh_->get_record(rid, context_);
             if (!pos)
                 continue;
             auto &rec = *pos;
