@@ -40,8 +40,8 @@ private:
     std::vector<std::unique_ptr<RmRecord>> batch_recs_ = {};   // 批量获取的记录
     std::vector<Rid> batch_rids_ = {};                         // 批量获取的记录的rid
     size_t batch_index_ = 0;                                   // 当前批量记录的索引
-    std::unordered_map<int, std::vector<Rid>> batch_rids_map_; // 批量获取的记录的rid映射，key为page_no
-    int batch_size = 100;
+    std::unordered_map<int, std::vector<Rid>> batch_rids_map_;      // 批量获取的记录的rid映射，key为page_no
+    // int batch_size = 100;
 
 public:
     std::vector<Condition> conds() { return conds_; }
@@ -318,35 +318,44 @@ public:
         batch_rids_.clear(); // 清空批量记录号
         batch_index_ = 0;    // 重置批量索引
 
-        // 批量获取rids&recs
-        while (!scan_->is_end() && batch_recs_.empty())
+        // 批量获取rids
+        while (!scan_->is_end()){
+            batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+            scan_->next(); // 移动到下一个记录
+        }
+        // 批量获取recs
+        while(batch_recs_.empty() && !batch_rids_map_.empty())
         {
-            // std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
-            std::vector<Rid> tmp_batch_rids_;
-            // int batch_size = scan_->get_batch_num(); // 获取批量大小
-            for (int i = 0; i < batch_size && !scan_->is_end(); ++i)
-            {
-                batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
-                // tmp_batch_rids_.push_back(scan_->rid()); // 获取当前批量的记录号
-                scan_->next(); // 移动到下一个记录
-            }
-
             std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
-            tmp_batch_recs_.clear();
-            for (auto &[page_no, tmp_rids_] : batch_rids_map_)
+            std::vector<Rid> tmp_batch_rids_;
+            bool has_found = false; // 标记是否找到符合条件的记录
+            for (auto &[page_no, rids]: batch_rids_map_)
             {
-                std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, tmp_rids_, context_);
-                tmp_batch_recs_.insert(tmp_batch_recs_.end(),
-                                       std::make_move_iterator(page_recs.begin()),
-                                       std::make_move_iterator(page_recs.end()));
-                tmp_batch_rids_.insert(tmp_batch_rids_.end(), tmp_rids_.begin(), tmp_rids_.end());
+                if(rids.empty()){
+                    continue; // 如果rids为空，跳过
+                }
+                else{
+                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, rids, context_);
+                    tmp_batch_recs_.insert(tmp_batch_recs_.end(),
+                                           std::make_move_iterator(page_recs.begin()),
+                                           std::make_move_iterator(page_recs.end()));
+                    tmp_batch_rids_.insert(tmp_batch_rids_.end(), rids.begin(), rids.end());
+                    rids.clear(); // 清空当前批量的记录号
+                    has_found = true; // 标记找到符合条件的记录
+                    break;
+                }
             }
-
-            // std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
-            if (tmp_batch_recs_.size() != tmp_batch_rids_.size())
+            
+            if(!has_found)
+            {
+                break; // 如果没有找到符合条件的记录，退出循环
+            }
+            
+            if(tmp_batch_rids_.size() != tmp_batch_recs_.size())
             {
                 throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
             }
+            // 检查批量记录是否符合条件
             for (int i = 0; i < tmp_batch_recs_.size(); ++i)
             {
                 if (check_Conditions(conds_, tmp_batch_recs_[i]))
@@ -359,6 +368,47 @@ public:
         batch_index_ = 0;                                                // 重置批量索引
         rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
         rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
+
+        // while (!scan_->is_end() && batch_recs_.empty())
+        // {
+        //     // std::vector<Rid> tmp_batch_rids_ = scan_->get_batch_rids(); // 获取当前批量的记录号
+        //     std::vector<Rid> tmp_batch_rids_;
+        //     // int batch_size = scan_->get_batch_num(); // 获取批量大小
+        //     for (int i = 0; i < batch_size && !scan_->is_end(); ++i)
+        //     {
+        //         batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+        //         // tmp_batch_rids_.push_back(scan_->rid()); // 获取当前批量的记录号
+        //         scan_->next(); // 移动到下一个记录
+        //     }
+
+        //     std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
+        //     tmp_batch_recs_.clear();
+        //     for (auto &[page_no, tmp_rids_] : batch_rids_map_)
+        //     {
+        //         std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, tmp_rids_, context_);
+        //         tmp_batch_recs_.insert(tmp_batch_recs_.end(),
+        //                                std::make_move_iterator(page_recs.begin()),
+        //                                std::make_move_iterator(page_recs.end()));
+        //         tmp_batch_rids_.insert(tmp_batch_rids_.end(), tmp_rids_.begin(), tmp_rids_.end());
+        //     }
+
+        //     // std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_ = fh_->batch_get_records(tmp_batch_rids_[0].page_no, tmp_batch_rids_, context_);
+        //     if (tmp_batch_recs_.size() != tmp_batch_rids_.size())
+        //     {
+        //         throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
+        //     }
+        //     for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+        //     {
+        //         if (check_Conditions(conds_, tmp_batch_recs_[i]))
+        //         {
+        //             batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+        //             batch_rids_.push_back(tmp_batch_rids_[i]);
+        //         }
+        //     }
+        // }
+        // batch_index_ = 0;                                                // 重置批量索引
+        // rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
+        // rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
 
         // // 4. 根据不使用索引的条件判断是否符合要求
         // while (!scan_->is_end())
@@ -393,39 +443,49 @@ public:
             rid_ = batch_rids_[batch_index_];
             return;
         }
-        else if (!scan_->is_end())
+        // 如果批量已经结束，检查是否还有更多记录
+        else
         {
             // 如果批量已经结束，但扫描器还有记录，则继续扫描
             batch_recs_.clear();     // 清空批量记录
             batch_rids_.clear();     // 清空批量记录号
-            batch_rids_map_.clear(); // 清空批量记录映射
+            // batch_rids_map_.clear(); // 清空批量记录映射
 
-            // 批量获取rids&recs
-            while (!scan_->is_end() && batch_recs_.empty())
+            // 批量获取recs
+            while (batch_recs_.empty() && !batch_rids_map_.empty())
             {
-                std::vector<Rid> tmp_batch_rids_;
-                // int batch_size = scan_->get_batch_num(); // 获取批量大小
-                for (int i = 0; i < batch_size && !scan_->is_end(); ++i)
-                {
-                    batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
-                    scan_->next();                                                 // 移动到下一个记录
-                }
-
                 std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
-                tmp_batch_recs_.clear();
-                for (auto &[page_no, tmp_rids_] : batch_rids_map_)
+                std::vector<Rid> tmp_batch_rids_;
+                bool has_found = false; // 标记是否找到符合条件的记录
+                for (auto &[page_no, rids] : batch_rids_map_)
                 {
-                    std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, tmp_rids_, context_);
-                    tmp_batch_recs_.insert(tmp_batch_recs_.end(),
-                                           std::make_move_iterator(page_recs.begin()),
-                                           std::make_move_iterator(page_recs.end()));
-                    tmp_batch_rids_.insert(tmp_batch_rids_.end(), tmp_rids_.begin(), tmp_rids_.end());
+                    if (rids.empty())
+                    {
+                        continue; // 如果rids为空，跳过
+                    }
+                    else
+                    {
+                        std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, rids, context_);
+                        tmp_batch_recs_.insert(tmp_batch_recs_.end(),
+                                               std::make_move_iterator(page_recs.begin()),
+                                               std::make_move_iterator(page_recs.end()));
+                        tmp_batch_rids_.insert(tmp_batch_rids_.end(), rids.begin(), rids.end());
+                        rids.clear();     // 清空当前批量的记录号
+                        has_found = true; // 标记找到符合条件的记录
+                        break;
+                    }
                 }
 
-                if (tmp_batch_recs_.size() != tmp_batch_rids_.size())
+                if (!has_found)
+                {
+                    break; // 如果没有找到符合条件的记录，退出循环
+                }
+
+                if (tmp_batch_rids_.size() != tmp_batch_recs_.size())
                 {
                     throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
                 }
+                // 检查批量记录是否符合条件
                 for (int i = 0; i < tmp_batch_recs_.size(); ++i)
                 {
                     if (check_Conditions(conds_, tmp_batch_recs_[i]))
@@ -435,16 +495,52 @@ public:
                     }
                 }
             }
+
+            // // 批量获取rids&recs
+            // while (!scan_->is_end() && batch_recs_.empty())
+            // {
+            //     std::vector<Rid> tmp_batch_rids_;
+            //     // int batch_size = scan_->get_batch_num(); // 获取批量大小
+            //     for (int i = 0; i < batch_size && !scan_->is_end(); ++i)
+            //     {
+            //         batch_rids_map_[scan_->rid().page_no].push_back(scan_->rid()); // 将当前批量的记录号存入映射
+            //         scan_->next();                                                 // 移动到下一个记录
+            //     }
+
+            //     std::vector<std::unique_ptr<RmRecord>> tmp_batch_recs_;
+            //     tmp_batch_recs_.clear();
+            //     for (auto &[page_no, tmp_rids_] : batch_rids_map_)
+            //     {
+            //         std::vector<std::unique_ptr<RmRecord>> page_recs = fh_->batch_get_records(page_no, tmp_rids_, context_);
+            //         tmp_batch_recs_.insert(tmp_batch_recs_.end(),
+            //                                std::make_move_iterator(page_recs.begin()),
+            //                                std::make_move_iterator(page_recs.end()));
+            //         tmp_batch_rids_.insert(tmp_batch_rids_.end(), tmp_rids_.begin(), tmp_rids_.end());
+            //     }
+
+            //     if (tmp_batch_recs_.size() != tmp_batch_rids_.size())
+            //     {
+            //         throw InternalError("Batch size mismatch: resc_num" + std::to_string(tmp_batch_recs_.size()) + " vs slots_num" + std::to_string(tmp_batch_rids_.size()));
+            //     }
+            //     for (int i = 0; i < tmp_batch_recs_.size(); ++i)
+            //     {
+            //         if (check_Conditions(conds_, tmp_batch_recs_[i]))
+            //         {
+            //             batch_recs_.push_back(std::move(tmp_batch_recs_[i]));
+            //             batch_rids_.push_back(tmp_batch_rids_[i]);
+            //         }
+            //     }
+            // }
             batch_index_ = 0;                                                // 重置批量索引
             rec = batch_recs_.empty() ? nullptr : std::move(batch_recs_[0]); // 如果批量为空，则rec为nullptr
             rid_ = batch_rids_.empty() ? Rid() : batch_rids_[0];             // 如果批量为空，则rid为默认值
         }
-        else
-        {
-            // 如果没有更多记录了，设置rec为nullptr
-            rec.reset();
-            rid_ = {-1, -1}; // 设置rid为无效值
-        }
+        // else
+        // {
+        //     // 如果没有更多记录了，设置rec为nullptr
+        //     rec.reset();
+        //     rid_ = {-1, -1}; // 设置rid为无效值
+        // }
     }
 
     std::unique_ptr<RmRecord> Next() override

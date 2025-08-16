@@ -12,9 +12,9 @@
 #include <vector>
 #include "common.h"
 
-bool check_Condition(Condition cond, std::unique_ptr<RmRecord>& record);
+bool check_Condition(Condition &cond, std::unique_ptr<RmRecord> &record);
 
-bool check_Conditions(const std::vector<Condition> &conds, std::unique_ptr<RmRecord> &record);
+bool check_Conditions(std::vector<Condition> &conds, std::unique_ptr<RmRecord> &record);
 
 bool check_Having_Condition(Condition cond, Value lhs_val);
 

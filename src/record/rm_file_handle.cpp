@@ -110,14 +110,14 @@ void RmFileHandle::set_page_lsn(int page_no, lsn_t lsn)
 {
     // Fetch the page from the buffer pool
     PageId page_id{fd_, page_no};
-    Page *page = buffer_pool_manager_->fetch_page(page_id);
+    // Page *page = buffer_pool_manager_->fetch_page(page_id);
 
-    if (page == nullptr)
-    {
-        throw InternalError("RmFileHandle::set_page_lsn: Failed to fetch page");
-    }
-    page->set_page_lsn(lsn);
-    buffer_pool_manager_->unpin_page(page_id, true);
+    // if (page == nullptr)
+    // {
+    //     throw InternalError("RmFileHandle::set_page_lsn: Failed to fetch page");
+    // }
+    // page->set_page_lsn(lsn);
+    // buffer_pool_manager_->unpin_page(page_id, true);
 }
 
 /**
