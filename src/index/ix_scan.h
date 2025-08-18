@@ -25,6 +25,7 @@ class IxScan : public RecScan {
     BufferPoolManager *bpm_;
     
     int node_size_ = 0; // 当前批量扫描的索引
+    std::vector<Rid> batch_rids_ = {}; // 批量扫描的记录号
 
    public:
     IxScan(const IxIndexHandle *ih, const Iid &lower, const Iid &upper, BufferPoolManager *bpm)
@@ -38,6 +39,7 @@ class IxScan : public RecScan {
         //     bpm_->unpin_page(node->get_page_id(), false);
         // }
         node_size_ = node->get_size();
+        batch_rids_ = ih_->get_rids(iid_); // 获取当前批量的记录号
         bpm_->unpin_page(node->get_page_id(), false);
     }
 
