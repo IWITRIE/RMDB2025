@@ -247,11 +247,11 @@ std::shared_ptr<Plan> Planner::make_one_rel(std::shared_ptr<Query> query)
         return table_scan_executors[0];
     }
     query->join_conds.insert(query->join_conds.end(),query->conds.begin(),query->conds.end());
-    return build_optimized_join_plan(query,table_scan_executors);
-    //return build_join_plan_from_ast(query, table_scan_executors);
-    //if (!query->jointree.empty()) {
-        //return build_join_plan_from_ast(query, table_scan_executors);
-    //}
+    // return build_optimized_join_plan(query,table_scan_executors);
+    return build_join_plan_from_ast(query, table_scan_executors);
+    // if (!query->jointree.empty()) {
+    //     return build_join_plan_from_ast(query, table_scan_executors);
+    // }
     // 如果没有join，那么肯定是单表，这里是不是不会进入这个return
     //return build_join_plan_from_where(query, table_scan_executors);
 
@@ -707,6 +707,9 @@ std::shared_ptr<Plan> Planner::convert_join_expr_to_plan(std::shared_ptr<ast::Jo
             join_type = T_NestLoop; // 暂时只支持 NestedLoop 处理外连接
             break;
         case SEMI_JOIN:
+            join_type = T_NestLoop;
+            break;
+        case ANTI_JOIN:
             join_type = T_NestLoop;
             break;
         default:

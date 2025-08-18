@@ -112,7 +112,7 @@ std::shared_ptr<Query> Analyze::do_analyze(std::shared_ptr<ast::TreeNode> parse)
         std::vector<std::string> effective_tables = query->tables;
         for (const auto &join_expr : query->jointree)
         {
-            if (join_expr->type == SEMI_JOIN)
+            if (join_expr->type == SEMI_JOIN||join_expr->type == ANTI_JOIN)
             {
                 // has_semi_join = true;
                 // 这里右侧如果是表（带别名的话）直接去除右侧表的名称

@@ -21,7 +21,8 @@ enum JoinType
     LEFT_JOIN,
     RIGHT_JOIN,
     FULL_JOIN,
-    SEMI_JOIN
+    SEMI_JOIN,
+    ANTI_JOIN
 };
 namespace ast
 {

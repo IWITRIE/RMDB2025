@@ -7,10 +7,10 @@ insert into departments values(2, 'Engineering');
 insert into departments values(3, 'Sales');
 insert into departments values(4, 'Marketing');
 
-insert into employeee values(101,'Alice',1,70000);
-insert into employeee values(102,'Bob',2,80000);
-insert into employeee values(103,'Charlie',2,90000);
-insert into employeee values(104,'David',1,75000);
+insert into employees values(101,'Alice',1,70000);
+insert into employees values(102,'Bob',2,80000);
+insert into employees values(103,'Charlie',2,90000);
+insert into employees values(104,'David',1,75000);
 
-select dept_id,dept_name from.departments ANTI JOIN empolyees ON departments.dept_id = empolyees.dept_id;
+select dept_id,dept_name from departments ANTI JOIN employees ON departments.dept_id = employees.dept_id;
 

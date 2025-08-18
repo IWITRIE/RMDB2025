@@ -62,7 +62,7 @@ using namespace ast;
 %define parse.error verbose
 
 // keywords
-%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING LIMIT STATIC_CHECKPOINT LOAD OUTPUT_FILE OFF
+%token SHOW TABLES CREATE TABLE DROP DESC INSERT INTO VALUES DELETE FROM ASC ORDER GROUP BY AS ON LEFT RIGHT INNER SEMI HAVING LIMIT STATIC_CHECKPOINT LOAD OUTPUT_FILE OFF ANTI
 WHERE UPDATE SET SELECT INT CHAR FLOAT TIMESTAMP DATETIME DATE TIME YEAR INDEX AND JOIN EXIT HELP TXN_BEGIN TXN_COMMIT TXN_ABORT TXN_ROLLBACK ORDER_BY ENABLE_NESTLOOP ENABLE_SORTMERGE EXPLAIN MAX MIN SUM COUNT AVG BETWEEN
 // non-keywords
 %token LEQ NEQ GEQ T_EOF 
@@ -308,6 +308,13 @@ joinExpr:
             $1, std::static_pointer_cast<TreeNode>($4), on_conds, SEMI_JOIN
         );
     }
+    | tableSource ANTI JOIN tbName_alias ON condition
+    {
+        std::vector<std::shared_ptr<BinaryExpr>> on_conds = { $6 };
+        $$ = std::make_shared<JoinExpr>(
+            $1, std::static_pointer_cast<TreeNode>($4), on_conds, ANTI_JOIN
+        );
+    }
 
     // 支持多个 ON 条件（即 whereClause）
     | tableSource JOIN tbName_alias ON whereClause 
@@ -334,6 +341,12 @@ joinExpr:
               $1, std::static_pointer_cast<TreeNode>($4), $6, SEMI_JOIN
           );
       }
+    | tableSource SEMI JOIN tbName_alias ON whereClause 
+    {
+            $$ = std::make_shared<JoinExpr>(
+              $1, std::static_pointer_cast<TreeNode>($4), $6, SEMI_JOIN
+          );
+    }
     ;
 
 

@@ -109,6 +109,7 @@ single_op ";"|"("|")"|","|"*"|"="|">"|"<"|"."
 "RIGHT"     { return RIGHT; }
 "INNER"     { return INNER; }
 "SEMI"      { return SEMI; }
+"ANTI" {return ANTI;}
 "ENABLE_NESTLOOP" { return ENABLE_NESTLOOP; }
 "ENABLE_SORTMERGE" { return ENABLE_SORTMERGE; }
 "STATIC_CHECKPOINT" { return STATIC_CHECKPOINT; }

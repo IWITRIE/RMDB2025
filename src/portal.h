@@ -26,6 +26,7 @@ See the Mulan PSL v2 for more details. */
 #include "execution/executor_delete.h"
 #include "execution/execution_sort.h"
 #include "execution/executor_semi_join.h"
+#include "execution/executor_anti_join.h"
 #include "execution/executor_index_join.h"
 #include "execution/executor_aggregation.h"
 #include "execution/executor_index_min.h"
@@ -505,6 +506,12 @@ public:
                 std::move(left),
                 std::move(right), std::move(x->conds_));
                 break;
+            case ANTI_JOIN:
+                join = std::make_unique<AntiJoinExecutor>(
+                    std::move(left),
+                    std::move(right),std::move(x->conds_)
+                );
+                break;
             default:
                 /**
                  * HQZ: 目前没有实现LEFT JOIN 和RIGHT JOIN  所以除了SEMI JOIN 之外都先实现INNER JOIN
@@ -512,7 +519,6 @@ public:
                 join = std::make_unique<NestedLoopJoinExecutor>(
                 std::move(left),
                 std::move(right), std::move(x->conds_));
-                break;
                 break;
             }
             return join;
